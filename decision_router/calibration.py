@@ -76,7 +76,7 @@ class CalibrationConfig:
     # the opt-in Conformal Arbitrage gate that escalates wide or low-p0 judgments.
     venn_abers: dict = field(default_factory=dict)
     arbitrage_gate: dict = field(default_factory=lambda: dict(DEFAULT_ARBITRAGE_GATE))
-    # Opt-in v0.18.0 profile freshness: when each model profile was fitted
+    # Opt-in v0.18.1 profile freshness: when each model profile was fitted
     # and on how many rows, plus the age after which doctor/evaluate warn.
     # Metadata only; reliability() never reads it.
     profile_meta: dict = field(default_factory=dict)
@@ -120,7 +120,7 @@ def normalized_entropy(answer: dict) -> float | None:
 def fit_isotonic(pairs, weights=None) -> list[dict]:
     """Pool-Adjacent-Violators (PAVA) isotonic calibration with tied-x pre-pooling and full-range bin compression.
 
-    Optional per-row `weights` (v0.18.0) let a refit discount older rows
+    Optional per-row `weights` (v0.18.1) let a refit discount older rows
     instead of deleting them: a weight scales both the label sum and the
     count of its block, so the fitted value is the weighted mean.
     """
@@ -361,7 +361,7 @@ def load_config(settings: dict) -> CalibrationConfig:
 
 
 def profile_staleness(cal: CalibrationConfig, *, now: float) -> dict:
-    """Age of each fitted profile against the configured freshness bound (v0.18.0).
+    """Age of each fitted profile against the configured freshness bound (v0.18.1).
 
     Report-only: a stale profile keeps calibrating until the operator
     refits; nothing is deleted or silently invalidated. Models with a

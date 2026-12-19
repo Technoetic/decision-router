@@ -104,7 +104,7 @@ class Policy:
     score_bands: dict | None = None
     tool_adjust: dict | None = None
     content_key_order: bool = False
-    # Opt-in v0.18.0 intervention-frequency guard (None = off).
+    # Opt-in v0.18.1 intervention-frequency guard (None = off).
     intervention_guard: intervention_module.InterventionConfig | None = None
 
 

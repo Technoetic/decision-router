@@ -950,7 +950,7 @@ def _eval_verified_cache() -> dict:
 
 
 def _eval_intervention_guard() -> dict:
-    """Repeat-suppression replay plus resolved-issue silence, offline (v0.18.0).
+    """Repeat-suppression replay plus resolved-issue silence, offline (v0.18.1).
 
     A synthetic sequence: one issue repeats every minute (resolved at the
     third intervention), a second issue needs escalation on every repeat,
@@ -991,7 +991,7 @@ def _eval_intervention_guard() -> dict:
 
 
 def _eval_temporal_update() -> dict:
-    """Update/time cases (v0.18.0): changed catalog text and expired decisions.
+    """Update/time cases (v0.18.1): changed catalog text and expired decisions.
 
     A catalog entry whose description changed must produce a different
     content key, so a vector cached for the old text can never stand in for

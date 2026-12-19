@@ -4,7 +4,7 @@ Release notes for each version live in [`docs/releases/`](docs/releases/).
 This file is an index; the linked note is the record of what changed, what
 was verified, and what the limits are.
 
-## v0.18.0
+## v0.18.1
 
 - Absorbed proactive-agent intervention patterns (all opt-in, default
   behaviour unchanged): `intervention_guard` repeat suppression with a
@@ -17,7 +17,7 @@ was verified, and what the limits are.
   deleted); `evaluate` gains `intervention_guard` replay
   (suppression/missed-escalation rates) and `temporal_update` cases
   (changed catalog description, expired decision, stale profile).
-- Details: [docs/releases/v0.18.0.md](docs/releases/v0.18.0.md)
+- Details: [docs/releases/v0.18.1.md](docs/releases/v0.18.1.md)
 
 ## v0.17.0
 

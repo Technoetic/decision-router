@@ -1,4 +1,4 @@
-"""v0.18.0: intervention-frequency guard, resolved-issue silence, calibration
+"""v0.18.1: intervention-frequency guard, resolved-issue silence, calibration
 profile freshness with recency-weighted refit, and temporal/update evaluation.
 
 Every runtime feature is opt-in (default off), so the default routing path and

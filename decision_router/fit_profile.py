@@ -221,7 +221,7 @@ def _bins_from_predictor(predict) -> list[dict]:
 
 
 def recency_weights(count: int, half_life_rows: float) -> list[float]:
-    """Exponential age discount over chronological rows (v0.18.0).
+    """Exponential age discount over chronological rows (v0.18.1).
 
     The newest row weighs 1 and a row `half_life_rows` older weighs 0.5.
     Older evidence is discounted, never deleted, so a taste or model drift

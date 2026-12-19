@@ -249,7 +249,7 @@ TELEMETRY_WORDS = {
     "budget_stop": frozenset({"unknown_retry_cost", "tail_cost_guard", *REVIEW_SKIP_REASONS}),
     "threshold_source": frozenset({"per_model", "explicit"} | {"dial:" + name for name in calibration.QUALITY_DIALS}),
     "script": frozenset({"hangul", "latin", "mixed", "other"}),  # inputs.script_class
-    "intervention_suppressed": frozenset({"cooldown", "resolved"}),  # v0.18.0 guard
+    "intervention_suppressed": frozenset({"cooldown", "resolved"}),  # v0.18.1 guard
 }
 TELEMETRY_FLAGS = frozenset({"escalated", "agreed", "abstained", "cache_hit", "circuit_open", "failed",
                              "fallback", "meta_verified", "cost_incomplete",

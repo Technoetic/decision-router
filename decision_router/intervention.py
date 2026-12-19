@@ -1,4 +1,4 @@
-"""Opt-in intervention-frequency guard: repeat suppression and resolved-issue silence (v0.18.0).
+"""Opt-in intervention-frequency guard: repeat suppression and resolved-issue silence (v0.18.1).
 
 Pattern source: proactive-agent design discussion (intervene neither too
 early, too late, nor too often; stay silent once an issue is resolved). The

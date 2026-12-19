@@ -185,7 +185,7 @@ class FitProfileApplyAndStratifiedTests(unittest.TestCase):
         res = fit_profile.fit_profile(rows)
         self.assertTrue(res["accepted"])
         apply_cal = res["apply"]["calibration"]
-        self.assertEqual(set(apply_cal), {"models", "venn_abers", "profile_meta"})  # v0.18.0 freshness meta
+        self.assertEqual(set(apply_cal), {"models", "venn_abers", "profile_meta"})  # v0.18.1 freshness meta
         for bins in apply_cal["models"].values():
             for row in bins:
                 self.assertEqual(set(row), {"max_x", "p"})
