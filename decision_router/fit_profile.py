@@ -21,6 +21,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import time
 
 from . import calibration
 from .providers import DECISION_MODELS, GEMINI, JEV, PPLX, WIZ
@@ -219,9 +220,26 @@ def _bins_from_predictor(predict) -> list[dict]:
     return bins
 
 
-def _fit_candidate(method: str, rows: list[tuple[float, int]]) -> tuple[dict, list[dict]]:
-    if method == "isotonic":
-        bins = calibration.fit_isotonic([(score, float(label)) for score, label in rows])
+def recency_weights(count: int, half_life_rows: float) -> list[float]:
+    """Exponential age discount over chronological rows (v0.18.0).
+
+    The newest row weighs 1 and a row `half_life_rows` older weighs 0.5.
+    Older evidence is discounted, never deleted, so a taste or model drift
+    is absorbed by reweighting rather than by dropping history.
+    """
+    if type(half_life_rows) not in (int, float) or not math.isfinite(half_life_rows) \
+            or half_life_rows <= 0:
+        raise ValueError("recency half-life must be a finite number above 0")
+    return [0.5 ** ((count - 1 - index) / float(half_life_rows)) for index in range(count)]
+
+
+def _fit_candidate(method: str, rows: list[tuple[float, int]],
+                   recency_half_life_rows: float | None = None) -> tuple[dict, list[dict]]:
+    if method in ("isotonic", "isotonic_recency"):
+        weights = (recency_weights(len(rows), recency_half_life_rows)
+                   if method == "isotonic_recency" else None)
+        bins = calibration.fit_isotonic(
+            [(score, float(label)) for score, label in rows], weights=weights)
         # fit_isotonic can return p exactly 0 or 1. Clip only for scoring and
         # for the emitted profile so log-loss stays finite and monotone.
         clipped = []
@@ -230,7 +248,10 @@ def _fit_candidate(method: str, rows: list[tuple[float, int]]) -> tuple[dict, li
             p = max(previous_p, _clip_probability(entry["p"]))
             previous_p = p
             clipped.append({"max_x": entry["max_x"], "p": round(p, 6)})
-        return {"bins": len(clipped)}, clipped
+        params = {"bins": len(clipped)}
+        if method == "isotonic_recency":
+            params["recency_half_life_rows"] = float(recency_half_life_rows)
+        return params, clipped
     params = _fit_parametric(method, rows)
     bins = _bins_from_predictor(lambda score: _predict_params(method, params, score))
     return {key: round(value, 8) for key, value in params.items()}, bins
@@ -515,7 +536,9 @@ def _class_counts(rows: list[tuple[float, int]]) -> tuple[int, int]:
 
 
 def fit_profile(pairs, *, model: str = JEV, validation_fraction: float = 0.3,
-                threshold: float = calibration.DEFAULT_THRESHOLD, tiers=None) -> dict:
+                threshold: float = calibration.DEFAULT_THRESHOLD, tiers=None,
+                recency_half_life_rows: float | None = None,
+                fitted_at: float | None = None) -> dict:
     """Select and refit a calibration profile from chronological labelled rows."""
     rows = validate_pairs(pairs)
     tier_rows = None
@@ -589,9 +612,10 @@ def fit_profile(pairs, *, model: str = JEV, validation_fraction: float = 0.3,
     }
     result["venn_abers"] = venn_abers_summary(train, validation)
 
+    methods = _METHODS + (("isotonic_recency",) if recency_half_life_rows is not None else ())
     fitted = {}
-    for method in _METHODS:
-        params, bins = _fit_candidate(method, train)
+    for method in methods:
+        params, bins = _fit_candidate(method, train, recency_half_life_rows)
         predictions = [calibration.calibrate_score(score, bins) for score, _ in validation]
         metrics = _metrics(predictions, validation_labels)
         eligible = (metrics["log_loss"] < identity_metrics["log_loss"]
@@ -615,11 +639,11 @@ def fit_profile(pairs, *, model: str = JEV, validation_fraction: float = 0.3,
         eligible,
         key=lambda candidate: (candidate["validation"]["log_loss"],
                                candidate["validation"]["brier"],
-                               _METHODS.index(candidate["method"])),
+                               methods.index(candidate["method"])),
     )
     method = selected["method"]
     _, validation_predictions = fitted[method]
-    final_params, final_bins = _fit_candidate(method, rows)
+    final_params, final_bins = _fit_candidate(method, rows, recency_half_life_rows)
     final_venn_abers = _venn_abers_profile(rows)
     thresholds = sorted(set(_NET_BENEFIT_THRESHOLDS) | {round(float(threshold), 6)})
     result.update(
@@ -649,7 +673,11 @@ def fit_profile(pairs, *, model: str = JEV, validation_fraction: float = 0.3,
             "samples": len(rows),
         },
         apply={"calibration": {"models": {model: final_bins},
-                               "venn_abers": {model: final_venn_abers}}},
+                               "venn_abers": {model: final_venn_abers},
+                               "profile_meta": {model: {
+                                   "fitted_at": round(
+                                       time.time() if fitted_at is None else float(fitted_at), 3),
+                                   "samples": len(rows)}}}},
     )
     if tier_rows is not None:
         result["stratified_validation"] = stratified_metrics(
@@ -681,6 +709,9 @@ def main(argv=None) -> int:
     parser.add_argument("--threshold", type=float, default=calibration.DEFAULT_THRESHOLD,
                         help="Threshold emphasised in net-benefit reporting "
                              "(default: %(default)s).")
+    parser.add_argument("--recency-half-life-rows", type=float, default=None,
+                        help="Also try an isotonic candidate that discounts older rows with "
+                             "this half-life in rows (newest row weighs 1).")
     parser.add_argument("--tiers", metavar="TIERS.json",
                         help="Optional JSON list of familiarity tier names, one per input row; adds stratified "
                              "validation metrics (error rate, Brier, ECE, net benefit) beside the overall ones.")
@@ -695,6 +726,7 @@ def main(argv=None) -> int:
             validation_fraction=args.validation_fraction,
             threshold=args.threshold,
             tiers=tiers,
+            recency_half_life_rows=args.recency_half_life_rows,
         )
     except (OSError, ValueError, RecursionError) as error:
         print(json.dumps({"error": str(error) or type(error).__name__}, ensure_ascii=True))

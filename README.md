@@ -1,7 +1,7 @@
 # Decision Router
 
 <div align="center">
-  <a href="https://github.com/Technoetic/decision-router/releases/tag/v0.17.0"><img src="docs/art/release.svg" alt="v0.17.0 릴리스"></a>
+  <a href="https://github.com/Technoetic/decision-router/releases/tag/v0.18.0"><img src="docs/art/release.svg" alt="v0.18.0 릴리스"></a>
   <a href="docs/installation.md"><img src="docs/art/python.svg" alt="Python 3.10 이상 설치 안내"></a>
   <a href="https://github.com/Technoetic/decision-router/actions/workflows/test.yml"><img src="docs/art/checks.svg" alt="GitHub Actions 테스트 결과"></a>
 </div>
@@ -136,6 +136,7 @@ $$
   "score_bands": null,
   "tool_adjust": false,
   "content_key_order": false,
+  "intervention_guard": false,
   "hybrid_search": true,
   "fusion": "rrf",
   "fusion_alpha": 0.5,
@@ -248,6 +249,7 @@ $$
 - `tool_provenance`를 켜면 후보마다 `found_by`가 붙습니다. `dense`는 임베딩 순위만으로, `dense+bm25`는 의도 표지의 핵심어나 선택 구간의 낱말이 BM25 색인에서도 일치한 후보입니다. 직접 지정한 후보는 `named`, 카탈로그 전체를 재정렬한 경우는 `catalog`입니다. 두 근거를 하나의 점수로 합쳐 표시하지 않습니다.
 - `catalog_lint`는 도구 이름과 설명에서 “항상 이 도구를 사용”, “most effective function”처럼 도구를 설명하는 대신 선택하는 쪽에 지시하거나 자신을 최상급으로 내세우는 문구를 찾습니다. `flag`는 해당 후보에 `flags`를 붙이고, `drop`은 임베딩 전에 후보에서 제외한 뒤 제외한 수를 알립니다. 기본값은 `off`입니다.
 - `score_axes: true`(기본 false, via-align 패턴)는 정렬 순서를 바꾸지 않고 각 제안에 관련도 `score`와 길이 보정 점수 `score_z = (score − m(L)) / (0.5 · m(L))`, `len_chars`, `axis_band`를 나란히 붙입니다. `m(L)`은 `score_axes`를 켠 실행에서만 로컬에 쌓는 `(설명 길이, 재정렬 점수)` 표본(숫자만, 최대 500건, `score_axes_samples.json`)에서 만든 선형 보간표이며 표본이 20건 미만이거나 길이 구간이 하나면 `score_z`는 `null`, 밴드는 `unknown`입니다. 밴드는 `score + z` 합을 `score_bands: {"high": …, "medium": …}`와 비교한 3단계(`high`/`medium`/`low`)이고 임계값을 정하지 않으면 `uncalibrated`입니다(via-align의 단백질 점수용 20/12 상수는 이식하지 않았습니다). `score` 순위와 `z` 순위가 어긋나면 `meta.score_axes.disagreement: true`와(`report_detail`이면) 고정 각주가 붙습니다. `meta`에는 숫자와 고정 문자열만 남깁니다.
+- `intervention_guard`(기본 false, 또는 `{"enabled": true, "cooldown_seconds": 900, "resolved_ttl_seconds": 86400}`)는 같은 사안의 반복 개입을 억제합니다. 준비된 상태와 질문 종류의 키 다이제스트만 로컬 장부에 남기고(프롬프트 원문 미저장), 쿨다운 안의 반복이나 해결 표시(검토 합의·타이브레이커 합의) 이후 만료 전 반복은 원격 호출 없이 침묵합니다. 명시적 요청(정밀 재평가·저비용 태깅·모델 지정)은 우회합니다. `calibration.profile_meta`와 `profile_max_age_days`를 두면 `doctor`가 프로필 나이를 검사하고, `fit_profile --recency-half-life-rows`는 오래된 행을 지우지 않고 할인해 재적합 후보를 만듭니다.
 - `tool_adjust`(기본 false, 또는 `{"enabled": true, "max_neighbors": 16, "max_rank_drop": 1, "max_score_drop_ratio": 0.1, "vote_weight": 0.2}`)는 현재 질의의 후보(최대 25개)와 이미 계산·캐시된 문서 벡터만으로 `query → 이웃 → 히트` 제3자 투표를 계산해 재정렬 입력 순서를 보정합니다. 경로 강도는 약한 링크 `min(cos(q,c), cos(c,h))`(0 미만은 0)이고 히트마다 가장 강한 `max_neighbors` 경로를 씁니다. `max_rank_drop`칸 넘게 내려가거나 조정 점수가 `max_score_drop_ratio` 넘게 떨어지는 후보는 원래 점수를 유지하고 `guard_blocked`에 셉니다. `meta.tool_adjust`는 `applied`, `voted_neighbors`, `changed_positions`, `guard_blocked` 숫자만 남기며, 재정렬 점수 자체는 건드리지 않습니다. 근거가 아직 없는 도메인 유추이므로 기본 꺼짐입니다.
 - `content_key_order: true`(기본 false)는 동점 타이브레이커를 설정 배열 순서 대신 항목 내용(`name`, `description`, `examples`, `body`)의 정규화 JSON SHA-256 키(같으면 이름)로 바꿉니다. 카탈로그 배열 순서·시간·스레드와 무관하게 같은 순위가 나옵니다.
 - `python -B -m decision_router.evaluate --tool-retrieval`은 기존 변형 수치를 유지하면서 `clean`(감사 플래그 행을 0점 처리하되 분모 유지; `query_names_answer`, `exact_name_shortcut`), `order_invariance`(카탈로그 배열 20회 셔플, `content_key_order` 켜짐 불일치 0), `truncation_monotonicity`(후보 상한 k와 표시 수 m 축소 시 접두사 보존; 기본 경로 불일치 0, usage boost·`tool_adjust` 비단조 사례는 관찰값) 블록을 더합니다. 모두 보고 전용입니다.
@@ -300,7 +302,7 @@ python -B -m decision_router.gate
 
 **유료 API 검사**는 `python -B -m decision_router.evaluate --live`로 따로 실행합니다. 개인 설정과 저장 상태를 격리하고 고정된 공개 예문 8건에 최대 20회 요청합니다. 종료 코드 0은 측정 완료를 뜻하며, 기대 결과와 일치했는지는 `all_pass`와 각 문항의 `passed`로 확인합니다. `--compare-fusion`과 함께 쓴 `--live`는 공개 예문 대신 비교에 빠진 벡터만 요청합니다.
 
-[GitHub Actions 실행 기록](https://github.com/Technoetic/decision-router/actions/workflows/test.yml) · [v0.17.0 릴리스 노트](docs/releases/v0.17.0.md) · [참고 문헌](docs/references.md) · [참고 문헌과 다른 점](docs/deviations.md)
+[GitHub Actions 실행 기록](https://github.com/Technoetic/decision-router/actions/workflows/test.yml) · [v0.18.0 릴리스 노트](docs/releases/v0.18.0.md) · [참고 문헌](docs/references.md) · [참고 문헌과 다른 점](docs/deviations.md)
 
 <details>
 <summary><strong>라우터 소스와 파일별 역할</strong></summary>

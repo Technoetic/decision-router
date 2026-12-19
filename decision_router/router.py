@@ -7,7 +7,8 @@ import math
 import re
 import time
 
-from . import bandit as bandit_module, cache, calibration, catalog, inputs as inputs_module, shadow as shadow_module
+from . import (bandit as bandit_module, cache, calibration, catalog, inputs as inputs_module,
+               intervention as intervention_module, shadow as shadow_module)
 from .calibration import CalibrationConfig, SettingError
 from .inputs import EXCERPT, contains_private, prepare, requested, script_class
 from .providers import (Client, DECISION_MODELS, EMBED, ERRORS, FALLBACK_ORDER, FALLBACK_ORDER_6,
@@ -103,6 +104,8 @@ class Policy:
     score_bands: dict | None = None
     tool_adjust: dict | None = None
     content_key_order: bool = False
+    # Opt-in v0.18.0 intervention-frequency guard (None = off).
+    intervention_guard: intervention_module.InterventionConfig | None = None
 
 
 MAX_DAILY_CALLS = 100_000
@@ -459,6 +462,7 @@ def _policy(settings) -> Policy:
         score_bands=score_bands,
         tool_adjust=tool_adjust,
         content_key_order=content_key_order,
+        intervention_guard=intervention_module.load_config(settings),
     )
 
 
@@ -1026,6 +1030,20 @@ def _route(item, settings, policy, client, records, labels, examples, meta, aux=
         state = _label_state(item)
     cal_tag = _cal_fingerprint(policy.calibration)
 
+    # Opt-in intervention guard: an unrequested repeat of the same issue
+    # inside the cooldown, or after it was marked resolved, stays silent
+    # with no remote call. Explicit requests always bypass it.
+    guard_digest = None
+    if policy.intervention_guard is not None and not (precise or cheap or wants_pplx):
+        guard_digest = intervention_module.issue_digest(state, qid)
+        suppressed = intervention_module.check(guard_digest, policy.intervention_guard)
+        if suppressed:
+            meta["intervention_suppressed"] = suppressed
+            meta["abstained"] = True
+            meta.setdefault("_skipped", {})[model] = "intervention_" + suppressed
+            return Outcome("Decision Router suppressed a repeat intervention (" + suppressed
+                           + "); continuing without remote call.")
+
     # A cached result may stand in for a fresh call only with explicit opt-out.
     can_cache = (not policy.require_model_attempt and policy.decision_cache_ttl > 0
                  and not item.selected)
@@ -1041,6 +1059,9 @@ def _route(item, settings, policy, client, records, labels, examples, meta, aux=
         first = answers[qid]
         if can_cache:
             cache.cache_put(model, state, questions, first, ttl=policy.decision_cache_ttl, cal_tag=cal_tag)
+
+    if guard_digest:
+        intervention_module.record_intervention(guard_digest)
 
     # From here on, model is the actual responder. Preserve the requested arm
     # separately for fallback notices. Never let it stand in for a reviewer.
@@ -1257,6 +1278,8 @@ def _route(item, settings, policy, client, records, labels, examples, meta, aux=
                         matched=bool(tie["consensus"] and tie["preferred"] == model),
                         cal_tag=cal_tag, delta=policy.decision_cache_delta,
                     )
+                if guard_digest and tie["consensus"]:
+                    intervention_module.mark_resolved(guard_digest, policy.intervention_guard)
                 if not tie["meta_verified"]:
                     return Outcome(detail)
                 decision = {model: first, GEMINI: second, third: third_ans}[tie["preferred"]]
@@ -1265,6 +1288,8 @@ def _route(item, settings, policy, client, records, labels, examples, meta, aux=
                 cache.cache_record_feedback(model, state, questions,
                                             matched=arb["agreed"], cal_tag=cal_tag,
                                             delta=policy.decision_cache_delta)
+            if guard_digest and arb["agreed"]:
+                intervention_module.mark_resolved(guard_digest, policy.intervention_guard)
             if not arb["meta_verified"]:
                 return Outcome(detail)
             if arb["preferred"] == GEMINI:

@@ -722,7 +722,8 @@ INVALID_SETTINGS = [
      "a string of 1-4000 characters", ["zztool"]),
     ({"calibration": "zz-cal"}, "calibration", "an object", ["zz-cal"]),
     ({"calibration": {"zzcalkey": 1}}, "calibration", "an object with only threshold, min_margin, models, "
-     "escalation_thresholds, max_escalations, cost_budget, quality_dial, venn_abers, arbitrage_gate",
+     "escalation_thresholds, max_escalations, cost_budget, quality_dial, venn_abers, arbitrage_gate, "
+     "profile_meta, profile_max_age_days",
      ["zzcalkey"]),
     ({"calibration": {"quality_dial": "zz-dial"}}, "calibration.quality_dial", '"cost", "balanced" or "quality"',
      ["zz-dial"]),

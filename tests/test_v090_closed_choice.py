@@ -249,13 +249,15 @@ TELEMETRY_WORDS = {
     "budget_stop": frozenset({"unknown_retry_cost", "tail_cost_guard", *REVIEW_SKIP_REASONS}),
     "threshold_source": frozenset({"per_model", "explicit"} | {"dial:" + name for name in calibration.QUALITY_DIALS}),
     "script": frozenset({"hangul", "latin", "mixed", "other"}),  # inputs.script_class
+    "intervention_suppressed": frozenset({"cooldown", "resolved"}),  # v0.18.0 guard
 }
 TELEMETRY_FLAGS = frozenset({"escalated", "agreed", "abstained", "cache_hit", "circuit_open", "failed",
                              "fallback", "meta_verified", "cost_incomplete",
                              "tiebreaker", "tiebreaker_consensus"})
 TELEMETRY_NUMBERS = frozenset({"ts", "latency_ms", "strength", "margin", "cost_usd", "threshold", "lint_flagged"})
 TOKEN_KEYS = frozenset({"input_tokens", "output_tokens", "prompt_tokens", "total_tokens"})
-TELEMETRY_KEYS = frozenset({"stages", "usage", "score_axes", "tool_adjust"}) | frozenset(TELEMETRY_WORDS) | TELEMETRY_FLAGS | TELEMETRY_NUMBERS
+TELEMETRY_KEYS = (frozenset({"stages", "usage", "score_axes", "tool_adjust"})
+                  | frozenset(TELEMETRY_WORDS) | TELEMETRY_FLAGS | TELEMETRY_NUMBERS)
 # cache._clean_stages and cache._stage_status_ok: fixed stage names and status words.
 STAGE_KEYS = frozenset({"embed", "rerank", "jev", "gemini", "wiz", "pplx"})
 STAGE_STATUS = re.compile(r"ok|unavailable:budget|not_attempted:local_cap|failed:(?:%s)"

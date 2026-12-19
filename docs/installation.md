@@ -30,6 +30,8 @@ v0.16.0은 여섯 번째 모델 `perplexity/pplx-decider-v1.3`을 추가하지�
 
 v0.17.0은 설정을 그대로 두면 라우팅 판정과 결과 문장이 바뀌지 않습니다. Hydra 보상 모델(`bandit.reward_model: "relative_usd_latency"`), 장애 이중 분류(`failure_kind`), `feedback`의 `infra-error`·`policy-error`, via-align 도구 검색 옵션(`score_axes`, `tool_adjust`, `content_key_order`)은 모두 기본값이 꺼짐이며, `evaluate --bandit-reward`와 `--tool-retrieval`의 `clean`·`order_invariance`·`truncation_monotonicity` 블록은 보고 전용입니다. [v0.17.0 릴리스 노트](releases/v0.17.0.md)
 
+v0.18.0은 설정을 그대로 두면 라우팅 판정과 결과 문장이 바뀌지 않습니다. 개입 빈도 가드(`intervention_guard`)와 프로필 신선도 메타데이터(`calibration.profile_meta`, `profile_max_age_days`)는 기본값이 꺼짐이며, `fit_profile --recency-half-life-rows`와 `evaluate`의 `intervention_guard`·`temporal_update` 블록은 실행할 때만 동작합니다. [v0.18.0 릴리스 노트](releases/v0.18.0.md)
+
 ## Claude Code
 
 ```sh

@@ -1,0 +1,200 @@
+"""Opt-in intervention-frequency guard: repeat suppression and resolved-issue silence (v0.18.0).
+
+Pattern source: proactive-agent design discussion (intervene neither too
+early, too late, nor too often; stay silent once an issue is resolved). The
+router judges one submission at a time, so the same issue can re-trigger a
+remote decision every turn. With `intervention_guard` enabled, a keyed
+digest of the prepared state and question kind is kept in a local ledger:
+a repeat inside the cooldown window, or after the issue was marked
+resolved (review agreement or verified feedback) and before that mark
+expires, is answered locally with no remote call. Prompt text is never
+stored; only the HMAC digest, timestamps and counters are. Explicit user
+requests (precision review, budget tagging, named model) bypass the guard
+in the router, so suppression can only silence unrequested repeats.
+"""
+
+from contextlib import closing
+from dataclasses import dataclass
+import hashlib
+import hmac
+import math
+import sqlite3
+import time
+
+from .bandit import _group_salt
+from .calibration import SettingError
+from .host import state_db_path
+
+
+MAX_ENTRIES = 1024
+DEFAULT_COOLDOWN_SECONDS = 900.0
+DEFAULT_RESOLVED_TTL_SECONDS = 86400.0
+_RANGE = ("null or an object with only enabled (true or false), cooldown_seconds "
+          "(above 0 and at most 86400) and resolved_ttl_seconds (above 0 and at most 604800)")
+
+
+@dataclass(frozen=True)
+class InterventionConfig:
+    cooldown_seconds: float = DEFAULT_COOLDOWN_SECONDS
+    resolved_ttl_seconds: float = DEFAULT_RESOLVED_TTL_SECONDS
+
+
+def load_config(settings: dict) -> InterventionConfig | None:
+    """Parse the opt-in `intervention_guard` setting; None keeps v0.17.0 behaviour."""
+    raw = settings.get("intervention_guard")
+    if raw is None or raw is False:
+        return None
+    if not isinstance(raw, dict) or set(raw) - {"enabled", "cooldown_seconds", "resolved_ttl_seconds"}:
+        raise SettingError("intervention_guard", _RANGE)
+    if type(raw.get("enabled", False)) is not bool:
+        raise SettingError("intervention_guard.enabled", "true or false")
+    if not raw.get("enabled", False):
+        return None
+    values = {}
+    for key, default, high in (("cooldown_seconds", DEFAULT_COOLDOWN_SECONDS, 86400.0),
+                               ("resolved_ttl_seconds", DEFAULT_RESOLVED_TTL_SECONDS, 604800.0)):
+        value = raw.get(key, default)
+        try:
+            finite = type(value) in (int, float) and math.isfinite(value)
+        except OverflowError:
+            finite = False
+        if not finite or not 0.0 < float(value) <= high:
+            raise SettingError(f"intervention_guard.{key}", _RANGE)
+        values[key] = float(value)
+    return InterventionConfig(**values)
+
+
+def issue_digest(state: str, qid: str) -> str | None:
+    """Keyed digest of one issue: prepared state and question kind only."""
+    if not isinstance(state, str) or not isinstance(qid, str) or not state or not qid:
+        return None
+    try:
+        salt = _group_salt()
+    except (OSError, ValueError):
+        return None
+    payload = ("intervention\x00" + qid + "\x00" + state).encode("utf-8")
+    return hmac.new(salt, payload, hashlib.sha256).hexdigest()[:32]
+
+
+def _open_db():
+    db = sqlite3.connect(state_db_path("intervention.sqlite3"), timeout=0.15)
+    try:
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS interventions ("
+            "digest TEXT PRIMARY KEY, last_intervened REAL NOT NULL,"
+            " resolved_until REAL NOT NULL DEFAULT 0, suppressions INTEGER NOT NULL DEFAULT 0)"
+        )
+    except sqlite3.Error:
+        db.close()
+        raise
+    return db
+
+
+def check(digest: str | None, config: InterventionConfig, *, now: float | None = None) -> str | None:
+    """Return "resolved" or "cooldown" when this issue must stay silent, else None.
+
+    Fail-open: any ledger error means no suppression, matching the circuit
+    breaker's posture. A resolved mark wins over cooldown because it is the
+    stronger signal, and both expire: an old resolution never silences a
+    fresh issue forever.
+    """
+    if not digest:
+        return None
+    ts = time.time() if now is None else now
+    try:
+        with closing(_open_db()) as db:
+            row = db.execute(
+                "SELECT last_intervened, resolved_until FROM interventions WHERE digest=?",
+                (digest,)).fetchone()
+            if not row:
+                return None
+            last_intervened, resolved_until = row
+            if resolved_until > ts:
+                reason = "resolved"
+            elif ts - last_intervened < config.cooldown_seconds:
+                reason = "cooldown"
+            else:
+                return None
+            with db:
+                db.execute("UPDATE interventions SET suppressions=suppressions+1 WHERE digest=?",
+                           (digest,))
+            return reason
+    except (sqlite3.Error, OSError, ValueError, TypeError):
+        return None
+
+
+def record_intervention(digest: str | None, *, now: float | None = None) -> None:
+    """Note that the router intervened on this issue just now."""
+    if not digest:
+        return
+    ts = time.time() if now is None else now
+    try:
+        with closing(_open_db()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute(
+                "INSERT INTO interventions(digest, last_intervened) VALUES (?, ?) "
+                "ON CONFLICT(digest) DO UPDATE SET last_intervened=excluded.last_intervened",
+                (digest, ts))
+            count = db.execute("SELECT COUNT(*) FROM interventions").fetchone()[0]
+            if count > MAX_ENTRIES:
+                db.execute(
+                    "DELETE FROM interventions WHERE digest IN ("
+                    "SELECT digest FROM interventions ORDER BY last_intervened ASC LIMIT ?)",
+                    (count - MAX_ENTRIES,))
+    except (sqlite3.Error, OSError, ValueError, TypeError):
+        pass
+
+
+def mark_resolved(digest: str | None, config: InterventionConfig, *,
+                  now: float | None = None) -> None:
+    """Mark this issue resolved until the configured TTL; expiry is mandatory."""
+    if not digest:
+        return
+    ts = time.time() if now is None else now
+    try:
+        with closing(_open_db()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute(
+                "INSERT INTO interventions(digest, last_intervened, resolved_until) VALUES (?, ?, ?) "
+                "ON CONFLICT(digest) DO UPDATE SET resolved_until=excluded.resolved_until",
+                (digest, ts, ts + config.resolved_ttl_seconds))
+    except (sqlite3.Error, OSError, ValueError, TypeError):
+        pass
+
+
+def simulate(events: list[dict], config: InterventionConfig) -> dict:
+    """Replay a synthetic submission sequence against the guard, offline.
+
+    Each event is {"digest": str, "ts": float, "needs_escalation": bool,
+    "resolved": bool}: `resolved` marks the issue resolved at that event
+    (as review agreement would), `needs_escalation` is ground truth for
+    whether intervening mattered. Reports suppression and the share of
+    needed interventions the guard would have missed.
+    """
+    last: dict[str, float] = {}
+    resolved_until: dict[str, float] = {}
+    intervened = suppressed = missed = needed = 0
+    for event in events:
+        digest, ts = event["digest"], float(event["ts"])
+        if event.get("needs_escalation"):
+            needed += 1
+        if resolved_until.get(digest, 0.0) > ts or (
+                digest in last and ts - last[digest] < config.cooldown_seconds):
+            suppressed += 1
+            if event.get("needs_escalation"):
+                missed += 1
+            continue
+        intervened += 1
+        last[digest] = ts
+        if event.get("resolved"):
+            resolved_until[digest] = ts + config.resolved_ttl_seconds
+    total = len(events)
+    return {
+        "events": total,
+        "intervened": intervened,
+        "suppressed": suppressed,
+        "suppression_rate": round(suppressed / total, 4) if total else 0.0,
+        "needed": needed,
+        "missed_escalations": missed,
+        "missed_rate": round(missed / needed, 4) if needed else 0.0,
+    }

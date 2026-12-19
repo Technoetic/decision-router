@@ -269,7 +269,8 @@ class PerturbationTests(_Isolated):
         self.wire.assert_not_called()
         self.assertEqual(route.call_count, 13 + 6)
         self.assertTrue(report["all_pass"])
-        self.assertEqual(set(report), V080_TOP_LEVEL | {"perturbation_robustness"})
+        self.assertEqual(set(report), V080_TOP_LEVEL | {"perturbation_robustness",
+                                                       "intervention_guard", "temporal_update"})
         self.assertFalse(self.state.exists())
 
         def everything_flips(path=evaluate.PERTURBATIONS):

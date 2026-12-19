@@ -530,3 +530,31 @@ The entries in this section were written from the code at v0.17.0 after reading 
 - **Same**: displays a relevance axis (`score`) beside a size/length-adjusted Z-score `z = (score - m(L)) / (0.5 * m(L))`, warns when the two rankings disagree, and offers three-step reliability bands; adjusts hits by a third-party `query -> neighbor -> hit` vote with weaker-link path strength and a drop guard; fixes ties by a content-based seed instead of input order; reports truncation non-monotonicity.
 - **Differs**: these are report-only or opt-in additions to tool retrieval, not protein structure alignment. `score_axes` (default false) never changes the ranking order: it adds `score_z`, `len_chars` and `axis_band` to each shown suggestion and a `disagreement` flag (different top-1, or top-5 sets differ among z-scored items). `m(L)` is a linear interpolation table fitted from local `(description length, rerank score)` samples recorded only when `score_axes` is on (stored as numbers in `score_axes_samples.json`, at most 500); with fewer than 20 samples or fewer than two distinct lengths `z` is null and the band is `unknown`. Bands use `score + z` against `score_bands: {"high", "medium"}`; without configured bands the band is `uncalibrated`, and via-align's protein-scale 20/12 constants are not ported. `tool_adjust` (default false) votes only among the current query's shortlist (up to 25) using already-cached document vectors; each path's strength is `min(cos(q,c), cos(c,h))` clamped at 0, the strongest `max_neighbors` (default 16) paths per hit are kept, and both base relevance and votes are normalised to shares before `adj = (1 - vote_weight) * base_share + vote_weight * vote_share` (default `vote_weight` 0.2) so the two terms share one scale. Guards: a candidate that would drop more than `max_rank_drop` (default 1) places, or whose adjusted share drops below `base_share - max_score_drop_ratio * max(base_share)` (default 0.1), keeps its base share and is counted in `guard_blocked`. The adjustment reorders the input passed to the reranker and never changes reranker scores. `content_key_order` (default false) breaks dense, fusion, usage-boost and multi exact-name ties by the SHA-256 of the entry's canonical `{name, description, examples, body}` JSON (name as final tie-break) rather than a seed hash that ignores names; `evaluate --tool-retrieval` adds `order_invariance` (20 seeded catalog shuffles) and `truncation_monotonicity` (k in 25/20/10/5, m in 1/5; plain-path breaks are gated in tests, usage-boost and tool_adjust breaks are observations).
 - **Not implemented**: C++ binary, `mkdssp` dependency, PDB/mmCIF parsing, 3D protein structure alignment (S, Z, RMSD, domain splitting, alignment search), index/block/graph algorithms and protein-specific numeric constants (such as the 20/12 bands, +3 link bonuses, and 32/16 vote counts).
+
+## 11. v0.18.0 additions: intervention-frequency guard and profile freshness
+
+The entries in this section were written from the code at v0.18.0 after a
+survey of the source discussion on 2026-12-20; no source code was copied and
+no quoted figure from the discussion is relied on. Every new runtime behavior
+is opt-in and off by default (`intervention_guard: false`,
+`calibration.profile_meta` empty, `profile_max_age_days: null`).
+
+### Proactive-agent design discussion (티타임즈TV, 2026-12-18)
+
+- **Same**: treats intervention timing as a failure surface of its own (too
+  early, too late, too often), stays silent once an issue is resolved, and
+  keeps long-term state fresh by discounting or invalidating rather than
+  deleting history.
+- **Differs**: the router is a per-submission hook, so there is no proactive
+  push, no personal memory store and no implicit-preference extraction; those
+  belong to the host and to agentic-vault. The guard keys on an HMAC digest
+  of the prepared state and question kind under the existing local salt, so
+  no prompt text is stored, and a reworded repeat is a new issue. Explicit
+  user requests bypass suppression. Resolved marks come only from review
+  agreement or tiebreaker consensus and always expire. Profile freshness is
+  reported by `doctor` and `evaluate`, never enforced by deleting or
+  disabling a profile; the recency refit discounts older rows exponentially
+  and still has to win the existing validation discipline.
+- **Not implemented**: personal memory storage, LLM preference extraction,
+  proactive notifications or outbound actions, feedback scope tagging
+  (deferred: schema change), and distractor-injection evaluation (deferred).

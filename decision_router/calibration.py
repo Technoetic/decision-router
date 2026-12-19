@@ -42,7 +42,10 @@ class SettingError(ValueError):
 
 
 _CALIBRATION_KEYS = ("threshold", "min_margin", "models", "escalation_thresholds",
-                     "max_escalations", "cost_budget", "quality_dial", "venn_abers", "arbitrage_gate")
+                     "max_escalations", "cost_budget", "quality_dial", "venn_abers", "arbitrage_gate",
+                     "profile_meta", "profile_max_age_days")
+_PROFILE_META_RANGE = ('an object of at most 8 model names, each an object with only fitted_at '
+                       "(epoch seconds above 0) and samples (an integer from 1 to 10000000)")
 _PROFILE_RANGE = ('an object of at most 8 model names, each a list of 1 to 64 bins with only "max_x" and "p" '
                   "from 0 to 1, max_x increasing and p never decreasing")
 _THRESHOLDS_RANGE = "an object of at most 8 model names, each a number above 0 and at most 1"
@@ -73,6 +76,11 @@ class CalibrationConfig:
     # the opt-in Conformal Arbitrage gate that escalates wide or low-p0 judgments.
     venn_abers: dict = field(default_factory=dict)
     arbitrage_gate: dict = field(default_factory=lambda: dict(DEFAULT_ARBITRAGE_GATE))
+    # Opt-in v0.18.0 profile freshness: when each model profile was fitted
+    # and on how many rows, plus the age after which doctor/evaluate warn.
+    # Metadata only; reliability() never reads it.
+    profile_meta: dict = field(default_factory=dict)
+    profile_max_age_days: float | None = None
 
 
 def strength(answer: dict) -> float:
@@ -109,26 +117,36 @@ def normalized_entropy(answer: dict) -> float | None:
     return max(0.0, min(1.0, entropy / denom)) if denom > 0 else 0.0
 
 
-def fit_isotonic(pairs: list[tuple[float, float]]) -> list[dict]:
-    """Pool-Adjacent-Violators (PAVA) isotonic calibration with tied-x pre-pooling and full-range bin compression."""
+def fit_isotonic(pairs, weights=None) -> list[dict]:
+    """Pool-Adjacent-Violators (PAVA) isotonic calibration with tied-x pre-pooling and full-range bin compression.
+
+    Optional per-row `weights` (v0.18.0) let a refit discount older rows
+    instead of deleting them: a weight scales both the label sum and the
+    count of its block, so the fitted value is the weighted mean.
+    """
     if not pairs:
         return []
+    if weights is not None and len(weights) != len(pairs):
+        raise ValueError("weights must match pairs")
     grouped: dict[float, list[float]] = {}
-    for raw_x, raw_y in pairs:
+    for index, (raw_x, raw_y) in enumerate(pairs):
         if type(raw_x) not in (int, float) or type(raw_y) not in (int, float):
             raise ValueError("calibration pairs must be numeric")
         x = float(raw_x)
         y = float(raw_y)
+        weight = 1.0 if weights is None else weights[index]
+        if type(weight) not in (int, float) or not math.isfinite(weight) or weight <= 0.0:
+            raise ValueError("weights must be finite numbers above 0")
         if not (math.isfinite(x) and math.isfinite(y)):
             raise ValueError("calibration pairs must be finite")
         x = round(max(0.0, min(1.0, x)), 6)
         y = max(0.0, min(1.0, y))
         entry = grouped.get(x)
         if entry is None:
-            grouped[x] = [y, 1.0, x]
+            grouped[x] = [y * weight, float(weight), x]
         else:
-            entry[0] += y
-            entry[1] += 1.0
+            entry[0] += y * weight
+            entry[1] += float(weight)
 
     # Pool adjacent violators over strictly increasing x values.
     blocks: list[list[float]] = []
@@ -304,6 +322,29 @@ def load_config(settings: dict) -> CalibrationConfig:
             "max_width": float(arbitrage_raw.get("max_width", DEFAULT_ARBITRAGE_GATE["max_width"])),
             "min_p0": float(arbitrage_raw.get("min_p0", DEFAULT_ARBITRAGE_GATE["min_p0"])),
         }
+    meta_raw = raw.get("profile_meta", {})
+    if not isinstance(meta_raw, dict) or len(meta_raw) > 8:
+        raise SettingError("calibration.profile_meta", _PROFILE_META_RANGE)
+    profile_meta = {}
+    for model_name, entry in meta_raw.items():
+        if (not isinstance(model_name, str) or not isinstance(entry, dict)
+                or set(entry) != {"fitted_at", "samples"}
+                or type(entry["fitted_at"]) not in (int, float)
+                or not math.isfinite(entry["fitted_at"]) or not 0.0 < entry["fitted_at"] <= 4102444800.0
+                or type(entry["samples"]) is not int or not 1 <= entry["samples"] <= 10_000_000):
+            raise SettingError("calibration.profile_meta", _PROFILE_META_RANGE)
+        profile_meta[model_name] = {"fitted_at": float(entry["fitted_at"]),
+                                    "samples": entry["samples"]}
+    max_age = raw.get("profile_max_age_days")
+    if max_age is not None:
+        try:
+            finite = type(max_age) in (int, float) and math.isfinite(max_age)
+        except OverflowError:
+            finite = False
+        if not finite or not 0.0 < float(max_age) <= 3650.0:
+            raise SettingError("calibration.profile_max_age_days",
+                               "null or a number above 0 and at most 3650")
+        max_age = float(max_age)
     return CalibrationConfig(
         threshold=float(threshold),
         min_margin=float(min_margin) if min_margin is not None else None,
@@ -314,7 +355,31 @@ def load_config(settings: dict) -> CalibrationConfig:
         quality_dial=dial_name,
         venn_abers=venn_abers,
         arbitrage_gate=arbitrage_gate,
+        profile_meta=profile_meta,
+        profile_max_age_days=max_age,
     )
+
+
+def profile_staleness(cal: CalibrationConfig, *, now: float) -> dict:
+    """Age of each fitted profile against the configured freshness bound (v0.18.0).
+
+    Report-only: a stale profile keeps calibrating until the operator
+    refits; nothing is deleted or silently invalidated. Models with a
+    profile but no metadata are reported as unknown age, never as fresh.
+    """
+    rows = {}
+    for model in sorted(set(cal.profiles) | set(cal.profile_meta)):
+        entry = cal.profile_meta.get(model)
+        if entry is None:
+            rows[model] = {"age_days": None, "samples": None, "stale": None}
+            continue
+        age_days = max(0.0, (now - entry["fitted_at"]) / 86400.0)
+        stale = (None if cal.profile_max_age_days is None
+                 else age_days > cal.profile_max_age_days)
+        rows[model] = {"age_days": round(age_days, 3), "samples": entry["samples"],
+                       "stale": stale}
+    return {"max_age_days": cal.profile_max_age_days, "models": rows,
+            "any_stale": any(row["stale"] for row in rows.values())}
 
 
 def reliability(answer: dict, model: str, cal: CalibrationConfig) -> float:

@@ -24,10 +24,11 @@ TELEMETRY_ALLOWLIST = frozenset({
     "budget_stop", "cost_incomplete", "fallback_error", "requested_model",
     "threshold", "threshold_source", "script", "lint_flagged", "stages",
     "tiebreaker", "tiebreaker_model", "tiebreaker_consensus",
-    "score_axes", "tool_adjust",
+    "score_axes", "tool_adjust", "intervention_suppressed",
 })
 STAGE_KEYS = ("embed", "rerank", "jev", "gemini", "wiz", "pplx")
-SKIP_REASONS = frozenset({"cache_hit", "circuit_open", "cost_budget", "deadline"})
+SKIP_REASONS = frozenset({"cache_hit", "circuit_open", "cost_budget", "deadline",
+                         "intervention_cooldown", "intervention_resolved"})
 _STAGE_FAMILIES = ("ok", "failed", "skipped", "unavailable", "not_attempted")
 
 

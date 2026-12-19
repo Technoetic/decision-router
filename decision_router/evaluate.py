@@ -18,8 +18,8 @@ import tempfile
 import time
 from unittest.mock import patch
 
-from . import (bandit, cache, calibration, catalog, certify, fit_profile, host, inputs, monitor, providers,
-               router, shadow)
+from . import (bandit, cache, calibration, catalog, certify, fit_profile, host, inputs, intervention,
+               monitor, providers, router, shadow)
 from .host import state_db_path
 from .providers import EMBED, GEMINI, JEV, RERANK, WIZ
 
@@ -949,6 +949,94 @@ def _eval_verified_cache() -> dict:
             }
 
 
+def _eval_intervention_guard() -> dict:
+    """Repeat-suppression replay plus resolved-issue silence, offline (v0.18.0).
+
+    A synthetic sequence: one issue repeats every minute (resolved at the
+    third intervention), a second issue needs escalation on every repeat,
+    and a third arrives after the resolved mark expires. The guard must
+    suppress the repeats, miss only the repeats that truly needed a fresh
+    escalation inside the cooldown, and intervene again after expiry.
+    """
+    config = intervention.InterventionConfig(cooldown_seconds=900.0,
+                                             resolved_ttl_seconds=3600.0)
+    events = []
+    for step in range(10):
+        events.append({"digest": "issue-a", "ts": step * 60.0,
+                       "needs_escalation": step == 0, "resolved": step == 0})
+    for step in range(5):
+        events.append({"digest": "issue-b", "ts": step * 60.0,
+                       "needs_escalation": True, "resolved": False})
+    events.append({"digest": "issue-a", "ts": 7200.0,
+                   "needs_escalation": True, "resolved": False})
+    events.sort(key=lambda event: event["ts"])
+    replay = intervention.simulate(events, config)
+    with tempfile.TemporaryDirectory() as tmp:
+        with patch.dict(os.environ, {"DR_STATE_DIR": tmp}, clear=False):
+            digest = intervention.issue_digest("Local intent descriptors: code or tests", "task")
+            intervention.record_intervention(digest, now=1000.0)
+            cooldown_hit = intervention.check(digest, config, now=1100.0)
+            intervention.mark_resolved(digest, config, now=1200.0)
+            resolved_hit = intervention.check(digest, config, now=2000.0)
+            after_expiry = intervention.check(digest, config, now=1200.0 + 3601.0)
+    return {
+        **replay,
+        "cooldown_suppresses": cooldown_hit == "cooldown",
+        "resolved_suppresses": resolved_hit == "resolved",
+        "expiry_reintervenes": after_expiry is None,
+        "all_pass": (replay["suppressed"] > 0 and replay["intervened"] >= 3
+                     and cooldown_hit == "cooldown" and resolved_hit == "resolved"
+                     and after_expiry is None),
+    }
+
+
+def _eval_temporal_update() -> dict:
+    """Update/time cases (v0.18.0): changed catalog text and expired decisions.
+
+    A catalog entry whose description changed must produce a different
+    content key, so a vector cached for the old text can never stand in for
+    the new one; an expired cached decision must not be reused; and a
+    calibration profile fitted long ago must read as stale, not fresh.
+    """
+    old_key = catalog._key(json.dumps(
+        {"name": "deploy-tool", "description": "Deploy the staging build."},
+        ensure_ascii=True, sort_keys=True))
+    new_key = catalog._key(json.dumps(
+        {"name": "deploy-tool", "description": "Deploy the production build."},
+        ensure_ascii=True, sort_keys=True))
+    with tempfile.TemporaryDirectory() as tmp:
+        with patch.dict(os.environ, {"DR_STATE_DIR": tmp}, clear=False):
+            q = {"task": {"type": "choice", "instructions": "Select one",
+                          "criteria": {"code": "c", "write": "w"}}}
+            ans = {"type": "choice", "choice": "code", "confidence": 0.95,
+                   "probabilities": {"code": 0.95, "write": 0.05}}
+            cache.cache_put("typesafe/jev-latest", "Local intent descriptors: code or tests",
+                            q, ans, ttl=300.0, now=1000.0)
+            fresh_hit = cache.cache_get("typesafe/jev-latest",
+                                        "Local intent descriptors: code or tests",
+                                        q, delta=0.05, now=1100.0)
+            expired_hit = cache.cache_get("typesafe/jev-latest",
+                                          "Local intent descriptors: code or tests",
+                                          q, delta=0.05, now=1400.0)
+    now = 1_800_000_000.0
+    cal = calibration.load_config({"calibration": {
+        "models": {"typesafe/jev-latest": [{"max_x": 1.0, "p": 0.9}]},
+        "profile_meta": {"typesafe/jev-latest": {"fitted_at": now - 90 * 86400.0,
+                                                 "samples": 400}},
+        "profile_max_age_days": 30,
+    }})
+    staleness = calibration.profile_staleness(cal, now=now)
+    return {
+        "changed_description_new_key": old_key != new_key,
+        "fresh_decision_reused": fresh_hit == ans,
+        "expired_decision_not_reused": expired_hit is None,
+        "stale_profile_flagged": staleness["any_stale"] is True,
+        "profile_age_days": staleness["models"]["typesafe/jev-latest"]["age_days"],
+        "all_pass": (old_key != new_key and fresh_hit == ans and expired_hit is None
+                     and staleness["any_stale"] is True),
+    }
+
+
 def _eval_certified_threshold(params: dict, section: dict) -> dict:
     """Certified acceptance threshold: the fixture result and a coverage check of the procedure.
 
@@ -1274,6 +1362,8 @@ def run_evaluation(dataset_path: Path = DEFAULT_DATASET) -> dict:
     cal = _eval_calibration_cascade(data["calibration_cascade"])
     dial = _eval_quality_dial(data["calibration_cascade"])
     vcache = _eval_verified_cache()
+    guard = _eval_intervention_guard()
+    temporal = _eval_temporal_update()
     certified = _eval_certified_threshold(data["certified_threshold"], data["calibration_cascade"])
     lint = _eval_description_lint(
         data["description_lint"], [catalog.BUILTIN, _SETTINGS["catalog"], data["tool_retrieval"]["catalog"]])
@@ -1298,6 +1388,8 @@ def run_evaluation(dataset_path: Path = DEFAULT_DATASET) -> dict:
         and certified["simulation"]["within_delta"]
         and certified["simulation"]["exact_checker"]["rejected"] == 0
         and lint["all_pass"]
+        and guard["all_pass"]
+        and temporal["all_pass"]
     )
     return {
         "schema_version": data["schema_version"],
@@ -1326,6 +1418,8 @@ def run_evaluation(dataset_path: Path = DEFAULT_DATASET) -> dict:
         "certified_threshold": certified,
         "description_lint": lint,
         "perturbation_robustness": perturbation,
+        "intervention_guard": guard,
+        "temporal_update": temporal,
     }
 
 

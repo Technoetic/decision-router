@@ -16,7 +16,7 @@ from pathlib import Path
 import sqlite3
 import time
 
-from . import cache, catalog, certify, host, monitor, providers, router
+from . import cache, calibration, catalog, certify, host, monitor, providers, router
 from .calibration import SettingError
 from .providers import DECISION_MODELS, EMBED, GEMINI, JEV, PPLX, RERANK, WIZ
 
@@ -254,6 +254,21 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
         tel_status, tel_detail = "ok", f"rows={len(telemetry_events)}"
     checks.append({"name": "telemetry", "status": tel_status, "detail": tel_detail})
 
+    profile_info = calibration.profile_staleness(
+        policy.calibration, now=time.time() if now is None else now)
+    if not profile_info["models"]:
+        profile_status, profile_detail = "skipped", "no_calibration_profile"
+    elif profile_info["any_stale"]:
+        stale_models = sorted(name for name, row in profile_info["models"].items() if row["stale"])
+        profile_status = "degraded"
+        profile_detail = "stale_profile:" + ",".join(stale_models)
+    elif any(row["age_days"] is None for row in profile_info["models"].values()):
+        profile_status, profile_detail = "degraded", "profile_age_unknown"
+    else:
+        profile_status, profile_detail = "ok", "profiles_fresh"
+    checks.append({"name": "calibration_profile", "status": profile_status,
+                   "detail": profile_detail})
+
     shadow_info = _measure_jsonl_count("shadow.jsonl")
     cert_measured = None
     if certificate_path is not None:
@@ -284,6 +299,8 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
         "daily_bucket_caps": policy.daily_bucket_caps,
         "budget_pacing_enabled": policy.budget_pacing is not None,
         "shadow_enabled": policy.shadow is not None,
+        "intervention_guard_enabled": policy.intervention_guard is not None,
+        "profile_max_age_days": policy.calibration.profile_max_age_days,
         "telemetry_enabled": policy.telemetry,
         "protocol": certify.protocol_for(model) if config_valid else None,
     }
@@ -293,6 +310,7 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
         "telemetry_rows": len(telemetry_events),
         "feature_drift_warning": bool(drift.get("drift_warning")),
         "shadow": shadow_info,
+        "calibration_profile": profile_info,
     }
     if cert_measured is not None:
         measured["certificate"] = cert_measured

@@ -4,6 +4,21 @@ Release notes for each version live in [`docs/releases/`](docs/releases/).
 This file is an index; the linked note is the record of what changed, what
 was verified, and what the limits are.
 
+## v0.18.0
+
+- Absorbed proactive-agent intervention patterns (all opt-in, default
+  behaviour unchanged): `intervention_guard` repeat suppression with a
+  cooldown and resolved-issue silence over a keyed-digest ledger (no prompt
+  text stored, explicit requests bypass, resolved marks expire);
+  calibration profile freshness (`calibration.profile_meta`,
+  `profile_max_age_days`, doctor `calibration_profile` check) and a
+  recency-weighted isotonic refit candidate
+  (`fit_profile --recency-half-life-rows`, older rows discounted, never
+  deleted); `evaluate` gains `intervention_guard` replay
+  (suppression/missed-escalation rates) and `temporal_update` cases
+  (changed catalog description, expired decision, stale profile).
+- Details: [docs/releases/v0.18.0.md](docs/releases/v0.18.0.md)
+
 ## v0.17.0
 
 - Absorbed Perplexity Hydra patterns (all opt-in, default behaviour and
