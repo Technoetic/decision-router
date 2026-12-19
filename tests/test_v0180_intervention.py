@@ -5,6 +5,7 @@ Every runtime feature is opt-in (default off), so the default routing path and
 outputs stay identical to v0.17.0; locked SPEC_LOCK.sha256 is untouched.
 """
 
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -77,7 +78,7 @@ class InterventionLedgerTests(_Isolated):
         db_path = self.state / "intervention.sqlite3"
         raw = db_path.read_bytes()
         self.assertNotIn(b"secret-shaped", raw)
-        with sqlite3.connect(db_path) as db:
+        with closing(sqlite3.connect(db_path)) as db:
             rows = db.execute("SELECT digest FROM interventions").fetchall()
         self.assertEqual(rows, [(digest,)])
 
