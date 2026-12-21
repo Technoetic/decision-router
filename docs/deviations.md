@@ -558,3 +558,25 @@ is opt-in and off by default (`intervention_guard: false`,
 - **Not implemented**: personal memory storage, LLM preference extraction,
   proactive notifications or outbound actions, feedback scope tagging
   (deferred: schema change), and distractor-injection evaluation (deferred).
+
+## v0.19.0 — Scope of the five design references
+
+### Physics First Exam budget protocol
+
+The fixed cases use synthetic provider responses and check the routing path and advisory result. Limits are 1–10 calls per case. A separate warmup can consume additional calls. The plugin performs no laboratory experiments and claims no physics score.
+
+### ASTRA evidence and alternatives
+
+The report connects each aggregate to the individual observations and records the fixture, case order, budgets, exclusions and cache assumptions. The comparison of private inputs returns change flags only. These JSON reports use their own schema. They do not implement or claim conformance to the ASTRA interchange format.
+
+### SpannerCG navigation
+
+A user maps five local intents and an optional explore fallback to registered tools. A matching entry gets a place in the shortlist. Index revisions are host declarations. The router never reads a worktree, indexes code, starts an MCP server or executes the suggested tool. The synthetic ranking check measures only the two declared ordering scenarios.
+
+### Google Cloud task comparisons
+
+A paired input must cover the same task IDs per arm. The host supplies outcomes and observed costs, including failed work. Users control the actual task, model, repository and harness. No published savings figure is transferred to this router.
+
+### FlashProve verification scope
+
+Matching a response identifier and meeting a decision arbitration criterion provide limited diagnostic information. No execution proof is requested or checked. The host remains responsible for grading completion. The report adds no verification service, provider requirements or model changes.

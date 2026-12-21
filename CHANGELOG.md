@@ -4,6 +4,13 @@ Release notes for each version live in [`docs/releases/`](docs/releases/).
 This file is an index; the linked note is the record of what changed, what
 was verified, and what the limits are.
 
+## v0.19.0
+
+- Added optional offline budget, input comparison, code navigation and task-cost reports.
+- Added local intent mapping for registered tools and an optional verification summary.
+- Kept evaluation traffic out of usage history and excluded exact-name bypasses from fusion comparisons.
+- [Release notes](docs/releases/v0.19.0.md) · [Reproduction guide](docs/evaluation.md)
+
 ## v0.18.1
 
 - Absorbed proactive-agent intervention patterns (all opt-in, default

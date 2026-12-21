@@ -1,0 +1,58 @@
+[
+  {
+    "arm": "baseline",
+    "phase": "task",
+    "task_id": "A",
+    "success": true,
+    "calls": 5,
+    "tokens": 3000,
+    "elapsed_ms": 1250,
+    "cost_microusd": 2000
+  },
+  {
+    "arm": "baseline",
+    "phase": "task",
+    "task_id": "B",
+    "success": false,
+    "calls": 7,
+    "tokens": 4000,
+    "elapsed_ms": 2450,
+    "cost_microusd": 3100
+  },
+  {
+    "arm": "candidate",
+    "phase": "setup",
+    "calls": 3,
+    "tokens": 2800,
+    "elapsed_ms": 3020,
+    "cost_microusd": 1980
+  },
+  {
+    "arm": "candidate",
+    "phase": "refresh",
+    "calls": 1,
+    "tokens": 400,
+    "elapsed_ms": 250,
+    "cost_microusd": 180
+  },
+  {
+    "arm": "candidate",
+    "phase": "task",
+    "task_id": "A",
+    "success": true,
+    "calls": 3,
+    "tokens": 1800,
+    "elapsed_ms": 780,
+    "cost_microusd": 980
+  },
+  {
+    "arm": "candidate",
+    "phase": "task",
+    "task_id": "B",
+    "success": true,
+    "calls": 5,
+    "tokens": 2700,
+    "elapsed_ms": 1140,
+    "cost_microusd": 2410
+  }
+]
