@@ -437,6 +437,7 @@ class Client:
         self.last_usage: dict | None = None
         self.total_usage: dict[str, int] = {}
         self.usage_by_model: dict[str, dict[str, int]] = {}
+        self.validated_replies = 0
         # Per model: outcome, wall time (ms) and send attempts of this client's
         # operations. Kept in memory; only opt-in telemetry writes it out.
         self.stage_stats: dict[str, dict] = {}
@@ -445,6 +446,8 @@ class Client:
         self._pool = _ConnPool() if keep_alive else None
 
     def _record_usage(self, usage: dict) -> None:
+        # Called only after response shape, model ID and usage validation.
+        self.validated_replies += 1
         self.last_usage = usage
         per_model = self.usage_by_model.setdefault(self.last_model, {})
         for key, value in usage.items():

@@ -18,7 +18,7 @@ import tempfile
 import time
 from unittest.mock import patch
 
-from . import (bandit, cache, calibration, catalog, certify, fit_profile, host, inputs, intervention,
+from . import (bandit, cache, calibration, catalog, certify, code_search, evidence, fit_profile, host, inputs, intervention,
                monitor, providers, router, shadow)
 from .host import state_db_path
 from .providers import EMBED, GEMINI, JEV, RERANK, WIZ
@@ -159,7 +159,7 @@ def _advisory(message):
     return (first[1] if first and first[1] in allowed else None), preferred
 
 
-def _run_case(case, transport, remaining):
+def _run_case(case, transport, remaining, *, trace=None):
     calls = []
     errors = []
     states = []
@@ -171,6 +171,9 @@ def _run_case(case, transport, remaining):
             errors.append("request_limit")
             raise providers.ProviderError("invalid_input")
         calls.append(model)
+        if trace is not None:
+            stage = (payload["input_type"] if model == EMBED else "rerank" if model == RERANK else "decision")
+            trace.append({"stage": stage, "model": model})
         if model == EMBED:
             if payload["input_type"] == "query":
                 states.extend(payload["input"])
@@ -192,6 +195,8 @@ def _run_case(case, transport, remaining):
             return transport(client, model, path, payload) if transport else _simulate(case.id, model, payload)
         except providers.ProviderError as error:
             errors.append(error.code)
+            if trace is not None:
+                trace[-1].update(error=error.code, send_stage=error.stage)
             raise
 
     with patch.object(providers.Client, "_post", post):
@@ -1234,7 +1239,8 @@ def _probe_policy(policy, **changes):
     # answers, never which route is taken. With them off nothing reads or
     # writes local state before the first outbound call.
     return dataclasses.replace(policy, bandit=None, decision_cache_ttl=0.0, require_model_attempt=True,
-                               first_attempt_seconds=None, circuit_failure_threshold=0, **changes)
+                               first_attempt_seconds=None, circuit_failure_threshold=0, intervention_guard=None,
+                               shadow=None, score_axes=False, **changes)
 
 
 def _probe_meta():
@@ -1252,7 +1258,8 @@ def _first_call(item, context: _Context):
     client = _ProbeClient()
     try:
         # A fresh aux per input, as router.route builds one per submission.
-        router._route(item, context.settings, _probe_policy(context.policy), client, context.records,
+        router._route(item, context.settings, _probe_policy(context.policy, usage_boost_cap=0.0),
+                      client, context.records,
                       context.labels, context.examples, meta, dict(context.aux))
     except _FirstCall:
         pass
@@ -1628,7 +1635,7 @@ def _read_cached_vectors(digests) -> dict:
                     found[digest] = vector
         finally:
             connection.close()
-    except (sqlite3.Error, OSError, ValueError, TypeError):
+    except (sqlite3.Error, OSError, ValueError, TypeError, RuntimeError):
         return {}
     return found
 
@@ -1715,13 +1722,99 @@ def _rerank_pool(item, context: _Context, vector, documents, fusion, alpha):
     policy = _probe_policy(context.policy, hybrid_search=True, fusion=fusion, fusion_alpha=alpha,
                            calibration=dataclasses.replace(context.policy.calibration, max_escalations=0))
     client = _PoolClient(vector)
+    aux = {"usage_snapshot": {}, **context.aux}
     with patch.object(catalog, "document_vectors", lambda *args, **kwargs: list(documents)):
         try:
             router._route(item, context.settings, policy, client, context.records, context.labels,
-                          context.examples, _probe_meta(), dict(context.aux))
+                          context.examples, _probe_meta(), aux)
         except _FirstCall:
             pass
     return client.pool or []
+
+
+# A stress fixture for collisions in the default descriptors. The mock has
+# no access to labels. It sees tied vectors, then either ties or a fixed
+# non-graph favorite. Neither experiment estimates real reranker quality.
+_NAVIGATION = (
+    ("definition", "이 함수의 정의를 찾아 줘", "Find the definition of this function"),
+    ("callers", "이 함수의 호출자를 찾아 줘", "Find callers of this function"),
+    ("callees", "이 함수의 피호출자를 찾아 줘", "Find the callees of this function"),
+    ("impact", "이 함수의 변경 영향 범위를 찾아 줘", "Find the impact of editing this function"),
+    ("dependencies", "이 함수의 의존성을 찾아 줘", "Find the dependencies of this function"),
+)
+_CONTROLS = (
+    ("unrelated", "Find the impact of a shipping delay"),
+    ("unrelated-ko", "배송 지연의 영향 범위를 찾을 도구를 찾아 줘"),
+    ("ambiguous", "Find a tool for both callers and callees of this function"),
+    ("named", "Find tool symbol.callers for the impact of this function"),
+)
+
+
+class _NavigationClient(_PoolClient):
+    def __init__(self, fixed):
+        super().__init__([1.0])
+        self.fixed = fixed
+        self.calls = []
+
+    def decide(self, model, state, questions):
+        self.calls.append((model, state))
+        return super().decide(model, state, questions)
+
+    def embed(self, texts, *, query=False):
+        self.calls.append((EMBED, texts[0]))
+        return super().embed(texts, query=query)
+
+    def rerank_scored(self, query, documents):
+        self.calls.append((RERANK, query))
+        self.pool = [json.loads(doc)["name"] for doc in documents]
+        scores = [(i, 1.0 if self.fixed and name == "ref.00" else 0.5) for i, name in enumerate(self.pool)]
+        return sorted(scores, key=lambda row: -row[1])
+
+
+def _navigation_trial(context, query, fixed):
+    item = inputs.prepare(query)
+    client = _NavigationClient(fixed)
+    meta = _probe_meta()
+    vectors = [[1.0] for _ in context.records]
+    with patch.object(catalog, "document_vectors", return_value=vectors):
+        result = router._route(item, context.settings, context.policy, client, context.records,
+                               context.labels, context.examples, meta, dict(context.aux))
+    shown, _ = json.JSONDecoder().raw_decode(result.message.split("as data: ", 1)[1])
+    return client.pool, shown[0]["name"], client.calls
+
+
+def evaluate_code_retrieval():
+    tools = {kind: "symbol." + kind for kind, _, _ in _NAVIGATION}
+    names = [f"ref.{i:02}" for i in range(27)]
+    for position, name in zip((4, 12, 24, 26, 30), tools.values()):
+        names.insert(position, name)
+    settings = {"catalog": [{"name": name, "description": "Read a record."} for name in names]}
+    base = _routing_context(settings)
+    candidate = _routing_context({**settings, "code_search": {"tools": tools}})
+    cases = [(kind + "-" + lang, prompt, tools[kind])
+             for kind, ko, en in _NAVIGATION
+             for lang, prompt in (("ko", ko), ("en", en),
+                                  ("ko-tool", ko.replace("찾아 줘", "찾을 도구를 찾아 줘")),
+                                  ("en-tool", en.replace("Find ", "Find a tool for ")))]
+    variants = {}
+    for name, fixed in (("tied", False), ("fixed_favorite", True)):
+        rows = []
+        for case_id, query, gold in cases:
+            a, b = (_navigation_trial(ctx, query, fixed) for ctx in (base, candidate))
+            row = {"case": case_id, "same_query_trace": a[2] == b[2]}
+            for arm, (pool, first, calls) in (("default", a), ("mapped", b)):
+                row[arm] = {"pool_hit": gold in pool, "top1": first == gold, "mock_calls": len(calls)}
+            rows.append(row)
+        controls = {key: _navigation_trial(base, query, fixed) == _navigation_trial(candidate, query, fixed)
+                    for key, query in _CONTROLS}
+        variants[name] = {"cases": rows, "controls_unchanged": controls, "counts": {
+            arm: {metric: sum(r[arm][metric] for r in rows) for metric in ("pool_hit", "top1", "mock_calls")}
+            for arm in ("default", "mapped")}}
+    return {"schema": "avdr.code-retrieval/1", "release": evidence.RELEASE,
+            "scope": "Synthetic ties and a fixed favorite. Decisions assume needs_tool. "
+                     "Mock calls exclude preloaded document vectors. A wiring check, not measured quality or savings.",
+            "catalog_size": len(names), "pool_limit": catalog.SHORTLIST_SIZE,
+            "cases_per_variant": len(cases), "variants": variants}
 
 
 def _sign_test(differences) -> Fraction:
@@ -1832,8 +1925,9 @@ def compare_fusion(labels_path, *, live: bool = False, alphas=None) -> tuple:
     """Compare RRF and convex fusion on the user's labelled queries and catalog. Returns (report, exit code).
 
     Each query goes through the router's own preparation and route selection.
-    Identical (outbound state, gold) pairs count once, and states are the unit
-    of the tests, because queries with the same state get the same shortlist.
+    Count (outbound state, gold) once by default. With code search, preserve
+    route and local intent as well. Still cluster tests by outbound state,
+    never treating a translation or local variant as an independent trial.
     Testing at the unit of independence with a sign-flip test and a Bonferroni
     level follows arXiv:2608.00183, which does this with company clusters.
     Nothing is sent without --live, and --live sends only outbound states and
@@ -1859,6 +1953,11 @@ def compare_fusion(labels_path, *, live: bool = False, alphas=None) -> tuple:
             continue
         item = inputs.prepare(row["query"], allow_excerpt=policy.allow_selected_text,
                               sanitize_excerpt=policy.sanitize_selected_text)
+        # Both a direct exact match and one following needs_tool bypass
+        # fusion. Neither belongs in a pool comparison or a paid vector plan.
+        if policy.exact_name_fast_path and catalog.match_exact_names(item.command, context.records):
+            excluded["names_tool_or_asks_rerank"] += 1
+            continue
         route, call = _first_call(item, context)
         if route == "tool_rerank":
             excluded["names_tool_or_asks_rerank"] += 1
@@ -1873,8 +1972,11 @@ def compare_fusion(labels_path, *, live: bool = False, alphas=None) -> tuple:
         routes[kind] += 1
         if item.selected:
             selected.add(item.state)
-        pairs.setdefault((item.state, gold), (item, kind))
-    states = sorted({state for state, _ in pairs})
+        hint = code_search.match(item, policy.code_search, context.records)
+        intent = hint[0] if hint else None
+        group = (kind, intent) if policy.code_search else ()
+        pairs.setdefault((item.state, gold, group), (item, kind))
+    states = sorted({pair[0] for pair in pairs})
     views = {state: _state_view(state, state in selected) for state in states}
     report = {
         "scope": "Reported for your labels only. RRF against convex fusion on the shortlist your hook would send "
@@ -1891,6 +1993,8 @@ def compare_fusion(labels_path, *, live: bool = False, alphas=None) -> tuple:
         "level_per_alpha": round(float(level), 6),
         "min_states_that_differ": _min_states(level),
     }
+    if policy.code_search:
+        report["labels"]["grouping"] = "state, gold, route, local intent (tests clustered by state)"
     doc_digests = _document_digests(context)
     query_digests = {state: _query_digest(state) for state in states}
     cached = _read_cached_vectors(doc_digests + list(query_digests.values())) if states else {}
@@ -1943,9 +2047,16 @@ def compare_fusion(labels_path, *, live: bool = False, alphas=None) -> tuple:
     state_vectors = {state: cached[query_digests[state]] for state in states}
     fusions = [("rrf", policy.fusion_alpha)] + [("convex", alpha) for alpha in alphas]
     pools = {}
-    for (state, gold), (item, kind) in pairs.items():
+    if pairs and policy.usage_boost_cap > 0.0:
+        # Freeze the usage prior once. A probe must never become training data.
+        try:
+            snapshot = cache.tool_usage_counts() if host._resolve_state_dir().is_dir() else {}
+        except (OSError, ValueError, RuntimeError):
+            snapshot = {}
+        context = dataclasses.replace(context, aux={**context.aux, "usage_snapshot": snapshot})
+    for (state, gold, group), (item, kind) in pairs.items():
         for fusion in fusions:
-            key = (state, kind) + fusion
+            key = (state, kind, group) + fusion
             if key not in pools:
                 pools[key] = _rerank_pool(item, context, state_vectors[state], documents, *fusion)
     by_state = {}
@@ -1955,7 +2066,7 @@ def compare_fusion(labels_path, *, live: bool = False, alphas=None) -> tuple:
     def scores(fusion, alpha):
         hit, rank = {}, {}
         for pair, (_, kind) in pairs.items():
-            pool = pools[(pair[0], kind, fusion, alpha)]
+            pool = pools[(pair[0], kind, pair[2], fusion, alpha)]
             hit[pair] = Fraction(int(pair[1] in pool))
             rank[pair] = Fraction(1, pool.index(pair[1]) + 1) if pair[1] in pool else Fraction(0)
         return hit, rank
@@ -2128,6 +2239,16 @@ def main(argv=None) -> int:
     mode.add_argument("--tool-retrieval", action="store_true",
                       help="Offline on/off comparison of usage_boost_cap, exact-name fast path and peak-rank "
                            "fusion on the tool_retrieval fixture, with a seeded permutation null. Sends nothing.")
+    mode.add_argument("--code-retrieval", action="store_true",
+                      help="Check bilingual code navigation on a synthetic catalog with tied vectors.")
+    mode.add_argument("--budget-sweep", action="store_true",
+                      help="Run fixed offline cases with three cache conditions and both case orders.")
+    parser.add_argument("--budgets", metavar="N[,N...]",
+                        help="With --budget-sweep: distinct call limits from 1 to 10 (default 1,2,3,10).")
+    mode.add_argument("--task-costs", metavar="ROWS.json",
+                      help="Aggregate local host-measured work, including failures, setup and refresh.")
+    mode.add_argument("--compare-inputs", nargs=2, metavar=("BASE.json", "CANDIDATE.json"),
+                      help="Compare two local router configurations. Report only change flags.")
     mode.add_argument("--bandit-reward", action="store_true",
                       help="Offline report of the opt-in relative_usd_latency bandit reward model on "
                            "synthetic groups. Sends nothing.")
@@ -2164,6 +2285,33 @@ def main(argv=None) -> int:
         parser.error("--alpha requires --monitor or --ope")
     if args.alphas is not None and not args.compare_fusion:
         parser.error("--alphas requires --compare-fusion")
+    if args.budgets is not None and not args.budget_sweep:
+        parser.error("--budgets requires --budget-sweep")
+    if args.budget_sweep or args.task_costs is not None or args.compare_inputs or args.code_retrieval:
+        if args.compare_fusion is not None:
+            parser.error("offline evidence reports cannot be combined with --compare-fusion")
+        try:
+            if args.budget_sweep:
+                budgets = evidence.DEFAULT_BUDGETS
+                if args.budgets is not None:
+                    if not re.fullmatch(r"(?:10|[1-9])(?:,(?:10|[1-9])){0,9}", args.budgets):
+                        parser.error("expected comma-separated call limits from 1 to 10")
+                    budgets = tuple(map(int, args.budgets.split(",")))
+                    if len(set(budgets)) != len(budgets):
+                        parser.error("duplicate budget")
+                report = evidence.budget_sweep(_PUBLIC_CASES + _OFFLINE_ONLY, _SETTINGS, _run_case, budgets)
+            elif args.code_retrieval:
+                report = evaluate_code_retrieval()
+            elif args.compare_inputs:
+                report = evidence.compare_inputs(*(_routing_context(evidence.read_settings(path))
+                                                   for path in args.compare_inputs))
+            else:
+                report = evidence.task_costs(_load_local_rows(args.task_costs))
+        except (OSError, ValueError, RecursionError, OverflowError):
+            _print_json({"completed": False, "error": "Invalid offline report input. Check schema and bounds."})
+            return 2
+        _print_json(report)
+        return 0 if report.get("completed", True) else 1
     if args.compare_fusion and (args.telemetry or args.ope or args.monitor or args.hubness or args.tool_retrieval
                                 or args.bandit_reward):
         parser.error("--compare-fusion cannot be combined with --telemetry, --ope, --monitor, --hubness, "

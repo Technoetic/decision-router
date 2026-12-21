@@ -7,7 +7,7 @@ import math
 import re
 import time
 
-from . import (bandit as bandit_module, cache, calibration, catalog, inputs as inputs_module,
+from . import (bandit as bandit_module, cache, calibration, catalog, code_search as code_search_module, inputs as inputs_module,
                intervention as intervention_module, shadow as shadow_module)
 from .calibration import CalibrationConfig, SettingError
 from .inputs import EXCERPT, contains_private, prepare, requested, script_class
@@ -86,6 +86,8 @@ class Policy:
     # Append one line per submission saying what left the machine, by category
     # and size only.
     report_egress: bool = False
+    report_verification: bool = False
+    code_search: code_search_module.Mapping | None = None
     # Candidate threshold evaluated beside the live one (None = no shadow log
     # and no exploration; epsilon inside the config defaults to pure shadow).
     shadow: shadow_module.ShadowConfig | None = None
@@ -449,6 +451,8 @@ def _policy(settings) -> Policy:
         hubness_norm=hubness_norm,
         report_detail=_opt_bool("report_detail", False),
         report_egress=_opt_bool("report_egress", False),
+        report_verification=_opt_bool("report_verification"),
+        code_search=code_search_module.load_config(settings),
         shadow=shadow_module.load_config(settings),
         usage_boost_cap=usage_boost_cap,
         exact_name_fast_path=_opt_bool("exact_name_fast_path", False),
@@ -738,7 +742,7 @@ def _tools(client, state, records, source, policy, examples=None, supplied=None,
             familiarity_cfg = policy.familiarity or dict(catalog.DEFAULT_FAMILIARITY)
         usage_counts = None
         if policy.usage_boost_cap > 0.0:
-            usage_counts = cache.tool_usage_counts()
+            usage_counts = (aux["usage_snapshot"] if "usage_snapshot" in aux else cache.tool_usage_counts())
         names, found_by = catalog.ranked_candidates(
             client, state, records, hybrid=policy.hybrid_search, examples=examples, rrf_k=policy.rrf_k,
             fusion=policy.fusion, fusion_alpha=policy.fusion_alpha, bodies=aux.get("bodies"),
@@ -746,7 +750,10 @@ def _tools(client, state, records, source, policy, examples=None, supplied=None,
             usage_counts=usage_counts, usage_boost_cap=policy.usage_boost_cap,
             familiarity_cfg=familiarity_cfg, info=info,
             score_axes=policy.score_axes, tool_adjust=policy.tool_adjust,
-            content_key_order=policy.content_key_order)
+            content_key_order=policy.content_key_order,
+            local_preference=aux["code_hint"][1] if aux.get("code_hint") else None)
+        if aux.get("code_hint"):
+            suffix += code_search_module.note(aux["code_hint"], policy.code_search)
         fused_scores = info.get("fused_scores") if policy.score_axes else None
         if meta is not None:
             if "familiarity" in info:
@@ -757,7 +764,7 @@ def _tools(client, state, records, source, policy, examples=None, supplied=None,
                 meta["usage_boost"] = info["usage_boost"]
             if "tool_adjust" in info:
                 meta["tool_adjust"] = info["tool_adjust"]
-        if policy.usage_boost_cap > 0.0 and names:
+        if policy.usage_boost_cap > 0.0 and names and "usage_snapshot" not in aux:
             cache.record_tool_usage(names[:policy.rerank_max_results])
         if policy.ood_escalate and info.get("familiarity") == "novel":
             if meta is not None:
@@ -967,6 +974,8 @@ def _route(item, settings, policy, client, records, labels, examples, meta, aux=
     low_cost = (wants_low_cost and bool(labels) and item.short) or specialty_low_cost
     source = "user config" if "catalog" in settings else "Agentic Vault built-ins"
     aux = {**(aux or {}), "lexical_query": _lexical_query(item)}
+    if policy.code_search:
+        aux["code_hint"] = code_search_module.match(item, policy.code_search, records)
     if policy.exact_name_fast_path and records:
         tie_keys = (catalog.content_keys(records, examples=examples, bodies=aux.get("bodies"))
                     if policy.content_key_order else None)
@@ -1582,6 +1591,16 @@ def _egress_line(log, item, prompt, records, examples, meta):
     return " | Sent this submission: " + "; ".join(parts) + "."
 
 
+def _verification_line(policy, client, meta):
+    """Only count validated responses. Consensus cannot establish model execution."""
+    if not policy.report_verification:
+        return ""
+    count = getattr(client, "validated_replies", 0)
+    arbitration = {True: "criterion met", False: "inconclusive", None: "not assessed"}[meta.get("meta_verified")]
+    return (f" | Verification: validated replies with matching model ID: {count}. "
+            f"Arbitration: {arbitration}. Execution proof: not checked. Task completion: not assessed.")
+
+
 def route(prompt):
     """One new authorized submission; hook adapters own event deduplication."""
     started = time.monotonic()
@@ -1625,7 +1644,7 @@ def route(prompt):
             meta["error_code"] = "circuit_open"
             egress = _egress_line(None, None, prompt, records, examples, meta) if policy.report_egress else ""
             return Outcome(warning + "Decision Router circuit open (cooldown active); continuing without remote call."
-                           + egress, True)
+                           + egress + _verification_line(policy, None, meta), True)
 
         client = Client(started + 6.0, keep_alive=True) if Client is _REAL_CLIENT else Client(started + 6.0)
         guard = _daily_cap(policy)
@@ -1663,7 +1682,8 @@ def route(prompt):
             notice = " ".join(filter(None, (notice, result.notice)))
             egress = _egress_line(log, item, prompt, records, examples, meta) if policy.report_egress else ""
             digest_tail = " | Catalog digest changed since last run." if digest_changed else ""
-            return Outcome(warning + result.message + egress + digest_tail, bool(warning) or result.failed, notice)
+            return Outcome(warning + result.message + egress + digest_tail + _verification_line(policy, client, meta),
+                           bool(warning) or result.failed, notice)
         except ProviderError as error:
             meta["failed"] = True
             meta["error_code"] = error.code
@@ -1678,12 +1698,14 @@ def route(prompt):
                 earlier = meta.get("_failures") or []
                 lead = ("Decision Router request failed: " + ", ".join(earlier) + ". ") if earlier else ""
                 egress = _egress_line(log, item, prompt, records, examples, meta) if policy.report_egress else ""
-                return Outcome(warning + lead + guard.notice(policy.require_model_attempt) + egress, True)
+                return Outcome(warning + lead + guard.notice(policy.require_model_attempt) + egress
+                               + _verification_line(policy, client, meta), True)
             failures = meta.get("_failures") or [
                 _failure(getattr(client, "requested_model", None) or "provider", error)]
             reason = " Retry skipped (budget: unknown cost)." if meta.get("budget_stop") else ""
             egress = _egress_line(log, item, prompt, records, examples, meta) if policy.report_egress else ""
-            return Outcome(warning + "Decision Router request failed: " + ", ".join(failures) + reason + egress, True)
+            return Outcome(warning + "Decision Router request failed: " + ", ".join(failures) + reason + egress
+                           + _verification_line(policy, client, meta), True)
         finally:
             if meta.get("_bandit_receipt") and policy.bandit is not None and policy.bandit.relative:
                 cost_usd, tool_cost_usd, latency_ms, stage_ms = _bandit_receipt_metrics(

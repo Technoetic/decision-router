@@ -32,6 +32,8 @@ v0.17.0은 설정을 그대로 두면 라우팅 판정과 결과 문장이 바�
 
 v0.18.1은 설정을 그대로 두면 라우팅 판정과 결과 문장이 바뀌지 않습니다. 개입 빈도 가드(`intervention_guard`)와 프로필 신선도 메타데이터(`calibration.profile_meta`, `profile_max_age_days`)는 기본값이 꺼짐이며, `fit_profile --recency-half-life-rows`와 `evaluate`의 `intervention_guard`·`temporal_update` 블록은 실행할 때만 동작합니다. [v0.18.1 릴리스 노트](releases/v0.18.1.md)
 
+v0.19.0의 `code_search`와 `report_verification`은 기본적으로 꺼져 있습니다. 새 평가 명령 네 개는 외부 호출 없이 동작합니다. [실행 예제](evaluation.md) · [릴리스 노트](releases/v0.19.0.md)
+
 ## Claude Code
 
 ```sh

@@ -1163,7 +1163,7 @@ def ranked_candidates(client, query, catalog, *, hybrid: bool = True, rrf_k: int
                       usage_counts: dict | None = None, usage_boost_cap: float = 0.0,
                       familiarity_cfg: dict | None = None, info: dict | None = None,
                       score_axes: bool = False, tool_adjust: dict | None = None,
-                      content_key_order: bool = False):
+                      content_key_order: bool = False, local_preference: str | None = None):
     """Retrieve up to 25 candidates and say which retriever supports each one.
 
     Returns (names, found_by). `found_by` maps a name to "dense+bm25" when the
@@ -1245,7 +1245,13 @@ def ranked_candidates(client, query, catalog, *, hybrid: bool = True, rrf_k: int
         info["knn_distance"] = None if distance is None else round(distance, 6)
         info["familiarity"] = classify_familiarity(
             distance, familiar_max=float(cfg["familiar_max"]), related_max=float(cfg["related_max"]))
-    order = order[:25]
+    # A host-mapped code capability reserves one place before truncation.
+    # No change to scores, thresholds or the documents sent for each entry.
+    if local_preference in found_by:
+        order.remove(local_preference)
+        order.insert(0, local_preference)
+        found_by[local_preference] = "code-intent"
+    order = order[:SHORTLIST_SIZE]
     if score_axes and info is not None:
         info["fused_scores"] = {name: float(fused_scores.get(name, 0.0)) for name in order}
     return order, {name: found_by[name] for name in order}

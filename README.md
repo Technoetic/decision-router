@@ -1,7 +1,7 @@
 # Decision Router
 
 <div align="center">
-  <a href="https://github.com/Technoetic/decision-router/releases/tag/v0.18.1"><img src="docs/art/release.svg" alt="v0.18.1 릴리스"></a>
+  <a href="https://github.com/Technoetic/decision-router/releases/tag/v0.19.0"><img src="docs/art/release.svg" alt="v0.19.0 릴리스"></a>
   <a href="docs/installation.md"><img src="docs/art/python.svg" alt="Python 3.10 이상 설치 안내"></a>
   <a href="https://github.com/Technoetic/decision-router/actions/workflows/test.yml"><img src="docs/art/checks.svg" alt="GitHub Actions 테스트 결과"></a>
 </div>
@@ -233,6 +233,10 @@ $$
 
 ### 도구 검색과 카탈로그 점검
 
+**코드 탐색**은 `code_search.tools`에 등록 도구를 연결해야 켜집니다. 정의·호출자·피호출자·변경 영향·의존성을 로컬에서 구분하고 후보 안에 해당 도구 한 자리를 확보합니다. 기본 질의 표지는 그대로이며 후보의 순서와 구성이 달라질 수 있습니다. 최종 추천은 기존 재정렬과 기권 기준을 따릅니다. [설정 예제](eval/code-search.example.json)에는 가상의 도구명이 들어 있습니다.
+
+**검증 표시**는 `report_verification: true`로 켭니다. 모델명이 일치하고 응답 검사를 통과한 건수와 중재 결과를 표시합니다. 추론 실행 증명과 실제 업무 완료는 확인하지 않았다고 표시합니다. 두 기능의 기본값은 꺼짐입니다.
+
 - `fusion`은 임베딩 순위와 BM25를 합치는 방식입니다. 기본값 `rrf`는 순위만 사용하고 `rrf_k`(1~1000)로 조정합니다. `convex`는 두 점수를 각각 최소·최대로 정규화한 뒤 `fusion_alpha`(임베딩 쪽 가중치, 0~1)로 가중 합산합니다. 어느 쪽이 나은지는 카탈로그마다 다릅니다. 바꾸기 전에 아래 `--compare-fusion`으로 자신의 질의에서 비교하세요.
 - `hubness_norm`은 고차원 임베딩에서 특정 도구가 모든 질의 상위에 몰리는 허브니스(hubness)를 완화하는 선택 설정입니다(`"off"` 기본값, `"csls"` Cross-domain Similarity Local Scaling, `"qbnorm"` Querybank Normalization / Dynamic Inverted Softmax). 추가 임베딩 API 호출 없이 로컬 카탈로그 벡터로 계산합니다. `python -B -m decision_router.evaluate --hubness`로 로컬 캐시 벡터의 k-occurrence 왜도와 Robin Hood 지수를 오프라인 진단할 수 있습니다.
 - 체크아웃한 저장소에서 `python -B -m decision_router.evaluate --compare-fusion labels.json`을 실행하면 라벨을 단 질의와 현재 카탈로그로 `rrf`와 `convex`를 비교합니다. 파일은 `[{"query": "질의", "gold": "카탈로그의 도구 이름"}, ...]` 형식의 UTF-8 JSON이며 1~2,000건, 4 MiB까지 받습니다. 결과는 보고만 하고 설정은 바꾸지 않습니다.
@@ -269,6 +273,21 @@ $$
 
 ## 🧪 검증
 
+### 호출 예산과 작업당 비용 비교
+
+아래 명령은 저장소의 공개 예제로 실행합니다. 키나 원격 호출 없이 JSON 결과를 볼 수 있습니다.
+
+```sh
+python -B -m decision_router.evaluate --budget-sweep --budgets 2,3
+python -B -m decision_router.evaluate --compare-inputs eval/code-search.base.json eval/code-search.example.json
+python -B -m decision_router.evaluate --code-retrieval
+python -B -m decision_router.evaluate --task-costs eval/task-costs.example.json
+```
+
+호출 한도와 캐시 초기 조건을 바꾼 뒤, 통과 건수와 준비 비용을 함께 확인합니다. `--task-costs`에는 호스트가 직접 기록한 성공 여부와 토큰·호출·시간·금액을 넣습니다. [입력 형식과 해석 방법](docs/evaluation.md)을 참고하세요.
+
+### 기본 검사
+
 ```sh
 python -B -m unittest discover -s tests -v
 python -B -m decision_router.evaluate
@@ -302,7 +321,7 @@ python -B -m decision_router.gate
 
 **유료 API 검사**는 `python -B -m decision_router.evaluate --live`로 따로 실행합니다. 개인 설정과 저장 상태를 격리하고 고정된 공개 예문 8건에 최대 20회 요청합니다. 종료 코드 0은 측정 완료를 뜻하며, 기대 결과와 일치했는지는 `all_pass`와 각 문항의 `passed`로 확인합니다. `--compare-fusion`과 함께 쓴 `--live`는 공개 예문 대신 비교에 빠진 벡터만 요청합니다.
 
-[GitHub Actions 실행 기록](https://github.com/Technoetic/decision-router/actions/workflows/test.yml) · [v0.18.1 릴리스 노트](docs/releases/v0.18.1.md) · [참고 문헌](docs/references.md) · [참고 문헌과 다른 점](docs/deviations.md)
+[GitHub Actions 실행 기록](https://github.com/Technoetic/decision-router/actions/workflows/test.yml) · [v0.19.0 릴리스 노트](docs/releases/v0.19.0.md) · [참고 문헌](docs/references.md) · [참고 문헌과 다른 점](docs/deviations.md)
 
 <details>
 <summary><strong>라우터 소스와 파일별 역할</strong></summary>
@@ -316,8 +335,10 @@ decision_router/    ← 라우터 패키지 (Python 3.10+ 표준 라이브러리
 ├── calibration.py  ← 마진·엔트로피, PAVA 등단조 보정, 캐스케이드 합의 중재, 재평가 기준 인증
 ├── catalog.py      ← 도구 카탈로그, TDWA·BM25 융합, CSLS/QB-Norm 허브니스 완화·진단, 설명 점검, BLOB 캐시
 ├── certify.py      ← 라벨링한 판단 기록에서 재평가 기준 인증(단일·2D Learn-then-Test 다중 리스크)과 인증서 재확인
+├── code_search.py  ← 명시적으로 등록한 코드 탐색 도구와 로컬 목적 연결
 ├── doctor.py       ← 오프라인 사전 준비 상태 진단(선언 facts vs 실측 measured, 벡터 색인·인증서 점검)
 ├── evaluate.py     ← 오프라인 회귀 검사, 원격계측·드리프트·허브니스 진단, 융합 비교, OPE·모니터링, 실모델 평가
+├── evidence.py     ← 오프라인 호출 예산, 설정 변경, 실제 작업 완료당 비용 비교
 ├── fit_profile.py  ← 시간순 라벨 기록에서 Beta·Platt·temperature·isotonic 적합 및 Venn-Abers 다중확률 구간
 ├── monitor.py      ← betting confidence sequence, Shiryaev-Roberts/CUSUM E-detector, 경보 트리아지, 피처 드리프트
 ├── feedback.py     ← 일회용 확인 코드로 첫 판단의 정오 기록

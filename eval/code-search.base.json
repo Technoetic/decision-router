@@ -1,0 +1,26 @@
+{
+  "catalog": [
+    {
+      "name": "symbol.definition",
+      "description": "Locate a function definition."
+    },
+    {
+      "name": "symbol.callers",
+      "description": "Find functions calling a symbol."
+    },
+    {
+      "name": "symbol.callees",
+      "description": "Find functions called by a symbol."
+    },
+    {
+      "name": "symbol.impact",
+      "description": "Trace changes across callers."
+    },
+    {
+      "name": "symbol.dependencies",
+      "description": "Inspect module dependencies."
+    }
+  ],
+  "report_verification": true,
+  "tool_provenance": true
+}
