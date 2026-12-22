@@ -166,6 +166,17 @@ class SettingsKeysTests(unittest.TestCase):
                     self.assertFalse(outcome.failed, outcome.message)
                     self.assertEqual(settings.asked - router.SETTINGS_KEYS, set())
 
+    def test_an_unknown_key_changes_neither_the_policy_nor_the_answer(self):
+        base = {"daily_call_cap": 5, "labels": {}}
+        self.assertEqual(router._policy(base), router._policy({**base, "typo": 1}))
+        outcomes = []
+        for settings in ({}, {"typo": 1}):
+            with patch.object(catalog, "config", return_value=settings), \
+                    patch.object(router, "Client", return_value=OfflineClient()):
+                outcomes.append(router.route("write a greeting"))
+        self.assertFalse(outcomes[0].failed, outcomes[0].message)
+        self.assertEqual(outcomes[0], outcomes[1])
+
 
 class DoctorUnknownKeyTests(unittest.TestCase):
     def setUp(self):
@@ -191,7 +202,10 @@ class DoctorUnknownKeyTests(unittest.TestCase):
         return code, report, check, out.getvalue()
 
     def test_a_misspelled_key_degrades_without_blocking(self):
-        code, report, check, raw = self.doctor({"daily_call_cpa": 987654321, "fusion": "rrf"})
+        # With an empty catalog every other check passes, so the overall state shows this check alone.
+        self.assertEqual(self.doctor({"catalog": []})[1]["state"], "passed")
+        code, report, check, raw = self.doctor({"catalog": [], "daily_call_cpa": 987654321})
+        self.assertEqual(report["schema"], "avdr.doctor/1")
         self.assertEqual(code, 0)
         self.assertTrue(report["ready"])
         self.assertEqual(report["state"], "degraded")
@@ -228,7 +242,7 @@ class DoctorUnknownKeyTests(unittest.TestCase):
     def test_a_name_that_is_not_plain_words_is_counted_only(self):
         # Token shapes are assembled here so that no secret scanner mistakes this file for a leak.
         hidden = ["ghp_" + "a1B2" * 9, "sk-br-" + "9f3c" * 6, "MTk4" + "NjIy" * 4 + ".Gx1" + "abc.defGHI",
-                  "Zk3vQ9xLm2Rt7PbW", "password-hunter2", "admin:hunter2pass", "two words", "line\nbreak",
+                  "Zk3vQ9xLm2Rt7PbW", "password-hunter2", "admin:pass", "two words", "line\nbreak",
                   "daily_call_cap ", "zero\u200bwidth", "caf\u00e9", "\ud800", "a" * 41, "//", ""]
         self.assertEqual(len(hidden), len(set(hidden)))
         _, report, check, raw = self.doctor({**dict.fromkeys(hidden, 1), "typo": 1})
@@ -240,8 +254,8 @@ class DoctorUnknownKeyTests(unittest.TestCase):
         self.assertEqual(self.doctor({hidden[0]: 1})[2]["detail"], "unknown_keys=1")
 
     def test_names_people_really_type_are_shown(self):
-        shown = ["$schema", "BIZROUTER_API_KEY", "__comment__", "a" * 40, "daily-call-cap", "dailyCallCap",
-                 "daily__call_cap", "decision.model", "task_timeout_seconds", "메모"]
+        shown = ["$schema", "Telemetry", "_comment", "a" * 40, "daily-call-cap", "dailyCallCap",
+                 "daily__call_cap", "decision.model", "task_timeout_seconds", "메모ㅋㅠ"]
         _, report, check, _ = self.doctor(dict.fromkeys(shown, 1))
         self.assertEqual(report["facts"]["unknown_settings_keys"], {"count": 10, "names": sorted(shown)})
         self.assertEqual(check["detail"], "unknown_keys=10:" + ",".join(sorted(shown)))
@@ -269,10 +283,6 @@ class DoctorUnknownKeyTests(unittest.TestCase):
         entry = {"name": "a.tool", "description": "Test tool", "desciption": "typo"}
         self.assertEqual(self.doctor({"catalog": [entry]})[2]["status"], "ok")
         self.assertEqual(self.doctor({"bandit": {"typo": 1}})[2]["status"], "failed")
-
-    def test_routing_settings_do_not_change(self):
-        base = {"daily_call_cap": 5, "labels": {}}
-        self.assertEqual(router._policy(base), router._policy({**base, "typo": 1}))
 
 
 if __name__ == "__main__":

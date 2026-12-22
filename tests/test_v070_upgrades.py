@@ -131,6 +131,7 @@ class _Wire(unittest.TestCase):
         self.config = dict(self.settings)
         self.calls = []
         self.deadlines = []
+        self.left = []
         self.bodies = []
         self.answers = []
         for mock in (patch.object(router.catalog, "config", side_effect=lambda: self.config),
@@ -143,6 +144,7 @@ class _Wire(unittest.TestCase):
         model = payload["model"]
         self.calls.append(model)
         self.deadlines.append(deadline)
+        self.left.append(deadline - time.monotonic())
         self.bodies.append(body.decode("utf-8"))
         if model in (EMBED, RERANK):
             size = len(payload.get("input", payload.get("documents")))
@@ -162,7 +164,7 @@ class _Wire(unittest.TestCase):
 
     def submit(self, *answers, text="회의 안내문을 작성해 줘"):
         self.answers = list(answers)
-        for record in (self.calls, self.deadlines, self.bodies):
+        for record in (self.calls, self.deadlines, self.left, self.bodies):
             record.clear()
         self.started = time.monotonic()
         return router.route(text)
@@ -181,7 +183,8 @@ class FirstAttemptSliceTests(_Wire):
         self.config["first_attempt_seconds"] = 2.0
         result = self.submit("timeout", 0.95)
         self.assertEqual(self.calls, [JEV, GEMINI])
-        self.assertLessEqual(self.deadlines[0] - self.started, 2.2)
+        # Measured when the call goes out, so a slow machine cannot add its own start-up time.
+        self.assertLess(self.left[0], 2.001)
         # The fallback gets the rest of the submission budget, not the slice.
         self.assertGreater(self.deadlines[1] - self.started, 5.5)
         self.assertFalse(result.failed)
@@ -204,7 +207,7 @@ class FirstAttemptSliceTests(_Wire):
         self.config["first_attempt_seconds"] = 1.0
         self.submit(0.51, 0.95)
         self.assertEqual(self.calls, [JEV, GEMINI])
-        self.assertLessEqual(self.deadlines[0] - self.started, 1.2)
+        self.assertLess(self.left[0], 1.001)
         self.assertGreater(self.deadlines[1] - self.started, 5.5)
 
     def test_time_slice_never_extends_and_always_restores(self):
