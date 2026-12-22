@@ -325,7 +325,7 @@ python -B -m decision_router.gate
 |---|---|
 | `file_not_read:DR_CONFIG` | 환경 변수가 가리키는 설정 파일이 없어 기본값으로 동작합니다. 홈 폴더의 설정 폴더가 링크이거나 설정 파일 자리에 폴더가 있으면 `file_not_read:home`입니다. 설정 파일을 만든 적이 없으면 알리지 않습니다. |
 | `unknown_models=1:calibration.models` | `calibration`의 `models`, `escalation_thresholds`, `venn_abers`, `profile_meta`에 라우터가 모르는 모델 이름이 있어 그 항목이 적용되지 않습니다. 쓸 수 있는 이름은 `typesafe/jev-latest`, `bizrouter/wiz`, `google/gemini-decision-1`, `perplexity/pplx-decider-v1.3`입니다. 모르는 이름은 잘못 붙여 넣은 비밀값일 수 있어 출력하지 않습니다. |
-| `broken_text=catalog` | 도구의 설명이나 예문에 반쪽짜리 이모지처럼 UTF-8로 바꿀 수 없는 글자가 있습니다. 라우터는 그 글자를 `�`(U+FFFD)로 바꿔 읽으므로 요청은 실패하지 않지만, API로 보내고 화면에 보여 주는 글에 `�`가 들어갑니다. 분류표는 `broken_text=labels`입니다. 설정 파일에서 `\ud83d`처럼 `\ud8`에서 `\udf` 사이로 시작하면서 짝이 없는 표기를 찾아 고치세요. |
+| `broken_text=catalog` | 도구의 설명이나 예문에 반쪽짜리 이모지처럼 UTF-8로 바꿀 수 없는 글자가 있습니다. 라우터는 그 글자를 `�`(U+FFFD)로 바꿔 읽으므로 요청은 실패하지 않지만, API로 보내고 화면에 보여 주는 글에 `�`가 들어갑니다. 분류표는 `broken_text=labels`입니다. 설정 파일에서 `\ud83d`처럼 `\ud8`에서 `\udf` 사이로 시작하면서 짝이 없는 표기를 찾아 고치세요([방법](docs/releases/v0.22.0.md#깨진-글자를-찾아-고치는-방법)). |
 
 `broken_text`는 라우터가 쓰는 글만 봅니다. 도구의 스키마는 `catalog_digest`를 켰을 때, `body`는 `content_key_order`를 켰을 때만 검사하며, 이 두 곳의 글은 API로 보내지 않습니다. v0.21.0까지는 이런 글자가 있으면 그 글을 쓰는 요청이 실패하거나 설정 전체가 무시됐습니다.
 
