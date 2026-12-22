@@ -34,6 +34,8 @@ v0.18.1은 설정을 그대로 두면 라우팅 판정과 결과 문장이 바�
 
 v0.19.0의 `code_search`와 `report_verification`은 기본적으로 꺼져 있습니다. 새 평가 명령 네 개는 외부 호출 없이 동작합니다. [실행 예제](evaluation.md) · [릴리스 노트](releases/v0.19.0.md)
 
+v0.20.0은 라우팅을 바꾸지 않습니다. `python -B -m decision_router.doctor`가 설정 파일 최상위의 모르는 키를 `degraded`로 알립니다. 업데이트한 뒤 한 번 실행하면 오타 때문에 적용되지 않던 설정을 찾을 수 있습니다. [릴리스 노트](releases/v0.20.0.md)
+
 ## Claude Code
 
 ```sh

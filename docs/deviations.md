@@ -580,3 +580,24 @@ A paired input must cover the same task IDs per arm. The host supplies outcomes 
 ### FlashProve verification scope
 
 Matching a response identifier and meeting a decision arbitration criterion provide limited diagnostic information. No execution proof is requested or checked. The host remains responsible for grading completion. The report adds no verification service, provider requirements or model changes.
+
+## v0.20.0 — Unknown settings keys
+
+The source side of this entry was read from the raw file at the pinned commit, returned as text by a page-fetch agent. No code was copied.
+
+### [ExecuTorch LLM server, `serving_chat.py` (BSD-3-Clause)](https://github.com/pytorch/executorch/blob/3c0b0e2a0cee5d5915c3f3c3ab3261b74d01d574/examples/llm_server/python/serving_chat.py)
+
+**Same**
+
+- An input that has no effect is named to the user instead of being ignored silently.
+
+**Differs**
+
+- The source checks the parameters of each chat request. The plugin checks the top-level keys of its own settings file. Applying the rule to a settings file is this project's reading, not something the source describes.
+- The source rejects the request with HTTP 400. The plugin only reports: `doctor` marks the `settings` check `degraded`, `ready` stays true and the exit code stays 0. The hook does not run the check, so a settings file that worked before routes the same way.
+- The source lists known parameters that it does not support. The plugin lists the keys it reads and reports every other key, so it cannot tell a misspelling from a note such as `_comment`.
+- The plugin prints at most ten names, and counts without printing a name that is not a plain identifier or that looks like a secret.
+
+**Not implemented**
+
+- Keys inside `catalog` entries are not checked. The other nested settings blocks already rejected unknown keys before this version.

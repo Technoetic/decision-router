@@ -4,6 +4,13 @@ Release notes for each version live in [`docs/releases/`](docs/releases/).
 This file is an index; the linked note is the record of what changed, what
 was verified, and what the limits are.
 
+## v0.20.0
+
+- `doctor` now reports top-level settings keys that the router never reads as
+  `degraded`. Before, a misspelled key was ignored without a word.
+- Routing, `ready` and the exit code are unchanged by this check.
+- [Release notes](docs/releases/v0.20.0.md)
+
 ## v0.19.0
 
 - Added optional offline budget, input comparison, code navigation and task-cost reports.
