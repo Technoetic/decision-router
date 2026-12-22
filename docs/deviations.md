@@ -596,7 +596,7 @@ The source side of this entry was read from the raw file at the pinned commit, r
 - The source checks the parameters of each chat request. The plugin checks the top-level keys of its own settings file. Applying the rule to a settings file is this project's reading, not something the source describes.
 - The source rejects the request with HTTP 400. The plugin only reports: `doctor` marks the `settings` check `degraded`, `ready` stays true and the exit code stays 0. The hook does not run the check, so a settings file that worked before routes the same way.
 - The source lists known parameters that it does not support, and lets one pass when it holds its default value. The plugin lists the keys it reads and reports every other key whatever its value, so it cannot tell a misspelling from a note such as `_comment`.
-- The plugin prints at most ten names, and only names of up to 40 characters made of English or Korean letters, `$`, `_`, `-` and `.`. Any other name is counted but not printed, because it could be a token pasted in the wrong place. A secret made of letters alone is not recognised.
+- The plugin prints at most ten names, and only names of up to 40 characters made of English or Korean letters, `$`, `_`, `-` and `.`. Any other name is counted but not printed, because it could be a token pasted in the wrong place. A secret made only of those characters is not recognised and is printed.
 
 **Not implemented**
 
