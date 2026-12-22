@@ -58,12 +58,12 @@ class LocalCase(unittest.TestCase):
     def write(self, settings):
         self.config.write_text(json.dumps(settings), encoding="utf-8")
 
-    def doctor(self, settings=None, now=NOW):
+    def doctor(self, settings=None, now=NOW, args=()):
         if settings is not None:
             self.write(settings)
         out = io.StringIO()
         with contextlib.redirect_stdout(out), patch.object(doctor.time, "time", return_value=now):
-            code = doctor.main([])
+            code = doctor.main(list(args))
         report = json.loads(out.getvalue())
         checks = {check["name"]: (check["status"], check["detail"]) for check in report["checks"]}
         return code, report, checks, out.getvalue()
@@ -369,6 +369,12 @@ class ConfigFileTests(LocalCase):
         with self.assertRaises(RuntimeError):
             self.route("write a greeting")
         self.assertEqual(self.settings_check(), (1, ("failed", "invalid:DR_CONFIG"), None))
+        # The certificate check reads the settings again.
+        certificate = self.root / "certificate.json"
+        certificate.write_text("{}", encoding="utf-8")
+        code, _, checks, _ = self.doctor(args=["--certificate", str(certificate)])
+        self.assertEqual((code, checks["settings"][1], checks["certificate"]),
+                         (1, "invalid:DR_CONFIG", ("degraded", "spec_sha256_differs")))
 
     def test_a_relative_path_stays_an_error(self):
         os.environ["DR_CONFIG"] = "settings.json"
