@@ -600,4 +600,4 @@ The source side of this entry was read from the raw file at the pinned commit, r
 
 **Not implemented**
 
-- Only the top level is checked. An unknown key inside a `catalog` entry is still ignored, and so is a misspelled model name under `calibration` (`models`, `escalation_thresholds`, `venn_abers`, `profile_meta`). The option names of the other nested blocks were already checked before this version.
+- Only the top level is checked. An unknown key inside a `catalog` entry is still ignored, and so was a misspelled model name under `calibration` (`models`, `escalation_thresholds`, `venn_abers`, `profile_meta`) until v0.21.0, which reports the number of such entries and their blocks but not the names, because a token pasted there cannot be told from a model name. The option names of the other nested blocks were already checked before this version.

@@ -233,7 +233,7 @@ class DoctorUnknownKeyTests(unittest.TestCase):
         self.assertEqual((check["status"], check["detail"]), ("ok", "valid"))
         self.assertEqual(report["facts"]["unknown_settings_keys"], {"count": 0, "names": []})
 
-    def test_an_empty_or_missing_file_is_ok(self):
+    def test_an_empty_or_missing_file_has_no_unknown_key(self):
         self.assertEqual(self.doctor({})[2]["status"], "ok")
         self.config.unlink()
         report = doctor.run_doctor()

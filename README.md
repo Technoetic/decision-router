@@ -1,7 +1,7 @@
 # Decision Router
 
 <div align="center">
-  <a href="https://github.com/Technoetic/decision-router/releases/tag/v0.20.0"><img src="docs/art/release.svg" alt="v0.20.0 릴리스"></a>
+  <a href="https://github.com/Technoetic/decision-router/releases/tag/v0.21.0"><img src="docs/art/release.svg" alt="v0.21.0 릴리스"></a>
   <a href="docs/installation.md"><img src="docs/art/python.svg" alt="Python 3.10 이상 설치 안내"></a>
   <a href="https://github.com/Technoetic/decision-router/actions/workflows/test.yml"><img src="docs/art/checks.svg" alt="GitHub Actions 테스트 결과"></a>
 </div>
@@ -317,13 +317,21 @@ python -B -m decision_router.gate
 
 체크아웃한 저장소에서 `python -B -m decision_router.doctor [--certificate cert.json] [--model ...]`를 실행하면 외부로 아무것도 보내지 않고 `BIZROUTER_API_KEY` 존재 여부(값 미출력), 설정 유효성, 로컬 벡터 캐시 대 카탈로그 커버리지, 오늘의 일일 사용량·버킷·페이싱 `mu`, 원격계측 드리프트, 인증서 프로토콜 일치를 선언 사실(`facts`)과 실측 상태(`measured`)로 나누어 진단합니다.
 
-설정 파일 최상위에 라우터가 읽지 않는 키가 있으면 `doctor`의 `settings` 검사가 `degraded`가 되고 `unknown_keys=1:daily_call_cpa`처럼 개수와 이름을 알립니다. 오타가 난 키는 라우팅할 때 무시되므로, 상한이나 선택 기능을 켰다고 생각했는데 꺼져 있는 경우를 찾는 데 쓰세요. 이 이유만으로 `ready`나 종료 코드가 바뀌지는 않습니다. 모르는 키의 값은 출력하지 않습니다. 이름은 영문자, 한글, `$`, `_`, `-`, `.`으로만 되어 있고 40자 이하일 때 최대 10개까지 보여 줍니다. 숫자나 공백이 들어간 이름은 잘못 붙여 넣은 비밀값일 수 있어 개수에만 넣습니다. 한글 이름은 `\uXXXX` 형태로 출력됩니다. 메모용으로 넣은 `_comment` 같은 키도 모르는 키로 셉니다. 최상위만 보므로, `catalog` 항목 안의 키나 `calibration` 안에 적은 모델 이름의 오타는 찾지 못합니다.
+설정 파일 최상위에 라우터가 읽지 않는 키가 있으면 `doctor`의 `settings` 검사가 `degraded`가 되고 `unknown_keys=1:daily_call_cpa`처럼 개수와 이름을 알립니다. 오타가 난 키는 라우팅할 때 무시되므로, 상한이나 선택 기능을 켰다고 생각했는데 꺼져 있는 경우를 찾는 데 쓰세요. 이 이유만으로 `ready`나 종료 코드가 바뀌지는 않습니다. 모르는 키의 값은 출력하지 않습니다. 이름은 영문자, 한글, `$`, `_`, `-`, `.`으로만 되어 있고 40자 이하일 때 최대 10개까지 보여 줍니다. 숫자나 공백이 들어간 이름은 잘못 붙여 넣은 비밀값일 수 있어 개수에만 넣습니다. 한글 이름은 `\uXXXX` 형태로 출력됩니다. 메모용으로 넣은 `_comment` 같은 키도 모르는 키로 셉니다. 최상위만 보므로 `catalog` 항목 안의 모르는 키는 찾지 못합니다.
+
+`settings` 검사는 적어 둔 설정이 적용되지 않는 다음 경우도 `degraded`로 알립니다. 문제가 여럿이면 `detail`에 `;`로 이어 적습니다. `ready`와 종료 코드는 바뀌지 않습니다.
+
+| `detail` | 뜻 |
+|---|---|
+| `file_not_read:DR_CONFIG` | 환경 변수가 가리키는 설정 파일이 없어 기본값으로 동작합니다. 홈 폴더의 설정 폴더가 링크이거나 설정 파일 자리에 폴더가 있으면 `file_not_read:home`입니다. 설정 파일을 만든 적이 없으면 알리지 않습니다. |
+| `unknown_models=1:calibration.models` | `calibration`의 `models`, `escalation_thresholds`, `venn_abers`, `profile_meta`에 라우터가 모르는 모델 이름이 있어 그 항목이 적용되지 않습니다. 이름은 잘못 붙여 넣은 비밀값일 수 있어 출력하지 않습니다. |
+| `broken_text=catalog` | 도구의 설명이나 예문에 반쪽짜리 이모지처럼 UTF-8로 바꿀 수 없는 글자가 있어 그 글을 쓰는 요청이 실패합니다. 분류표는 `broken_text=labels`입니다. `catalog_digest`를 켰다면 훅이 설정 전체를 버리므로 `failed`와 `invalid:catalog`로 알리고 종료 코드도 1이 됩니다. |
 
 설치된 CLI가 있으면 `python -B scripts/verify_hosts.py`로 [임시 프로필에서 설치와 훅을 확인](docs/installation.md#임시-프로필에서-설치-검증)합니다. GitHub Actions에서 **Run workflow**의 `verify_hosts`를 선택해 Ubuntu에서도 검사할 수 있습니다.
 
 **유료 API 검사**는 `python -B -m decision_router.evaluate --live`로 따로 실행합니다. 개인 설정과 저장 상태를 격리하고 고정된 공개 예문 8건에 최대 20회 요청합니다. 종료 코드 0은 측정 완료를 뜻하며, 기대 결과와 일치했는지는 `all_pass`와 각 문항의 `passed`로 확인합니다. `--compare-fusion`과 함께 쓴 `--live`는 공개 예문 대신 비교에 빠진 벡터만 요청합니다.
 
-[GitHub Actions 실행 기록](https://github.com/Technoetic/decision-router/actions/workflows/test.yml) · [v0.20.0 릴리스 노트](docs/releases/v0.20.0.md) · [참고 문헌](docs/references.md) · [참고 문헌과 다른 점](docs/deviations.md)
+[GitHub Actions 실행 기록](https://github.com/Technoetic/decision-router/actions/workflows/test.yml) · [v0.21.0 릴리스 노트](docs/releases/v0.21.0.md) · [참고 문헌](docs/references.md) · [참고 문헌과 다른 점](docs/deviations.md)
 
 <details>
 <summary><strong>라우터 소스와 파일별 역할</strong></summary>

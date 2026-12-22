@@ -9,6 +9,7 @@ never imported by the hook runtime path.
 
 import argparse
 from contextlib import closing
+import dataclasses
 import json
 import math
 import os
@@ -28,6 +29,9 @@ _MAX_UNKNOWN_NAMES = 10
 # Settings keys are words. A pasted token nearly always holds a digit or another character, so a
 # name with anything outside this set is counted but not shown.
 _SHOWN_NAME = re.compile(r"[A-Za-zㄱ-ㅎㅏ-ㅣ가-힣$_.-]{1,40}")
+# The blocks under `calibration` that are keyed by model name, with the field that holds each one.
+_MODEL_BLOCKS = {"escalation_thresholds": "escalation_thresholds", "models": "profiles",
+                 "profile_meta": "profile_meta", "venn_abers": "venn_abers"}
 
 
 def _unknown_settings(settings: dict) -> dict:
@@ -41,19 +45,70 @@ def _unknown_settings(settings: dict) -> dict:
     return {"count": len(unknown), "names": names[:_MAX_UNKNOWN_NAMES]}
 
 
-def _catalog_digests(records: dict, examples: dict) -> list[str]:
+def _unknown_models(cal: calibration.CalibrationConfig) -> dict:
+    """Count the entries under `calibration` for a name that is no decision model, and name their blocks.
+
+    The router looks these blocks up by model name, so such an entry never applies. The name itself is
+    not shown: real model names hold digits and slashes, so a pasted token cannot be told from one.
+    """
+    counts = {block: len(set(getattr(cal, field)) - set(DECISION_MODELS))
+              for block, field in _MODEL_BLOCKS.items()}
+    return {"count": sum(counts.values()), "blocks": sorted(block for block, count in counts.items() if count)}
+
+
+def _known_profiles(cal: calibration.CalibrationConfig) -> calibration.CalibrationConfig:
+    """The same settings without the profiles of unknown models, whose names must not reach the report."""
+    return dataclasses.replace(cal, **{
+        field: {name: value for name, value in getattr(cal, field).items() if name in DECISION_MODELS}
+        for field in ("profiles", "profile_meta")})
+
+
+def _broken_text(sent: dict) -> list[str]:
+    """Name the settings keys whose text cannot be written as UTF-8, such as an emoji cut in half.
+
+    JSON can hold half of a surrogate pair as an escape, so the file loads. Every request or cache key
+    built from that text then fails.
+    """
+    broken = []
+    for key, value in sent.items():
+        try:
+            json.dumps(value, ensure_ascii=False).encode("utf-8")
+        except UnicodeEncodeError:
+            broken.append(key)
+    return broken
+
+
+def _config_file() -> str:
+    """Say whether a settings file was read. Without one the hook uses its defaults and says nothing.
+
+    "none" is the normal state of a new installation. "not_read" means that a file was asked for with
+    an environment variable, or that something is in its place in the home folder, but no file was read.
+    """
+    path = catalog._resolve_config_path()
+    if path is not None and path.is_file():
+        return "read"
+    if path is None or catalog._config_env_var() or catalog._path_exists_lstat(path):
+        return "not_read"
+    return "none"
+
+
+def _catalog_digests(records: dict, examples: dict) -> list:
+    """The vector cache key of every entry. Text that cannot be encoded has no key and so no vector: None."""
     digests = []
     for name, doc in records.items():
         ex = examples.get(name)
-        if ex:
-            parsed = json.loads(doc)
-            digests.append(catalog._tdwa_key(parsed["name"], parsed["description"], ex))
-        else:
-            digests.append(catalog._key(doc))
+        try:
+            if ex:
+                parsed = json.loads(doc)
+                digests.append(catalog._tdwa_key(parsed["name"], parsed["description"], ex))
+            else:
+                digests.append(catalog._key(doc))
+        except UnicodeEncodeError:
+            digests.append(None)
     return digests
 
 
-def _measure_vectors(digests: list[str]) -> dict:
+def _measure_vectors(digests: list) -> dict:
     total = len(digests)
     if total == 0:
         return {"catalog_entries": 0, "cached": 0, "missing": 0, "db_present": False}
@@ -209,17 +264,32 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
     config_valid = True
     config_error = None
     settings = {}
+    config_file = None
     unknown_keys = None
+    unknown_models = None
+    broken_text = None
     records = {}
     examples = {}
     policy = router.Policy()
     try:
         settings = catalog.config()
+        config_file = _config_file()
         unknown_keys = _unknown_settings(settings)
         records, examples = catalog.entries_with_examples(settings)
-        router._labels(settings)
+        labels = router._labels(settings)
         policy = router._policy(settings)
-        catalog.entry_bodies(settings)
+        bodies = catalog.entry_bodies(settings)
+        unknown_models = _unknown_models(policy.calibration)
+        # A body stays on this machine. Only the content keys hash it.
+        broken_text = _broken_text({
+            "catalog": [records, examples, bodies if policy.content_key_order else None], "labels": labels})
+        if policy.catalog_digest:
+            try:
+                catalog.catalog_digest(settings)
+            except UnicodeEncodeError:
+                # The hook computes the digest while it loads the settings, and then drops all of them.
+                broken_text = ["catalog", *(key for key in broken_text if key != "catalog")]
+                raise SettingError("catalog", "text that can be written as UTF-8") from None
     except SettingError as err:
         config_valid = False
         config_error = f"invalid:{err.key}"
@@ -227,13 +297,23 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
         config_valid = False
         config_error = "invalid:configuration"
 
+    problems = []
+    if config_valid:
+        if config_file == "not_read":
+            problems.append("file_not_read:" + (catalog._config_env_var() or "home"))
+        if unknown_keys["count"]:
+            problems.append(f"unknown_keys={unknown_keys['count']}")
+            if unknown_keys["names"]:
+                problems[-1] += ":" + ",".join(unknown_keys["names"])
+        if unknown_models["count"]:
+            problems.append(f"unknown_models={unknown_models['count']}:"
+                            + ",".join("calibration." + block for block in unknown_models["blocks"]))
+        if broken_text:
+            problems.append("broken_text=" + ",".join(broken_text))
     if not config_valid:
         settings_status, settings_detail = "failed", config_error
-    elif unknown_keys["count"]:
-        settings_status = "degraded"
-        settings_detail = f"unknown_keys={unknown_keys['count']}"
-        if unknown_keys["names"]:
-            settings_detail += ":" + ",".join(unknown_keys["names"])
+    elif problems:
+        settings_status, settings_detail = "degraded", ";".join(problems)
     else:
         settings_status, settings_detail = "ok", "valid"
     checks.append({"name": "settings", "status": settings_status, "detail": settings_detail})
@@ -278,7 +358,7 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
     checks.append({"name": "telemetry", "status": tel_status, "detail": tel_detail})
 
     profile_info = calibration.profile_staleness(
-        policy.calibration, now=time.time() if now is None else now)
+        _known_profiles(policy.calibration), now=time.time() if now is None else now)
     if not profile_info["models"]:
         profile_status, profile_detail = "skipped", "no_calibration_profile"
     elif profile_info["any_stale"]:
@@ -309,7 +389,10 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
     facts = {
         "api_key_present": api_key_present,
         "config_valid": config_valid,
+        "config_file": config_file,
         "unknown_settings_keys": unknown_keys,
+        "unknown_calibration_models": unknown_models,
+        "broken_text": broken_text,
         "models": [JEV, WIZ, GEMINI, PPLX, EMBED, RERANK],
         "decision_model": policy.decision_model,
         "specialty_routing": policy.specialty_routing,

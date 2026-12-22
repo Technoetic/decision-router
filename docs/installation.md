@@ -36,6 +36,8 @@ v0.19.0의 `code_search`와 `report_verification`은 기본적으로 꺼져 있�
 
 v0.20.0은 라우팅을 바꾸지 않습니다. `doctor`가 설정 파일 최상위의 모르는 키를 `degraded`로 알립니다. 오타 때문에 적용되지 않는 설정이 있는지 보려면 v0.20.0 이상을 체크아웃한 저장소에서 `python -B -m decision_router.doctor`를 실행하세요. 훅과 같은 사용자 설정 파일을 읽으므로 플러그인 설치 폴더에서 실행하지 않아도 됩니다. [릴리스 노트](releases/v0.20.0.md)
 
+v0.21.0은 라우팅을 바꾸지 않으며 설정 파일도 그대로 쓰면 됩니다. `doctor`가 깨진 글자에서 멈추거나 모델 이름 자리의 토큰을 출력하던 결함을 고쳤고, 적용되지 않는 `calibration` 모델 이름과 읽지 못한 설정 파일을 알립니다. `catalog_digest`를 켰다면 `catalog`와 관계없는 설정을 바꿨을 때 나오던 헛알림이 사라집니다. [릴리스 노트](releases/v0.21.0.md)
+
 ## Claude Code
 
 ```sh
