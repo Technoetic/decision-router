@@ -63,14 +63,21 @@ def _known_profiles(cal: calibration.CalibrationConfig) -> calibration.Calibrati
         for field in ("profiles", "profile_meta")})
 
 
-def _broken_text(sent: dict) -> list[str]:
+def _broken_text(written: dict, policy: router.Policy) -> list[str]:
     """Name the settings keys whose text cannot be written as UTF-8, such as an emoji cut in half.
 
-    JSON can hold half of a surrogate pair as an escape, so the file loads. Every request or cache key
-    built from that text then fails.
+    The router reads such a half as U+FFFD. The text it sends and shows is then not the text that was
+    meant, so this looks at the settings as they are written in the file. Text that takes part in no
+    request, answer or key does not count.
     """
+    used = {"catalog": [*catalog.entries_with_examples(written)], "labels": router._labels(written)}
+    if policy.content_key_order:  # a body stays on this machine, and only the content keys hash it
+        used["catalog"].append(catalog.entry_bodies(written))
+    if policy.catalog_digest:
+        used["catalog"].append([[entry.get(key) for key in catalog.SCHEMA_KEYS]
+                                for entry in written.get("catalog", [])])
     broken = []
-    for key, value in sent.items():
+    for key, value in used.items():
         try:
             json.dumps(value, ensure_ascii=False).encode("utf-8")
         except UnicodeEncodeError:
@@ -92,19 +99,16 @@ def _config_file() -> str:
     return "none"
 
 
-def _catalog_digests(records: dict, examples: dict) -> list:
-    """The vector cache key of every entry. Text that cannot be encoded has no key and so no vector: None."""
+def _catalog_digests(records: dict, examples: dict) -> list[str]:
+    """The vector cache key of every entry."""
     digests = []
     for name, doc in records.items():
         ex = examples.get(name)
-        try:
-            if ex:
-                parsed = json.loads(doc)
-                digests.append(catalog._tdwa_key(parsed["name"], parsed["description"], ex))
-            else:
-                digests.append(catalog._key(doc))
-        except UnicodeEncodeError:
-            digests.append(None)
+        if ex:
+            parsed = json.loads(doc)
+            digests.append(catalog._tdwa_key(parsed["name"], parsed["description"], ex))
+        else:
+            digests.append(catalog._key(doc))
     return digests
 
 
@@ -275,20 +279,13 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
         config_file = _config_file()
         unknown_keys = _unknown_settings(settings)
         records, examples = catalog.entries_with_examples(settings)
-        labels = router._labels(settings)
+        router._labels(settings)
         policy = router._policy(settings)
-        bodies = catalog.entry_bodies(settings)
+        catalog.entry_bodies(settings)
         unknown_models = _unknown_models(policy.calibration)
-        # A body stays on this machine. Only the content keys hash it.
-        broken_text = _broken_text({
-            "catalog": [records, examples, bodies if policy.content_key_order else None], "labels": labels})
+        broken_text = _broken_text(catalog.config(as_written=True), policy)
         if policy.catalog_digest:
-            try:
-                catalog.catalog_digest(settings)
-            except UnicodeEncodeError:
-                # The hook computes the digest while it loads the settings, and then drops all of them.
-                broken_text = ["catalog", *(key for key in broken_text if key != "catalog")]
-                raise SettingError("catalog", "text that can be written as UTF-8") from None
+            catalog.catalog_digest(settings)  # the hook does this while it loads the settings, so an error counts
     except SettingError as err:
         config_error = f"invalid:{err.key}"
     except (ValueError, OSError, RecursionError, OverflowError):

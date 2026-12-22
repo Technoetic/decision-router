@@ -196,7 +196,7 @@ class DoctorProfileTests(_Isolated):
             "profile_meta": {JEV: {"fitted_at": now - 90 * 86400.0, "samples": 400}},
             "profile_max_age_days": 30,
         }}
-        with patch.object(catalog, "config", side_effect=lambda: settings):
+        with patch.object(catalog, "config", side_effect=lambda **_: settings):
             report = doctor.run_doctor(now=now)
         check = next(c for c in report["checks"] if c["name"] == "calibration_profile")
         self.assertEqual(check["status"], "degraded")

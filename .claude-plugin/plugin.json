@@ -1,6 +1,6 @@
 {
   "name": "decision-router",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "hooks": "./.claude-plugin/hooks.json",
   "description": "Route ordinary prompts across decision and tool-search models using one BizRouter API key and return routing context to the host.",
   "author": {
