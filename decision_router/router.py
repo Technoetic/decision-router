@@ -232,8 +232,8 @@ def _policy_uses_pplx(policy: Policy) -> bool:
 
 
 # Every top-level settings key the router reads, including the ones the catalog, bandit, calibration,
-# code_search, shadow and intervention modules read. Only the offline doctor uses this list: the hook
-# still ignores a key it does not know. tests/test_v0200_settings_keys.py compares it with the code.
+# code_search, shadow and intervention modules read. Only the offline doctor uses this list; it changes
+# nothing in the hook. tests/test_v0200_settings_keys.py compares it with the code.
 SETTINGS_KEYS = frozenset({
     "allow_selected_text", "bandit", "budget_pacing", "calibration", "catalog", "catalog_digest",
     "catalog_lint", "circuit_allowed_fails", "circuit_cooldown_seconds", "circuit_failure_threshold",

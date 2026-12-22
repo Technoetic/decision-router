@@ -13,29 +13,31 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import sqlite3
 import time
 
 from . import cache, calibration, catalog, certify, host, monitor, providers, router
 from .calibration import SettingError
-from .inputs import contains_private
 from .providers import DECISION_MODELS, EMBED, GEMINI, JEV, PPLX, RERANK, WIZ
 
 
 SCHEMA = "avdr.doctor/1"
 _MAX_CERT_BYTES = 4 * 1024 * 1024
 _MAX_UNKNOWN_NAMES = 10
+# Settings keys are words. A pasted token nearly always holds a digit or another character, so a
+# name with anything outside this set is counted but not shown.
+_SHOWN_NAME = re.compile(r"[A-Za-zㄱ-ㅎㅏ-ㅣ가-힣$_.-]{1,40}")
 
 
 def _unknown_settings(settings: dict) -> dict:
-    """Count the top-level keys the router never reads, and name the ones that are safe to print.
+    """Count the top-level keys the router never reads, and name the ones that are plain words.
 
-    A key is text the user typed, so a name that is not a plain identifier or that looks like a
-    secret is counted but not shown. Values are never read here.
+    A key is text the user typed, so it can hold anything, even a token pasted in the wrong place.
+    Values are never read here.
     """
     unknown = sorted(set(settings) - router.SETTINGS_KEYS)
-    names = [key for key in unknown
-             if catalog.IDENTIFIER.fullmatch(key) and not contains_private(key, selected_text=True)]
+    names = [key for key in unknown if _SHOWN_NAME.fullmatch(key)]
     return {"count": len(unknown), "names": names[:_MAX_UNKNOWN_NAMES]}
 
 
