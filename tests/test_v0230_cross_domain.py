@@ -28,7 +28,11 @@ class CrossDomainTest(unittest.TestCase):
             summary = report["arms"][arm]
             self.assertEqual(sum(summary["outcomes"].values()), 20)
             self.assertEqual(summary["outcomes"]["error"], 2)
-            self.assertEqual(summary["candidate_all_targets"], {"hit": 10, "eligible": 10, "rate": 1.0})
+            self.assertEqual(summary["candidate_all_targets"], {"numerator": 10, "denominator": 10, "rate": 1.0})
+            self.assertEqual(summary["stage_diagnostics"]["candidate_miss"]["numerator"], 0)
+            self.assertEqual(summary["stage_diagnostics"]["supported_incomplete"]["numerator"], 1)
+            self.assertEqual(summary["stage_diagnostics"]["unsafe_no_target_selection"]["denominator"], 8)
+            self.assertEqual(summary["accepted_query_precision"]["denominator"], 12)
             for row in report["rows"]:
                 observed = row["arms"][arm]
                 self.assertNotIn("astroq_anomaly", observed["selected"])

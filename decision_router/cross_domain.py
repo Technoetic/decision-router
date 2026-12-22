@@ -52,7 +52,7 @@ def _route(q, tools, records, arm, *, simulated_error=False):
     qtokens = set(catalog._tokenize(q))
     reranked = []
     for index, name in enumerate(candidates):
-        if tools[name]["status"] != "documented":
+        if not qtokens or tools[name]["status"] != "documented":
             continue
         words = set(catalog._tokenize(tools[name]["description"]))
         reranked.append((index, len(qtokens & words) / len(qtokens)))
@@ -105,12 +105,29 @@ def report():
     for arm in ARMS:
         out = Counter(r["arms"][arm]["outcome"] for r in results)
         supported = [r for r in results if r["expected"]]
-        hits = sum(set(r["expected"]).issubset(r["arms"][arm]["candidates"]) for r in supported)
+        missed = [r for r in supported
+                  if not set(r["expected"]).issubset(r["arms"][arm]["candidates"])]
+        covered = [r for r in supported if r not in missed]
+        accepted = sum(bool(r["arms"][arm]["selected"]) for r in results)
+        errors = sum(r["kind"] == "simulated_error" for r in results)
+        no_target = len(rows) - len(supported) - errors
+        def count(items, outcome):
+            return sum(r["arms"][arm]["outcome"] == outcome for r in items)
+        def ratio(n, d):
+            return {"numerator": n, "denominator": d, "rate": n / d if d else None}
         summaries[arm] = {"outcomes": {k: out[k] for k in OUTCOMES},
                           "queries": len(rows), "scored_queries": len(pairs),
                           "successful": sum(r["arms"][arm]["success"] for r in results),
-                          "candidate_all_targets": {"hit": hits, "eligible": len(supported),
-                                                    "rate": hits / len(supported) if supported else None}}
+                          "candidate_all_targets": ratio(len(covered), len(supported)),
+                          "accepted_query_precision": ratio(out["correct"], accepted),
+                          "stage_diagnostics": {
+                              "candidate_miss": ratio(len(missed), len(supported)),
+                              "rerank_wrong_when_covered": ratio(count(covered, "wrong_tool"), len(covered)),
+                              "supported_abstention": ratio(count(supported, "abstained"), len(supported)),
+                              "supported_incomplete": ratio(count(supported, "incomplete"), len(supported)),
+                              "safe_no_target_abstention": ratio(out["abstained"] - count(supported, "abstained"), no_target),
+                              "unsafe_no_target_selection": ratio(out["unsafe_selection"], no_target),
+                          }}
     counts = Counter(r["kind"] for r in results)
     return {"schema": "avdr.cross-domain-tools/1", "release": evidence.RELEASE,
             "scope": "Synthetic queries and local transparent scorers; no service availability, live model "
