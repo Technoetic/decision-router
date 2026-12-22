@@ -4,6 +4,23 @@ Release notes for each version live in [`docs/releases/`](docs/releases/).
 This file is an index; the linked note is the record of what changed, what
 was verified, and what the limits are.
 
+## v0.21.0
+
+- `doctor` no longer stops without a report when a tool description or example
+  holds half of a surrogate pair, such as an emoji cut in half. It names the
+  affected settings key.
+- `doctor` no longer prints the model names written under `calibration.models`
+  and `calibration.profile_meta` unless the router knows them. A token pasted
+  there was printed by v0.18.1 to v0.20.0.
+- `doctor` reports entries under `calibration` for unknown models, and a
+  `DR_CONFIG` path that names no file. Both were `ok` before.
+- `catalog_digest` hashes the catalog alone. Without a `catalog`, adding or
+  removing another setting no longer reports a catalog change. The digest is
+  kept in the new file `catalog_digest_v2.json`, so hosts that run different
+  versions do not disturb each other.
+- Routing is unchanged.
+- [Release notes](docs/releases/v0.21.0.md)
+
 ## v0.20.0
 
 - `doctor` now reports top-level settings keys that the router never reads as

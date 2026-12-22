@@ -1,7 +1,7 @@
 # Decision Router
 
 <div align="center">
-  <a href="https://github.com/Technoetic/decision-router/releases/tag/v0.20.0"><img src="docs/art/release.svg" alt="v0.20.0 릴리스"></a>
+  <a href="https://github.com/Technoetic/decision-router/releases/tag/v0.21.0"><img src="docs/art/release.svg" alt="v0.21.0 릴리스"></a>
   <a href="docs/installation.md"><img src="docs/art/python.svg" alt="Python 3.10 이상 설치 안내"></a>
   <a href="https://github.com/Technoetic/decision-router/actions/workflows/test.yml"><img src="docs/art/checks.svg" alt="GitHub Actions 테스트 결과"></a>
 </div>
@@ -227,7 +227,7 @@ $$
 
 `bandit.discount`(0.5~1)를 1보다 작게 지정하면 피드백을 하나 반영할 때마다 이전 피드백의 가중치에 이 값을 곱해 최근 결과를 더 크게 반영합니다. 기본값 1은 모든 피드백을 같은 가중치로 유지하는 기존 동작입니다. 원래 집계는 그대로 남으므로 값을 1로 돌리면 이전 방식의 통계로 돌아갑니다.
 
-`bandit.reward_model`을 `"relative_usd_latency"`로 지정하면(Hydra Eq.(2)/(4)/(5) 패턴을 라우터 단위로 옮긴 선택 기능, 기본값 `"legacy"`) 정답·오답 기본 보상에서 그룹 평균 대비 비용과 지연을 뺍니다: `r̃ = clamp01(r − gate · (lambda_cost · C / mean_g(C) + lambda_latency · L / mean_g(L)))`. `C`는 `cost_prices`로 계산한 단일 달러 비용(`cost_usd` 합계, 그중 EMBED/RERANK 몫을 `tool_cost_usd`로 분리)이고, `L`은 텔레메트리 `stages[*].ms` 실측값의 임계 경로 지연입니다(현재처럼 단계가 직렬이면 합, 병렬 레인이 주어지면 레인별 `max`). 분모가 0이면 해당 페널티는 0입니다. `gate`는 같은 그룹에 보상이 0보다 큰 영수증이 있을 때만 1이라 전원 실패한 그룹은 공제하지 않습니다. 그룹은 로컬 무작위 salt(`reward_salt`)로 키드 해시한 `group_digest`(준비된 상태의 경계와 질문 종류만 사용)로 묶으며 프롬프트 원문·답변·도구명·호스트 ID는 저장하지 않습니다. `lambda_cost`·`lambda_latency`(0~1, 기본 0.1), `group_window_seconds`(60~86400, 기본 86400), `min_group`(2~16, 기본 2)을 정합니다. 그룹 크기가 `min_group` 미만(`singleton`), 가격이 없거나 비용이 불완전(`cost_incomplete`), 지연 측정값이 없음(`latency_missing`)이면 추정하지 않고 정형을 건너뛰어(`reward_shaping: "not_applied"`) 기본 보상을 씁니다. 오프라인 확인은 `python -B -m decision_router.evaluate --bandit-reward`(스키마 `avdr.bandit-reward/1`, 외부 전송 없음)입니다.
+`bandit.reward_model`을 `"relative_usd_latency"`로 지정하면(Hydra Eq.(2)/(4)/(5) 패턴을 라우터 단위로 옮긴 선택 기능, 기본값 `"legacy"`) 정답·오답 기본 보상에서 그룹 평균 대비 비용과 지연을 뺍니다: `r̃ = clamp01(r − gate · (lambda_cost · C / mean_g(C) + lambda_latency · L / mean_g(L)))`. `C`는 `cost_prices`로 계산한 단일 달러 비용(`cost_usd` 합계, 그중 EMBED/RERANK 몫을 `tool_cost_usd`로 분리)이고, `L`은 텔레메트리 `stages[*].ms` 실측값의 임계 경로 지연입니다(현재처럼 단계가 직렬이면 합, 병렬 레인이 주어지면 레인별 `max`). 분모가 0이면 해당 페널티는 0입니다. `gate`는 같은 그룹에 보상이 0보다 큰 영수증이 있을 때만 1이라 전원 실패한 그룹은 공제하지 않습니다. 그룹은 로컬 무작위 salt(`reward_salt`)로 키드 해시한 `group_digest`(준비된 상태의 경계와 질문 종류만 사용)로 묶으며 프롬프트 원문·답변·도구명·호스트 ID는 저장하지 않습니다. `lambda_cost`·`lambda_latency`(0\~1, 기본 0.1), `group_window_seconds`(60\~86400, 기본 86400), `min_group`(2\~16, 기본 2)을 정합니다. 그룹 크기가 `min_group` 미만(`singleton`), 가격이 없거나 비용이 불완전(`cost_incomplete`), 지연 측정값이 없음(`latency_missing`)이면 추정하지 않고 정형을 건너뛰어(`reward_shaping: "not_applied"`) 기본 보상을 씁니다. 오프라인 확인은 `python -B -m decision_router.evaluate --bandit-reward`(스키마 `avdr.bandit-reward/1`, 외부 전송 없음)입니다.
 
 장애를 `failure_kind`(`none`·`infra`·`policy`·`not_an_outcome`)로 나눕니다. `infra`(전송 실패·속도 제한·HTTP 오류·인증 실패·보내기 전 타임아웃)는 밴딧 학습에서 제외하고, `policy`(보낸 뒤 타임아웃·`send_unknown`·잘못된 응답)는 보상 0으로 학습하며, `not_an_outcome`(로컬 상한·예산 생략·설정 오류)은 결과도 실패도 아닙니다. `python -B -m decision_router.feedback RECEIPT infra-error`는 영수증을 소비하되 학습에 반영하지 않고 `excluded_feedback`에만 세며, `policy-error`는 보상 0을 적용합니다(기존 `correct`·`incorrect` 유지). `shadow_policy` 기록에는 실패 시 선택 필드 `failure_kind`·`failure_code`가 붙고, `evaluate --ope`에서는 `infra`·`not_an_outcome` 행을 추정에서 빼 `failure_breakdown`·`excluded_infra`로 보고하며 `policy` 행은 보상 0으로 강제합니다. `error_as_zero` 블록은 같은 분모를 유지한 채 실패 행을 0점으로 둔 추정치입니다. `--monitor` 행에 `failure_kind`나 `flags`가 있으면 `failure_breakdown`·`error_as_zero`, `audit` 블록이 더해집니다.
 
@@ -237,7 +237,7 @@ $$
 
 **검증 표시**는 `report_verification: true`로 켭니다. 모델명이 일치하고 응답 검사를 통과한 건수와 중재 결과를 표시합니다. 추론 실행 증명과 실제 업무 완료는 확인하지 않았다고 표시합니다. 두 기능의 기본값은 꺼짐입니다.
 
-- `fusion`은 임베딩 순위와 BM25를 합치는 방식입니다. 기본값 `rrf`는 순위만 사용하고 `rrf_k`(1~1000)로 조정합니다. `convex`는 두 점수를 각각 최소·최대로 정규화한 뒤 `fusion_alpha`(임베딩 쪽 가중치, 0~1)로 가중 합산합니다. 어느 쪽이 나은지는 카탈로그마다 다릅니다. 바꾸기 전에 아래 `--compare-fusion`으로 자신의 질의에서 비교하세요.
+- `fusion`은 임베딩 순위와 BM25를 합치는 방식입니다. 기본값 `rrf`는 순위만 사용하고 `rrf_k`(1\~1000)로 조정합니다. `convex`는 두 점수를 각각 최소·최대로 정규화한 뒤 `fusion_alpha`(임베딩 쪽 가중치, 0\~1)로 가중 합산합니다. 어느 쪽이 나은지는 카탈로그마다 다릅니다. 바꾸기 전에 아래 `--compare-fusion`으로 자신의 질의에서 비교하세요.
 - `hubness_norm`은 고차원 임베딩에서 특정 도구가 모든 질의 상위에 몰리는 허브니스(hubness)를 완화하는 선택 설정입니다(`"off"` 기본값, `"csls"` Cross-domain Similarity Local Scaling, `"qbnorm"` Querybank Normalization / Dynamic Inverted Softmax). 추가 임베딩 API 호출 없이 로컬 카탈로그 벡터로 계산합니다. `python -B -m decision_router.evaluate --hubness`로 로컬 캐시 벡터의 k-occurrence 왜도와 Robin Hood 지수를 오프라인 진단할 수 있습니다.
 - 체크아웃한 저장소에서 `python -B -m decision_router.evaluate --compare-fusion labels.json`을 실행하면 라벨을 단 질의와 현재 카탈로그로 `rrf`와 `convex`를 비교합니다. 파일은 `[{"query": "질의", "gold": "카탈로그의 도구 이름"}, ...]` 형식의 UTF-8 JSON이며 1~2,000건, 4 MiB까지 받습니다. 결과는 보고만 하고 설정은 바꾸지 않습니다.
 - 질의마다 훅과 같은 코드로 보낼 상태와 경로를 정합니다. 기본 모드에서는 서로 다른 질의도 의도 표지가 같으면 같은 상태가 되어 같은 후보를 받으므로, 같은 (상태, 정답) 쌍은 한 번만 세고 상태를 검정 단위로 씁니다. 도구 이름을 부르거나 재정렬을 요청한 질의는 융합을 거치지 않으므로 빼고, 정답이 카탈로그에 없거나 도구 검색으로 가지 않는 질의와 함께 그 수를 알립니다. 판단 모델에 먼저 묻는 질의는 모델이 `needs_tool`로 답했다고 가정하고 비교합니다.
@@ -317,13 +317,23 @@ python -B -m decision_router.gate
 
 체크아웃한 저장소에서 `python -B -m decision_router.doctor [--certificate cert.json] [--model ...]`를 실행하면 외부로 아무것도 보내지 않고 `BIZROUTER_API_KEY` 존재 여부(값 미출력), 설정 유효성, 로컬 벡터 캐시 대 카탈로그 커버리지, 오늘의 일일 사용량·버킷·페이싱 `mu`, 원격계측 드리프트, 인증서 프로토콜 일치를 선언 사실(`facts`)과 실측 상태(`measured`)로 나누어 진단합니다.
 
-설정 파일 최상위에 라우터가 읽지 않는 키가 있으면 `doctor`의 `settings` 검사가 `degraded`가 되고 `unknown_keys=1:daily_call_cpa`처럼 개수와 이름을 알립니다. 오타가 난 키는 라우팅할 때 무시되므로, 상한이나 선택 기능을 켰다고 생각했는데 꺼져 있는 경우를 찾는 데 쓰세요. 이 이유만으로 `ready`나 종료 코드가 바뀌지는 않습니다. 모르는 키의 값은 출력하지 않습니다. 이름은 영문자, 한글, `$`, `_`, `-`, `.`으로만 되어 있고 40자 이하일 때 최대 10개까지 보여 줍니다. 숫자나 공백이 들어간 이름은 잘못 붙여 넣은 비밀값일 수 있어 개수에만 넣습니다. 한글 이름은 `\uXXXX` 형태로 출력됩니다. 메모용으로 넣은 `_comment` 같은 키도 모르는 키로 셉니다. 최상위만 보므로, `catalog` 항목 안의 키나 `calibration` 안에 적은 모델 이름의 오타는 찾지 못합니다.
+설정 파일 최상위에 라우터가 읽지 않는 키가 있으면 `doctor`의 `settings` 검사가 `degraded`가 되고 `unknown_keys=1:daily_call_cpa`처럼 개수와 이름을 알립니다. 오타가 난 키는 라우팅할 때 무시되므로, 상한이나 선택 기능을 켰다고 생각했는데 꺼져 있는 경우를 찾는 데 쓰세요. 이 이유만으로 `ready`나 종료 코드가 바뀌지는 않습니다. 모르는 키의 값은 출력하지 않습니다. 이름은 영문자, 한글, `$`, `_`, `-`, `.`으로만 되어 있고 40자 이하일 때 최대 10개까지 보여 줍니다. 숫자나 공백이 들어간 이름은 잘못 붙여 넣은 비밀값일 수 있어 개수에만 넣습니다. 한글 이름은 `\uXXXX` 형태로 출력됩니다. 메모용으로 넣은 `_comment` 같은 키도 모르는 키로 셉니다. 최상위만 보므로 `catalog` 항목 안의 모르는 키는 찾지 못합니다.
+
+`settings` 검사는 적어 둔 설정이 적용되지 않는 다음 경우도 `degraded`로 알립니다. 문제가 여럿이면 `detail`에 `;`로 이어 적습니다. `ready`와 종료 코드는 바뀌지 않습니다.
+
+| `detail` | 뜻 |
+|---|---|
+| `file_not_read:DR_CONFIG` | 환경 변수가 가리키는 설정 파일이 없어 기본값으로 동작합니다. 홈 폴더의 설정 폴더가 링크이거나 설정 파일 자리에 폴더가 있으면 `file_not_read:home`입니다. 설정 파일을 만든 적이 없으면 알리지 않습니다. |
+| `unknown_models=1:calibration.models` | `calibration`의 `models`, `escalation_thresholds`, `venn_abers`, `profile_meta`에 라우터가 모르는 모델 이름이 있어 그 항목이 적용되지 않습니다. 쓸 수 있는 이름은 `typesafe/jev-latest`, `bizrouter/wiz`, `google/gemini-decision-1`, `perplexity/pplx-decider-v1.3`입니다. 모르는 이름은 잘못 붙여 넣은 비밀값일 수 있어 출력하지 않습니다. |
+| `broken_text=catalog` | 도구의 설명이나 예문에 반쪽짜리 이모지처럼 UTF-8로 바꿀 수 없는 글자가 있어 그 글을 쓰는 요청이 실패합니다. 분류표는 `broken_text=labels`입니다. 설정 파일에서 `\ud83d`처럼 `\ud8`에서 `\udf` 사이로 시작하면서 짝이 없는 표기를 찾아 고치세요. |
+
+`catalog_digest`를 켠 상태에서 도구의 설명이나 스키마에 그런 글자가 있으면 훅이 설정 전체를 버립니다. 이때는 `failed`와 `invalid:catalog`로 알리고 종료 코드도 1이 됩니다.
 
 설치된 CLI가 있으면 `python -B scripts/verify_hosts.py`로 [임시 프로필에서 설치와 훅을 확인](docs/installation.md#임시-프로필에서-설치-검증)합니다. GitHub Actions에서 **Run workflow**의 `verify_hosts`를 선택해 Ubuntu에서도 검사할 수 있습니다.
 
 **유료 API 검사**는 `python -B -m decision_router.evaluate --live`로 따로 실행합니다. 개인 설정과 저장 상태를 격리하고 고정된 공개 예문 8건에 최대 20회 요청합니다. 종료 코드 0은 측정 완료를 뜻하며, 기대 결과와 일치했는지는 `all_pass`와 각 문항의 `passed`로 확인합니다. `--compare-fusion`과 함께 쓴 `--live`는 공개 예문 대신 비교에 빠진 벡터만 요청합니다.
 
-[GitHub Actions 실행 기록](https://github.com/Technoetic/decision-router/actions/workflows/test.yml) · [v0.20.0 릴리스 노트](docs/releases/v0.20.0.md) · [참고 문헌](docs/references.md) · [참고 문헌과 다른 점](docs/deviations.md)
+[GitHub Actions 실행 기록](https://github.com/Technoetic/decision-router/actions/workflows/test.yml) · [v0.21.0 릴리스 노트](docs/releases/v0.21.0.md) · [참고 문헌](docs/references.md) · [참고 문헌과 다른 점](docs/deviations.md)
 
 <details>
 <summary><strong>라우터 소스와 파일별 역할</strong></summary>

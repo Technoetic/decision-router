@@ -34,7 +34,9 @@ LINT_MODES = ("off", "flag", "drop")
 USAGE_BOOST_TOP_N = 20
 FAMILIARITY_TIERS = ("familiar", "related", "novel", "unknown")
 DEFAULT_FAMILIARITY = {"k": 5, "familiar_max": 0.25, "related_max": 0.5}
-CATALOG_DIGEST_FILE = "catalog_digest.json"
+# v0.14.0 to v0.20.0 keep a digest of another kind in catalog_digest.json. A host that still runs one
+# of them can share the folder, so that file is neither read nor written.
+CATALOG_DIGEST_FILE = "catalog_digest_v2.json"
 HUBNESS_MODES = ("off", "csls", "qbnorm")
 HUBNESS_SCHEMA = "avdr.hubness/1"
 MAX_CONFIG_BYTES = 131072
@@ -705,42 +707,34 @@ def familiarity_thresholds(doc_vectors: list[list[float]], *, k: int = 5) -> dic
     return {"k": k, "familiar_max": familiar_max, "related_max": related_max}
 
 
-def catalog_digest(settings_or_records) -> str:
-    """SHA-256 over the catalog's descriptions and schemas, for host prompt-cache diagnostics.
+def catalog_digest(settings: dict) -> str:
+    """SHA-256 over the catalog's names, descriptions and schemas, for host prompt-cache diagnostics.
+
+    Settings without a `catalog` route with the built-in one, so that is what is
+    hashed. No other setting takes part.
 
     Report-only: this digest is never mixed into _key/_tdwa_key embedding cache
     keys, so a description edit still invalidates only that entry's vector.
     """
     items = []
-    if isinstance(settings_or_records, dict) and isinstance(settings_or_records.get("catalog"), list):
-        for entry in settings_or_records["catalog"]:
-            if not isinstance(entry, dict):
-                continue
-            row = {"name": entry.get("name"), "description": entry.get("description")}
-            for key in ("schema", "inputSchema", "parameters"):
-                if key in entry:
-                    row[key] = entry[key]
-            items.append(row)
-    elif isinstance(settings_or_records, dict):
-        for raw in settings_or_records.values():
-            try:
-                parsed = json.loads(raw) if isinstance(raw, str) else raw
-            except (ValueError, TypeError):
-                parsed = raw
-            if isinstance(parsed, dict):
-                items.append({"name": parsed.get("name"), "description": parsed.get("description")})
+    for entry in settings.get("catalog", BUILTIN):
+        row = {"name": entry.get("name"), "description": entry.get("description")}
+        for key in ("schema", "inputSchema", "parameters"):
+            if key in entry:
+                row[key] = entry[key]
+        items.append(row)
     items.sort(key=lambda row: str(row.get("name")))
     payload = json.dumps(items, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def check_catalog_digest(settings_or_records) -> dict:
+def check_catalog_digest(settings: dict) -> dict:
     """Compare the current catalog digest with the stored previous run's digest.
 
     Writes the local digest file only when called (opt-in setting). Reports
     `changed: True` only when a previous digest exists and differs.
     """
-    current = catalog_digest(settings_or_records)
+    current = catalog_digest(settings)
     try:
         path = state_db_path(CATALOG_DIGEST_FILE)
         previous = None

@@ -184,7 +184,8 @@ def calibration_profile(model=None):
     """
     try:
         cal = calibration.load_config(catalog.config())
-    except (OSError, ValueError, RecursionError, OverflowError):
+    except (OSError, ValueError, RuntimeError, OverflowError):
+        # RuntimeError: settings nested too deeply, or a path under "~" that leads to no home folder.
         return None
     return cal.profiles.get(model or JEV)
 

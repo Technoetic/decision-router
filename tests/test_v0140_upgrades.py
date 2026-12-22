@@ -397,7 +397,8 @@ class ExactNameAndDigestTests(unittest.TestCase):
                 self.assertTrue(third["changed"])
                 self.assertNotEqual(third["digest"], second["digest"])
         self.assertEqual(catalog._key(doc), key_before)
-        self.assertEqual(catalog.catalog_digest(records), catalog.catalog_digest(SETTINGS))
+        as_catalog = {"catalog": [json.loads(record) for record in records.values()]}
+        self.assertEqual(catalog.catalog_digest(as_catalog), catalog.catalog_digest(SETTINGS))
 
 
 class FamiliarityAndOodTests(unittest.TestCase):
