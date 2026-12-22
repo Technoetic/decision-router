@@ -111,8 +111,8 @@ class BrokenTextTests(LocalCase):
         self.assertEqual(self.doctor({"catalog": _tools(note=HALF)})[2]["settings"], ("ok", "valid"))
         self.assertEqual(self.doctor({"_comment": HALF})[2]["settings"], ("degraded", "unknown_keys=1:_comment"))
 
-    def test_the_report_agrees_with_routing(self):
-        # The statement behind `broken_text`: a request that uses the text fails, and other requests do not.
+    def test_every_request_works_and_the_report_stays(self):
+        # Until v0.21.0 a request that used the text failed. test_v0220_broken_text.py looks at what is sent now.
         find, write = "find a tool to search orders", "write a greeting"
         cases = [{"catalog": _tools()}, {"catalog": _tools(description=WHOLE)}, {"catalog": _tools(body=HALF)},
                  {"catalog": _tools(description=HALF)}, {"catalog": _tools(examples=[HALF])},
@@ -120,42 +120,31 @@ class BrokenTextTests(LocalCase):
         found = []
         for settings in cases:
             with self.subTest(settings=settings):
-                broken = self.doctor(settings)[1]["facts"]["broken_text"] == ["catalog"]
+                found.append(self.doctor(settings)[1]["facts"]["broken_text"] == ["catalog"])
                 self.assertFalse(self.route(write).failed)
-                if broken:
-                    with self.assertRaises(UnicodeEncodeError):
-                        self.route(find)
-                else:
-                    self.assertFalse(self.route(find).failed)
-                found.append(broken)
+                self.assertFalse(self.route(find).failed)
         self.assertEqual(found, [False, False, False, True, True, True])
         labels = {"labels": {"orders": HALF, "other": "Else"}}
         self.assertEqual(self.doctor(labels)[1]["facts"]["broken_text"], ["labels"])
-        outcome = router.route("classify <route-input>delivery question</route-input>")
-        self.assertTrue(outcome.failed)
-        self.assertIn("(invalid_input, before_send)", outcome.message)
 
-    def test_with_the_digest_on_the_settings_fail_as_they_do_in_the_hook(self):
-        for name, changes in {"description": {"description": HALF}, "schema": {"schema": {"title": HALF}}}.items():
+    def test_with_the_digest_on_the_settings_stay_as_they_do_in_the_hook(self):
+        # Until v0.21.0 the hook dropped every setting here, the daily cap too, and doctor said `failed`.
+        cases = {key: {key: {"title": HALF}} for key in catalog.SCHEMA_KEYS}
+        cases.update({"schema key": {"schema": {HALF: 1}}, "description": {"description": HALF},
+                      "examples": {"examples": [HALF]}})
+        for name, changes in cases.items():
             with self.subTest(field=name):
-                settings = {"catalog": _tools(**changes), "catalog_digest": True}
+                settings = {"catalog": _tools(**changes), "catalog_digest": True, "daily_call_cap": 5}
                 code, report, checks, _ = self.doctor(settings)
-                self.assertEqual(checks["settings"], ("failed", "invalid:catalog"))
-                self.assertEqual((code, report["ready"], report["facts"]["config_valid"]), (1, False, False))
-                self.assertEqual(report["facts"]["broken_text"], ["catalog"])
+                self.assertEqual(checks["settings"], ("degraded", "broken_text=catalog"))
+                self.assertEqual((code, report["ready"], report["facts"]["config_valid"]), (0, True, True))
+                self.assertEqual(report["facts"]["daily_call_cap"], 5)
                 labels = {**settings, "labels": {"orders": HALF, "other": "Else"}}
                 self.assertEqual(self.doctor(labels)[1]["facts"]["broken_text"], ["catalog", "labels"])
-                self.write(settings)
-                self.assertTrue(self.route("write a greeting").message.startswith("Invalid local settings"))
+                outcome = self.route("write a greeting", settings)
+                self.assertFalse(outcome.failed, outcome.message)
                 whole = json.loads(json.dumps(settings).replace("\\ud83d", "\\ud83d\\ude00"))
                 self.assertEqual(self.doctor(whole)[2]["settings"], ("ok", "valid"))
-                self.assertFalse(self.route("write a greeting").failed)
-        # An example takes no part in the digest, so the hook keeps the settings.
-        settings = {"catalog": _tools(examples=[HALF]), "catalog_digest": True, "daily_call_cap": 5}
-        code, report, checks, _ = self.doctor(settings)
-        self.assertEqual((code, checks["settings"]), (0, ("degraded", "broken_text=catalog")))
-        self.assertEqual(report["facts"]["daily_call_cap"], 5)
-        self.assertFalse(self.route("write a greeting").failed)
         # Without the digest nothing reads a schema.
         self.assertEqual(self.doctor({"catalog": _tools(schema={"title": HALF})})[2]["settings"], ("ok", "valid"))
 
@@ -392,9 +381,8 @@ class CombinedReportTests(LocalCase):
         self.assertEqual(report["schema"], "avdr.doctor/1")
 
     def test_settings_that_fail_show_the_limits_the_hook_really_has(self):
-        broken = {"catalog": _tools(description=HALF), "catalog_digest": True}
         wrong = {"catalog": _tools(body=5)}
-        for settings, detail in ((broken, "invalid:catalog"), (wrong, "invalid:catalog[].body")):
+        for settings, detail in (({"catalog": "tools"}, "invalid:catalog"), (wrong, "invalid:catalog[].body")):
             with self.subTest(detail=detail):
                 _, report, checks, _ = self.doctor({**settings, "daily_call_cap": 5})
                 self.assertEqual(checks["settings"], ("failed", detail))

@@ -37,7 +37,7 @@ class _WireHarness(unittest.TestCase):
         self.settings = {}
         self.calls = []
         self.scripted = []
-        for mock in (patch.object(router.catalog, "config", side_effect=lambda: self.settings),
+        for mock in (patch.object(router.catalog, "config", side_effect=lambda **_: self.settings),
                      patch.object(providers, "_exchange", side_effect=self._exchange)):
             mock.start()
             self.addCleanup(mock.stop)

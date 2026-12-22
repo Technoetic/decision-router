@@ -12,7 +12,7 @@ from unittest.mock import patch
 from . import catalog, providers, shadow
 
 
-RELEASE = "v0.21.0"
+RELEASE = "v0.22.0"
 DEFAULT_BUDGETS = (1, 2, 3, 10)
 CACHES = ("fresh", "shared", "warm")
 REASONS = ("passed", "incorrect", "request_limit", "infrastructure", "ungraded")
@@ -53,7 +53,7 @@ def read_settings(path):
         with Path(path).open("rb") as stream:
             raw = stream.read(catalog.MAX_CONFIG_BYTES + 1)
         if len(raw) <= catalog.MAX_CONFIG_BYTES:
-            obj = json.loads(raw.decode("utf-8-sig"))
+            obj = json.loads(catalog.whole_text(raw.decode("utf-8-sig")))
             if isinstance(obj, dict):
                 return obj
     except (OSError, ValueError, RecursionError):

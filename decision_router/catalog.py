@@ -37,6 +37,7 @@ DEFAULT_FAMILIARITY = {"k": 5, "familiar_max": 0.25, "related_max": 0.5}
 # v0.14.0 to v0.20.0 keep a digest of another kind in catalog_digest.json. A host that still runs one
 # of them can share the folder, so that file is neither read nor written.
 CATALOG_DIGEST_FILE = "catalog_digest_v2.json"
+SCHEMA_KEYS = ("schema", "inputSchema", "parameters")
 HUBNESS_MODES = ("off", "csls", "qbnorm")
 HUBNESS_SCHEMA = "avdr.hubness/1"
 MAX_CONFIG_BYTES = 131072
@@ -49,6 +50,10 @@ TOPIC_BAND_LABELS = ("high", "medium", "low", "unknown", "uncalibrated")
 TOOL_ADJUST_DEFAULTS = {"max_neighbors": 16, "max_rank_drop": 1, "max_score_drop_ratio": 0.1,
                         "vote_weight": 0.2}
 _CONFIG_RANGE = f"a UTF-8 JSON object of at most {MAX_CONFIG_BYTES} bytes"
+# The JSON escape for half of a surrogate pair, such as "\ud83d" where an emoji was cut in two. An escaped
+# backslash and a whole pair match first, as group 1, and stay as they are.
+_HALF_PAIR = re.compile(r"(\\\\|\\u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2})"
+                        r"|\\u[dD][89a-fA-F][0-9a-fA-F]{2}")
 # Never name the entry: a catalog entry is rejected exactly when private text is found in it.
 _ENTRY_RANGE = (f"a list of at most 128 objects with unique names of {NAME_RULE} "
                 "and descriptions of 1-500 characters, with no private or hidden text")
@@ -124,8 +129,21 @@ def _resolve_config_path():
     return primary
 
 
-def config():
-    """Read the settings file. Errors name what is wrong, never the path or the content."""
+def whole_text(text):
+    """Write U+FFFD in JSON text for each half of a surrogate pair that a string holds.
+
+    A file with such a half loads, but the string has no UTF-8 form, so every request, hash or cache key
+    built from it fails. One character takes the place of one, so every text keeps its length.
+    """
+    return _HALF_PAIR.sub(lambda match: match[1] or r"\ufffd", text)
+
+
+def config(*, as_written=False):
+    """Read the settings file. Errors name what is wrong, never the path or the content.
+
+    Text is made whole first (see `whole_text`). `as_written` skips that, so that doctor can find the
+    broken text.
+    """
     try:
         path = _resolve_config_path()
         if path is None:
@@ -142,7 +160,8 @@ def config():
     if len(data) > MAX_CONFIG_BYTES:
         raise SettingError("configuration", _CONFIG_RANGE)
     try:
-        settings = json.loads(data.decode("utf-8-sig"))
+        text = data.decode("utf-8-sig")
+        settings = json.loads(text if as_written else whole_text(text))
     except (ValueError, RecursionError):
         # Decoder messages can quote the bytes they reject; keep only the key.
         raise SettingError("configuration", _CONFIG_RANGE) from None
@@ -719,7 +738,7 @@ def catalog_digest(settings: dict) -> str:
     items = []
     for entry in settings.get("catalog", BUILTIN):
         row = {"name": entry.get("name"), "description": entry.get("description")}
-        for key in ("schema", "inputSchema", "parameters"):
+        for key in SCHEMA_KEYS:
             if key in entry:
                 row[key] = entry[key]
         items.append(row)

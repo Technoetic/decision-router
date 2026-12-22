@@ -4,6 +4,22 @@ Release notes for each version live in [`docs/releases/`](docs/releases/).
 This file is an index; the linked note is the record of what changed, what
 was verified, and what the limits are.
 
+## v0.22.0
+
+- Half of a surrogate pair in the settings file, such as an emoji cut in half,
+  is now read as U+FFFD. Before, most tool searches ended with an internal
+  error when a tool description or example held one, or a tool `body` with
+  `content_key_order` on. Classify requests failed when a label description
+  held one.
+- With `catalog_digest` on, such text in a tool description or schema made the
+  hook drop every setting, the daily cap too. The settings now apply.
+- `index` and `evaluate` with `--compare-inputs`, `--compare-fusion` or
+  `--hubness` no longer fail on such text.
+- `doctor` still reports `broken_text`. With `catalog_digest` on it now says
+  `degraded` instead of `failed`.
+- Settings without such text give the same results as in v0.21.0.
+- [Release notes](docs/releases/v0.22.0.md)
+
 ## v0.21.0
 
 - `doctor` no longer stops without a report when a tool description or example
