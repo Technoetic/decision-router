@@ -4,6 +4,13 @@ Release notes for each version live in [`docs/releases/`](docs/releases/).
 This file is an index; the linked note is the record of what changed, what
 was verified, and what the limits are.
 
+## v0.23.0
+
+- Added an opt-in offline comparison of pooled and provider-cued tool routing on the same synthetic Korean and English queries.
+- Reports candidate coverage and final tool choices separately, with paired task-cluster bootstrap intervals.
+- Reports out-of-scope, ambiguous, multi-tool, planned and simulated error cases without live calls or runtime routing changes.
+- [Release notes](docs/releases/v0.23.0.md)
+
 ## v0.22.0
 
 - Half of a surrogate pair in the settings file, such as an emoji cut in half,

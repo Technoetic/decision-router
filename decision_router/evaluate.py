@@ -2241,6 +2241,8 @@ def main(argv=None) -> int:
                            "fusion on the tool_retrieval fixture, with a seeded permutation null. Sends nothing.")
     mode.add_argument("--code-retrieval", action="store_true",
                       help="Check bilingual code navigation on a synthetic catalog with tied vectors.")
+    mode.add_argument("--cross-domain-tools", action="store_true",
+                      help="Compare offline synthetic bilingual BioQ/AstroQ tool routing. Sends nothing.")
     mode.add_argument("--budget-sweep", action="store_true",
                       help="Run fixed offline cases with three cache conditions and both case orders.")
     parser.add_argument("--budgets", metavar="N[,N...]",
@@ -2287,7 +2289,7 @@ def main(argv=None) -> int:
         parser.error("--alphas requires --compare-fusion")
     if args.budgets is not None and not args.budget_sweep:
         parser.error("--budgets requires --budget-sweep")
-    if args.budget_sweep or args.task_costs is not None or args.compare_inputs or args.code_retrieval:
+    if args.budget_sweep or args.task_costs is not None or args.compare_inputs or args.code_retrieval or args.cross_domain_tools:
         if args.compare_fusion is not None:
             parser.error("offline evidence reports cannot be combined with --compare-fusion")
         try:
@@ -2300,6 +2302,9 @@ def main(argv=None) -> int:
                     if len(set(budgets)) != len(budgets):
                         parser.error("duplicate budget")
                 report = evidence.budget_sweep(_PUBLIC_CASES + _OFFLINE_ONLY, _SETTINGS, _run_case, budgets)
+            elif args.cross_domain_tools:
+                from . import cross_domain
+                report = cross_domain.report()
             elif args.code_retrieval:
                 report = evaluate_code_retrieval()
             elif args.compare_inputs:

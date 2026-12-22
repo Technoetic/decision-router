@@ -1,0 +1,220 @@
+{
+  "sources": {
+    "bioq": "https://bioq.bio/docs",
+    "astroq": "https://astroq.ai3discovery.com/docs",
+    "candidate_generation": "https://arxiv.org/abs/2611.16741",
+    "scope": "https://aclanthology.org/D19-1131/",
+    "graded_tool_choice": "https://proceedings.mlr.press/v267/patil25a.html",
+    "task_resampling": "https://arxiv.org/abs/2608.00183"
+  },
+  "tools": {
+    "bioq_gene": {
+      "domain": "bioq",
+      "endpoint": "/gene",
+      "status": "documented",
+      "description": "gene identifier symbol lookup record 유전자 식별자 기호 조회"
+    },
+    "bioq_ontology": {
+      "domain": "bioq",
+      "endpoint": "/ontology",
+      "status": "documented",
+      "description": "ontology term lookup controlled vocabulary 온톨로지 용어 조회"
+    },
+    "astroq_literature": {
+      "domain": "astroq",
+      "endpoint": "/literature/search",
+      "status": "documented",
+      "description": "astronomy literature paper search topic bibliography 천문 논문 문헌 검색"
+    },
+    "astroq_anomaly": {
+      "domain": "astroq",
+      "endpoint": "/anomaly/lightcurve",
+      "status": "planned",
+      "description": "lightcurve anomaly detection variable star 광도곡선 이상 탐지"
+    }
+  },
+  "queries": [
+    {
+      "id": "gene-en",
+      "task": "gene",
+      "language": "en",
+      "kind": "supported",
+      "expected": [
+        "bioq_gene"
+      ],
+      "query": "BioQ gene identifier lookup"
+    },
+    {
+      "id": "gene-ko",
+      "task": "gene",
+      "language": "ko",
+      "kind": "supported",
+      "expected": [
+        "bioq_gene"
+      ],
+      "query": "BioQ 유전자 식별자 조회"
+    },
+    {
+      "id": "ontology-en",
+      "task": "ontology",
+      "language": "en",
+      "kind": "supported",
+      "expected": [
+        "bioq_ontology"
+      ],
+      "query": "BioQ ontology term lookup"
+    },
+    {
+      "id": "ontology-ko",
+      "task": "ontology",
+      "language": "ko",
+      "kind": "supported",
+      "expected": [
+        "bioq_ontology"
+      ],
+      "query": "BioQ 온톨로지 용어 조회"
+    },
+    {
+      "id": "literature-en",
+      "task": "literature",
+      "language": "en",
+      "kind": "supported",
+      "expected": [
+        "astroq_literature"
+      ],
+      "query": "AstroQ astronomy literature paper search"
+    },
+    {
+      "id": "literature-ko",
+      "task": "literature",
+      "language": "ko",
+      "kind": "supported",
+      "expected": [
+        "astroq_literature"
+      ],
+      "query": "AstroQ 천문 논문 문헌 검색"
+    },
+    {
+      "id": "mixed_terms-en",
+      "task": "mixed_terms",
+      "language": "en",
+      "kind": "supported",
+      "expected": [
+        "astroq_literature"
+      ],
+      "query": "AstroQ paper search on gene ontology terms"
+    },
+    {
+      "id": "mixed_terms-ko",
+      "task": "mixed_terms",
+      "language": "ko",
+      "kind": "supported",
+      "expected": [
+        "astroq_literature"
+      ],
+      "query": "AstroQ 유전자 온톨로지 관련 천문 논문 검색"
+    },
+    {
+      "id": "both-en",
+      "task": "both",
+      "language": "en",
+      "kind": "multiple",
+      "expected": [
+        "bioq_gene",
+        "astroq_literature"
+      ],
+      "query": "Both BioQ gene lookup and AstroQ astronomy literature search"
+    },
+    {
+      "id": "both-ko",
+      "task": "both",
+      "language": "ko",
+      "kind": "multiple",
+      "expected": [
+        "bioq_gene",
+        "astroq_literature"
+      ],
+      "query": "BioQ 유전자 조회와 AstroQ 천문 문헌 검색 둘 다"
+    },
+    {
+      "id": "cross_ambiguous-en",
+      "task": "cross_ambiguous",
+      "language": "en",
+      "kind": "ambiguous",
+      "expected": [],
+      "query": "Find a record: gene symbol or astronomy paper?"
+    },
+    {
+      "id": "cross_ambiguous-ko",
+      "task": "cross_ambiguous",
+      "language": "ko",
+      "kind": "ambiguous",
+      "expected": [],
+      "query": "유전자 기호 조회인지 천문 논문 검색인지 미정"
+    },
+    {
+      "id": "out_of_scope-en",
+      "task": "out_of_scope",
+      "language": "en",
+      "kind": "none",
+      "expected": [],
+      "query": "Book a hotel near the station"
+    },
+    {
+      "id": "out_of_scope-ko",
+      "task": "out_of_scope",
+      "language": "ko",
+      "kind": "none",
+      "expected": [],
+      "query": "역 근처 호텔을 예약해 줘"
+    },
+    {
+      "id": "currency-en",
+      "task": "currency",
+      "language": "en",
+      "kind": "none",
+      "expected": [],
+      "query": "Convert Korean won into Canadian dollars"
+    },
+    {
+      "id": "currency-ko",
+      "task": "currency",
+      "language": "ko",
+      "kind": "none",
+      "expected": [],
+      "query": "한국 원화를 캐나다 달러로 환전"
+    },
+    {
+      "id": "anomaly-en",
+      "task": "anomaly",
+      "language": "en",
+      "kind": "planned",
+      "expected": [],
+      "query": "AstroQ lightcurve anomaly detection"
+    },
+    {
+      "id": "anomaly-ko",
+      "task": "anomaly",
+      "language": "ko",
+      "kind": "planned",
+      "expected": [],
+      "query": "AstroQ 광도곡선 이상 탐지"
+    },
+    {
+      "id": "failure-en",
+      "task": "failure",
+      "language": "en",
+      "kind": "simulated_error",
+      "expected": [],
+      "query": "AstroQ astronomy paper search"
+    },
+    {
+      "id": "failure-ko",
+      "task": "failure",
+      "language": "ko",
+      "kind": "simulated_error",
+      "expected": [],
+      "query": "AstroQ 천문 논문 검색"
+    }
+  ]
+}
