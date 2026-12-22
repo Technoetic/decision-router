@@ -1,4 +1,4 @@
-"""v0.21.0: doctor always reports, names what the hook ignores, and prints no pasted token.
+"""v0.21.0: doctor reports broken text, names what the hook ignores, and prints no pasted token.
 
 Every "is reported" case sits next to the same settings without the cause, so that a check that is
 degraded for another reason cannot pass for this one.
@@ -77,7 +77,9 @@ class LocalCase(unittest.TestCase):
 
 class BrokenTextTests(LocalCase):
     def test_a_broken_character_is_reported_instead_of_ending_doctor(self):
-        for name, changes in {"description": {"description": HALF}, "examples": {"examples": ["orders", HALF]}}.items():
+        second_half = {"description": "Find an order \ude00"}
+        for name, changes in {"description": {"description": HALF}, "examples": {"examples": ["orders", HALF]},
+                              "second half": second_half}.items():
             with self.subTest(field=name):
                 code, report, checks, raw = self.doctor({"catalog": _tools(**changes)})
                 self.assertEqual(checks["settings"], ("degraded", "broken_text=catalog"))
@@ -86,7 +88,8 @@ class BrokenTextTests(LocalCase):
                 self.assertTrue(report["facts"]["config_valid"])
                 self.assertEqual((code, report["ready"], report["state"]), (0, True, "degraded"))
                 self.assertNotIn("ud83d", raw)
-                whole = json.loads(json.dumps(changes).replace("\\ud83d", "\\ud83d\\ude00"))
+                self.assertNotIn("ude00", raw)
+                whole = json.loads(json.dumps(changes).replace("\\ud83d", "\\ude00").replace("\\ude00", "\\ud83d\\ude00"))
                 self.assertEqual(self.doctor({"catalog": _tools(**whole)})[2]["settings"], ("ok", "valid"))
 
     def test_labels_are_checked_too(self):
@@ -147,6 +150,12 @@ class BrokenTextTests(LocalCase):
                 whole = json.loads(json.dumps(settings).replace("\\ud83d", "\\ud83d\\ude00"))
                 self.assertEqual(self.doctor(whole)[2]["settings"], ("ok", "valid"))
                 self.assertFalse(self.route("write a greeting").failed)
+        # An example takes no part in the digest, so the hook keeps the settings.
+        settings = {"catalog": _tools(examples=[HALF]), "catalog_digest": True, "daily_call_cap": 5}
+        code, report, checks, _ = self.doctor(settings)
+        self.assertEqual((code, checks["settings"]), (0, ("degraded", "broken_text=catalog")))
+        self.assertEqual(report["facts"]["daily_call_cap"], 5)
+        self.assertFalse(self.route("write a greeting").failed)
         # Without the digest nothing reads a schema.
         self.assertEqual(self.doctor({"catalog": _tools(schema={"title": HALF})})[2]["settings"], ("ok", "valid"))
 
@@ -241,10 +250,14 @@ class CatalogDigestTests(LocalCase):
                                  catalog.catalog_digest({"catalog": _tools()}))
 
     def test_a_catalog_keeps_the_digest_of_earlier_versions(self):
-        # Computed with v0.20.0. Another value here would announce a change to everyone who updates.
+        # Computed with v0.20.0. The telemetry holds the first digits, so another value would look like a change.
         settings = {"catalog": _tools(schema={"type": "object"}, examples=["orders"], body="Text"), "labels": {}}
         self.assertEqual(catalog.catalog_digest(settings),
                          "43505ac66d27fb504cc2dcdecffc6ca257d4327bd459e13b0021551ca2218698")
+        mixed = {"catalog": [
+            {"name": "Zeta", "description": "주문을  찾는다 \U0001F600", "inputSchema": {"b": 1, "a": 2}, "parameters": {"p": []}},
+            {"name": "alpha", "description": "List events", "parameters": {"type": "object"}}]}
+        self.assertEqual(catalog.catalog_digest(mixed), "2728dd29226357ae8c91471d80ce69d8e6008f7c3184dd6077a709b562d2d0c3")
 
     def test_names_descriptions_and_schemas_count_and_the_rest_of_an_entry_does_not(self):
         plain = catalog.catalog_digest({"catalog": _tools()})
@@ -266,21 +279,27 @@ class CatalogDigestTests(LocalCase):
         self.assertIs(self.check({}), True)
         self.assertIs(self.check({}), False)
 
-    def test_a_record_of_an_earlier_version_causes_no_warning_without_a_catalog(self):
-        path = self.state / catalog.CATALOG_DIGEST_FILE
+    def test_the_file_of_an_earlier_version_is_left_alone(self):
+        # Two hosts can run different versions on one state folder. The older one hashes other settings too, so
+        # each side must keep a record of its own or both would report changes that never happened.
         self.state.mkdir(mode=0o700)
-        path.write_text(json.dumps({"digest": "0" * 64}) + "\n", encoding="utf-8")
+        old = self.state / "catalog_digest.json"
+        old.write_text(json.dumps({"digest": "0" * 64}) + "\n", encoding="utf-8")
+        before = old.read_bytes()
         self.assertIsNone(self.check({}))
-        self.assertIs(self.check({}), False)
+        self.assertIs(self.check({"labels": {}}), False)
         self.assertIs(self.check({"catalog": _tools()}), True)
-        # With a catalog the old record is still good: the same digest is no change, another one is.
-        for old, changed in ((catalog.catalog_digest({"catalog": _tools()}), False), ("0" * 64, True)):
-            with self.subTest(changed=changed):
-                path.write_text(json.dumps({"digest": old}) + "\n", encoding="utf-8")
-                self.assertIs(self.check({"catalog": _tools()}), changed)
-                self.assertEqual(json.loads(path.read_text(encoding="utf-8")),
-                                 {"digest": catalog.catalog_digest({"catalog": _tools()}), "format": 2})
-                self.assertIs(self.check({}), True)
+        self.assertEqual(old.read_bytes(), before)
+        self.assertEqual({path.name for path in self.state.iterdir()}, {"catalog_digest.json", catalog.CATALOG_DIGEST_FILE})
+
+    def test_broken_text_in_another_setting_does_not_drop_the_settings(self):
+        # A label called "name" went into the digest before, and broken text there dropped every setting.
+        for label in ("name", "description", "orders"):
+            with self.subTest(label=label):
+                settings = {"catalog_digest": True, "daily_call_cap": 5, "labels": {label: HALF, "other": "Else"}}
+                code, report, checks, _ = self.doctor(settings)
+                self.assertEqual((code, checks["settings"]), (0, ("degraded", "broken_text=labels")))
+                self.assertFalse(self.route("write a greeting").failed)
 
     def test_the_hook_warns_about_the_catalog_only(self):
         tail = "Catalog digest changed since last run."
@@ -344,6 +363,13 @@ class ConfigFileTests(LocalCase):
         with patch.object(catalog, "_is_real_dir", return_value=False):
             self.assertEqual(self.settings_check(), (0, ("degraded", "file_not_read:home"), "not_read"))
 
+    def test_a_path_that_leads_to_no_home_folder_is_an_error(self):
+        # The hook fails on every request with such a path, so this is worse than a file that is not there.
+        os.environ["DR_CONFIG"] = "~no-such-user-0210/settings.json"
+        with self.assertRaises(RuntimeError):
+            self.route("write a greeting")
+        self.assertEqual(self.settings_check(), (1, ("failed", "invalid:DR_CONFIG"), None))
+
     def test_a_relative_path_stays_an_error(self):
         os.environ["DR_CONFIG"] = "settings.json"
         self.assertEqual(self.settings_check(), (1, ("failed", "invalid:DR_CONFIG"), None))
@@ -358,6 +384,17 @@ class CombinedReportTests(LocalCase):
             "degraded", "unknown_keys=1:typo;unknown_models=1:calibration.models;broken_text=labels"))
         self.assertEqual(code, 0)
         self.assertEqual(report["schema"], "avdr.doctor/1")
+
+    def test_settings_that_fail_show_the_limits_the_hook_really_has(self):
+        broken = {"catalog": _tools(description=HALF), "catalog_digest": True}
+        wrong = {"catalog": _tools(body=5)}
+        for settings, detail in ((broken, "invalid:catalog"), (wrong, "invalid:catalog[].body")):
+            with self.subTest(detail=detail):
+                _, report, checks, _ = self.doctor({**settings, "daily_call_cap": 5})
+                self.assertEqual(checks["settings"], ("failed", detail))
+                self.assertIsNone(report["facts"]["daily_call_cap"])
+                self.assertEqual(checks["daily_usage"][1], self.doctor({})[2]["daily_usage"][1])
+        self.assertEqual(self.doctor({"daily_call_cap": 5})[1]["facts"]["daily_call_cap"], 5)
 
     def test_settings_that_fail_give_no_counts_that_were_not_reached(self):
         code, report, checks, _ = self.doctor({"calibration": {"models": {TOKEN: "wrong"}}, "typo": 1})

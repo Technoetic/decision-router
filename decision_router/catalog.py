@@ -34,9 +34,9 @@ LINT_MODES = ("off", "flag", "drop")
 USAGE_BOOST_TOP_N = 20
 FAMILIARITY_TIERS = ("familiar", "related", "novel", "unknown")
 DEFAULT_FAMILIARITY = {"k": 5, "familiar_max": 0.25, "related_max": 0.5}
-CATALOG_DIGEST_FILE = "catalog_digest.json"
-# Format 1 (v0.14.0 to v0.20.0, no "format" key) hashed other settings when there was no `catalog`.
-_DIGEST_FORMAT = 2
+# v0.14.0 to v0.20.0 keep a digest of another kind in catalog_digest.json. A host that still runs one
+# of them can share the folder, so that file is neither read nor written.
+CATALOG_DIGEST_FILE = "catalog_digest_v2.json"
 HUBNESS_MODES = ("off", "csls", "qbnorm")
 HUBNESS_SCHEMA = "avdr.hubness/1"
 MAX_CONFIG_BYTES = 131072
@@ -732,23 +732,19 @@ def check_catalog_digest(settings: dict) -> dict:
     """Compare the current catalog digest with the stored previous run's digest.
 
     Writes the local digest file only when called (opt-in setting). Reports
-    `changed: True` only when a previous digest exists and differs. A digest in
-    the old format says nothing about settings without a `catalog`, so for
-    those it counts as no previous digest instead of as a change.
+    `changed: True` only when a previous digest exists and differs.
     """
     current = catalog_digest(settings)
-    entry = {"digest": current, "format": _DIGEST_FORMAT}
     try:
         path = state_db_path(CATALOG_DIGEST_FILE)
-        previous = stored = None
+        previous = None
         if path.is_file():
             stored = json.loads(path.read_text(encoding="utf-8"))
-            if (isinstance(stored, dict) and isinstance(stored.get("digest"), str)
-                    and ("catalog" in settings or stored.get("format") == _DIGEST_FORMAT)):
+            if isinstance(stored, dict) and isinstance(stored.get("digest"), str):
                 previous = stored["digest"]
         changed = None if previous is None else previous != current
-        if stored != entry:
-            path.write_text(json.dumps(entry) + "\n", encoding="utf-8")
+        if previous != current:
+            path.write_text(json.dumps({"digest": current}) + "\n", encoding="utf-8")
         return {"digest": current, "previous": previous, "changed": changed}
     except (OSError, ValueError, TypeError):
         return {"digest": current, "previous": None, "changed": None}

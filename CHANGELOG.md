@@ -14,8 +14,10 @@ was verified, and what the limits are.
   there was printed by v0.18.1 to v0.20.0.
 - `doctor` reports entries under `calibration` for unknown models, and a
   `DR_CONFIG` path that names no file. Both were `ok` before.
-- `catalog_digest` hashes the catalog alone. Without a `catalog`, changing
-  another setting no longer reports a catalog change.
+- `catalog_digest` hashes the catalog alone. Without a `catalog`, adding or
+  removing another setting no longer reports a catalog change. The digest is
+  kept in the new file `catalog_digest_v2.json`, so hosts that run different
+  versions do not disturb each other.
 - Routing is unchanged.
 - [Release notes](docs/releases/v0.21.0.md)
 

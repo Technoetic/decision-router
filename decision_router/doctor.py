@@ -261,7 +261,6 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
         "detail": "present" if api_key_present else "missing_BIZROUTER_API_KEY",
     })
 
-    config_valid = True
     config_error = None
     settings = {}
     config_file = None
@@ -291,11 +290,15 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
                 broken_text = ["catalog", *(key for key in broken_text if key != "catalog")]
                 raise SettingError("catalog", "text that can be written as UTF-8") from None
     except SettingError as err:
-        config_valid = False
         config_error = f"invalid:{err.key}"
     except (ValueError, OSError, RecursionError, OverflowError):
-        config_valid = False
         config_error = "invalid:configuration"
+    except RuntimeError:
+        # The path starts with "~" and leads to no home folder. Every request fails in the hook then.
+        config_error = "invalid:" + (catalog._config_env_var() or "configuration")
+    config_valid = config_error is None
+    if not config_valid:
+        policy = router.Policy()  # the hook drops the settings too, so report the limits it really has
 
     problems = []
     if config_valid:
