@@ -1,6 +1,6 @@
 # References
 
-This document records the research papers, standards, and open-source projects referenced by `decision-router` (v0.18.1, formerly `agentic-vault-decision-router` and `agentic-vault-prompt-router`). All runtime code uses Python 3.10+ standard library only; entries below represent algorithmic inspirations, evaluation baselines, and security standards rather than runtime dependencies or copied code. Reported metrics from cited works are not claimed for this plugin. A role of "design background", "threat model", "caveat" or "documented limitation" means the source shaped a decision or a warning and that its method is not implemented here. For every row marked "Adopted" or "Partial adoption", [deviations.md](deviations.md) records where the code differs from the source.
+This document records the research papers, standards, and open-source projects referenced by `decision-router` (v0.20.0, formerly `agentic-vault-decision-router` and `agentic-vault-prompt-router`). All runtime code uses Python 3.10+ standard library only; entries below represent algorithmic inspirations, evaluation baselines, and security standards rather than runtime dependencies or copied code. Reported metrics from cited works are not claimed for this plugin. A role of "design background", "threat model", "caveat" or "documented limitation" means the source shaped a decision or a warning and that its method is not implemented here. For every row marked "Adopted" or "Partial adoption", [deviations.md](deviations.md) records where the code differs from the source.
 
 ## Calibration, Cascading, and Escalation Verification
 
@@ -163,3 +163,9 @@ This document records the research papers, standards, and open-source projects r
 | [Spanner Code Graph](https://github.com/cloudspannerecosystem/spannercg/tree/b4f30132ff1c80596efc96154861bfd3c344b17d) | Code relation vocabulary, a generic explore tool and index freshness informed the opt-in local adapter. | `decision_router/code_search.py`, `decision_router/catalog.py` (`ranked_candidates`), `decision_router/evaluate.py` (`evaluate_code_retrieval`) |
 | [Google Cloud code graph comparison](https://cloud.google.com/blog/products/databases/cut-ai-coding-agent-token-costs-with-code-graphs-on-spanner) | Compare calls and tokens on matched tasks, with separate setup and refresh accounting. | `decision_router/evidence.py` (`task_costs`), `eval/task-costs.example.json` |
 | [Anthropic on FlashProve](https://www.anthropic.com/research/progress-on-flashprove) | Background on the scope of inference verification. The plugin identifies which checks it actually performs. | `decision_router/providers.py` (`_record_usage`), `decision_router/router.py` (`_verification_line`) |
+
+## v0.20.0 — Unknown settings keys
+
+| Source | Role | Repository mapping |
+|---|---|---|
+| [ExecuTorch LLM server, `serving_chat.py` (BSD-3-Clause)](https://github.com/pytorch/executorch/blob/3c0b0e2a0cee5d5915c3f3c3ab3261b74d01d574/examples/llm_server/python/serving_chat.py) | Partial adoption (say which inputs are not honoured instead of ignoring them silently; the source does this for request parameters, the plugin for settings keys, and the plugin reports where the source rejects) | `decision_router/doctor.py` (`_unknown_settings`), `decision_router/router.py` (`SETTINGS_KEYS`) |

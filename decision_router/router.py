@@ -231,6 +231,23 @@ def _policy_uses_pplx(policy: Policy) -> bool:
     )
 
 
+# Every top-level settings key the router reads, including the ones the catalog, bandit, calibration,
+# code_search, shadow and intervention modules read. Only the offline doctor uses this list; it changes
+# nothing in the hook. tests/test_v0200_settings_keys.py compares it with the code.
+SETTINGS_KEYS = frozenset({
+    "allow_selected_text", "bandit", "budget_pacing", "calibration", "catalog", "catalog_digest",
+    "catalog_lint", "circuit_allowed_fails", "circuit_cooldown_seconds", "circuit_failure_threshold",
+    "code_search", "conflict_tiebreaker", "content_key_order", "cost_prices", "daily_bucket_caps",
+    "daily_call_cap", "daily_cost_cap_usd", "decision_cache_delta", "decision_cache_ttl", "decision_model",
+    "exact_name_fast_path", "fallback_models", "familiarity", "first_attempt_seconds", "fusion",
+    "fusion_alpha", "hubness_norm", "hybrid_search", "intervention_guard", "labels", "low_cost_tagging",
+    "ood_escalate", "report_detail", "report_egress", "report_verification", "require_model_attempt",
+    "rerank_max_results", "rerank_min_gap_ratio", "rerank_min_score", "rrf_k", "sanitize_selected_text",
+    "score_axes", "score_bands", "shadow_policy", "specialty_routing", "telemetry", "tool_adjust",
+    "tool_provenance", "usage_boost_cap",
+})
+
+
 def _policy(settings) -> Policy:
     def _opt_bool(key, default=False):
         val = settings.get(key, default)

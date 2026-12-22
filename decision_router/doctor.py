@@ -13,6 +13,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import sqlite3
 import time
 
@@ -23,6 +24,21 @@ from .providers import DECISION_MODELS, EMBED, GEMINI, JEV, PPLX, RERANK, WIZ
 
 SCHEMA = "avdr.doctor/1"
 _MAX_CERT_BYTES = 4 * 1024 * 1024
+_MAX_UNKNOWN_NAMES = 10
+# Settings keys are words. A pasted token nearly always holds a digit or another character, so a
+# name with anything outside this set is counted but not shown.
+_SHOWN_NAME = re.compile(r"[A-Za-zㄱ-ㅎㅏ-ㅣ가-힣$_.-]{1,40}")
+
+
+def _unknown_settings(settings: dict) -> dict:
+    """Count the top-level keys the router never reads, and name the ones that are plain words.
+
+    A key is text the user typed, so it can hold anything, even a token pasted in the wrong place.
+    Values are never read here.
+    """
+    unknown = sorted(set(settings) - router.SETTINGS_KEYS)
+    names = [key for key in unknown if _SHOWN_NAME.fullmatch(key)]
+    return {"count": len(unknown), "names": names[:_MAX_UNKNOWN_NAMES]}
 
 
 def _catalog_digests(records: dict, examples: dict) -> list[str]:
@@ -193,11 +209,13 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
     config_valid = True
     config_error = None
     settings = {}
+    unknown_keys = None
     records = {}
     examples = {}
     policy = router.Policy()
     try:
         settings = catalog.config()
+        unknown_keys = _unknown_settings(settings)
         records, examples = catalog.entries_with_examples(settings)
         router._labels(settings)
         policy = router._policy(settings)
@@ -209,11 +227,16 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
         config_valid = False
         config_error = "invalid:configuration"
 
-    checks.append({
-        "name": "settings",
-        "status": "ok" if config_valid else "failed",
-        "detail": "valid" if config_valid else config_error,
-    })
+    if not config_valid:
+        settings_status, settings_detail = "failed", config_error
+    elif unknown_keys["count"]:
+        settings_status = "degraded"
+        settings_detail = f"unknown_keys={unknown_keys['count']}"
+        if unknown_keys["names"]:
+            settings_detail += ":" + ",".join(unknown_keys["names"])
+    else:
+        settings_status, settings_detail = "ok", "valid"
+    checks.append({"name": "settings", "status": settings_status, "detail": settings_detail})
 
     digests = _catalog_digests(records, examples) if config_valid else []
     vec_info = _measure_vectors(digests)
@@ -286,6 +309,7 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
     facts = {
         "api_key_present": api_key_present,
         "config_valid": config_valid,
+        "unknown_settings_keys": unknown_keys,
         "models": [JEV, WIZ, GEMINI, PPLX, EMBED, RERANK],
         "decision_model": policy.decision_model,
         "specialty_routing": policy.specialty_routing,
