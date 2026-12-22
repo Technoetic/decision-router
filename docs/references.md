@@ -1,6 +1,6 @@
 # References
 
-This document records the research papers, standards, and open-source projects referenced by `decision-router` (v0.22.0, formerly `agentic-vault-decision-router` and `agentic-vault-prompt-router`). All runtime code uses Python 3.10+ standard library only; entries below represent algorithmic inspirations, evaluation baselines, and security standards rather than runtime dependencies or copied code. Reported metrics from cited works are not claimed for this plugin. A role of "design background", "threat model", "caveat" or "documented limitation" means the source shaped a decision or a warning and that its method is not implemented here. For every row marked "Adopted" or "Partial adoption", [deviations.md](deviations.md) records where the code differs from the source.
+This document records the research papers, standards, and open-source projects referenced by `decision-router` (v0.23.0, formerly `agentic-vault-decision-router` and `agentic-vault-prompt-router`). All runtime code uses Python 3.10+ standard library only; entries below represent algorithmic inspirations, evaluation baselines, and security standards rather than runtime dependencies or copied code. Reported metrics from cited works are not claimed for this plugin. A role of "design background", "threat model", "caveat" or "documented limitation" means the source shaped a decision or a warning and that its method is not implemented here. For every row marked "Adopted" or "Partial adoption", [deviations.md](deviations.md) records where the code differs from the source.
 
 ## Calibration, Cascading, and Escalation Verification
 
@@ -169,3 +169,10 @@ This document records the research papers, standards, and open-source projects r
 | Source | Role | Repository mapping |
 |---|---|---|
 | [ExecuTorch LLM server, `serving_chat.py` (BSD-3-Clause)](https://github.com/pytorch/executorch/blob/3c0b0e2a0cee5d5915c3f3c3ab3261b74d01d574/examples/llm_server/python/serving_chat.py) | Partial adoption (say which inputs are not honoured instead of ignoring them silently; the source does this for request parameters, the plugin for settings keys, and the plugin reports where the source rejects) | `decision_router/doctor.py` (`_unknown_settings`, since v0.21.0 also `_unknown_models` and `_config_file`), `decision_router/router.py` (`SETTINGS_KEYS`) |
+
+## Offline cross-domain tool routing (v0.23.0)
+
+- [BioQ public API documentation](https://bioq.bio/docs) and [AstroQ public API documentation](https://astroq.ai3discovery.com/docs): names and scope of example endpoints, not datasets or proof of availability.
+- [Candidate generation research](https://arxiv.org/abs/2611.16741): motivates measuring candidate coverage before applying a reranker; its method and results are not imported.
+- [CLINC150](https://aclanthology.org/D19-1131/) and [BFCL](https://proceedings.mlr.press/v267/patil25a.html): evaluation background for out-of-scope, ambiguous and multi-tool inputs. No dataset rows or code are copied.
+- [Evidence-Unit Fairness](https://arxiv.org/abs/2608.00183): test-only inspiration for a paired cluster bootstrap grouped by synthetic task; does not change the existing fusion test or adopt the paper's complete design.
