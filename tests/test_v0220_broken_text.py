@@ -225,7 +225,7 @@ class RoutingTests(LocalCase):
 
     def test_doctor_names_the_same_setting_as_the_hook(self):
         # Both read the labels before the other settings, so with two wrong settings both name the labels.
-        wrong = {"labels": 5, "daily_call_cap": 0}
+        wrong = {"labels": 5, "rrf_k": 0}
         self.assertEqual(self.doctor(wrong)[2]["settings"], ("failed", "invalid:labels"))
         self.assertTrue(self.submit(WRITE, wrong, "two wrong")[0].message.startswith("Invalid local settings (labels: "))
 

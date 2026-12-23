@@ -266,7 +266,8 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
     })
 
     config_error = None
-    settings = {}
+    stopped = False
+    settings = None
     config_file = None
     unknown_keys = None
     unknown_models = None
@@ -288,16 +289,14 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
         broken_text = _broken_text(catalog.without_bad_entries(catalog.config(as_written=True))[0], policy)
         if policy.catalog_digest:
             catalog.catalog_digest(settings)  # the hook does this while it loads the settings, so an error counts
-    except SettingError as err:
-        config_error = f"invalid:{err.key}"
-    except (ValueError, OSError, RecursionError, OverflowError):
-        config_error = "invalid:configuration"
+    except (ValueError, OSError, RecursionError, OverflowError) as err:
+        policy, err, stopped = router.after_settings_error(settings, err)
+        config_error = f"invalid:{err.key}" if isinstance(err, SettingError) else "invalid:configuration"
     except RuntimeError:
         # The path starts with "~" and leads to no home folder. Every request fails in the hook then.
         config_error = "invalid:" + (catalog._config_env_var() or "configuration")
-    config_valid = config_error is None
-    if not config_valid:
-        policy = router.Policy()  # the hook drops the settings too, so report the limits it really has
+        policy, stopped = router.Policy(), True
+    config_valid = config_error is None  # when it is not, policy holds the limits that the hook still applies
 
     problems = []
     if config_valid:
@@ -342,7 +341,9 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
         or policy.daily_bucket_caps
         or policy.budget_pacing is not None
     )
-    if usage_info.get("error"):
+    if stopped:
+        usage_status, usage_detail = "failed", "nothing_is_sent:daily_limit_not_applied"
+    elif usage_info.get("error"):
         usage_status = "failed" if cap_active else "degraded"
         usage_detail = usage_info["error"]
     elif not cap_active:

@@ -248,6 +248,79 @@ SETTINGS_KEYS = frozenset({
 })
 
 
+def _cost_prices(settings) -> dict:
+    prices_raw = settings.get("cost_prices", {})
+    if not isinstance(prices_raw, dict) or len(prices_raw) > 8:
+        raise SettingError("cost_prices", _PRICES_RANGE)
+    cost_prices = {}
+    for model_name, entry in prices_raw.items():
+        if (model_name not in PRICED_MODELS or not isinstance(entry, dict)
+                or set(entry) != {"input", "output"}
+                or any(type(v) not in (int, float) or not 0 <= v <= 1e100 for v in entry.values())):
+            raise SettingError("cost_prices", _PRICES_RANGE)
+        cost_prices[model_name] = {"input": float(entry["input"]), "output": float(entry["output"])}
+    return cost_prices
+
+
+def _daily_limits(settings, cost_prices, required_prices) -> tuple:
+    """Validate the daily limits: (call cap, cost cap in USD, calls per bucket), each None when not set."""
+    call_cap = settings.get("daily_call_cap")
+    if call_cap is not None and (type(call_cap) is not int or not 1 <= call_cap <= MAX_DAILY_CALLS):
+        raise SettingError("daily_call_cap", _CALL_CAP_RANGE)
+    cost_cap = settings.get("daily_cost_cap_usd")
+    if cost_cap is not None:
+        # The estimate can count a submission only when every model it may call has a price.
+        try:
+            finite = type(cost_cap) in (int, float) and math.isfinite(cost_cap)
+        except OverflowError:
+            finite = False
+        if not finite or not 0 < cost_cap <= MAX_DAILY_COST_USD or not (required_prices <= set(cost_prices)):
+            raise SettingError("daily_cost_cap_usd", _COST_CAP_RANGE)
+        cost_cap = float(cost_cap)
+
+    bucket_caps_raw = settings.get("daily_bucket_caps")
+    bucket_caps = None
+    if bucket_caps_raw is not None:
+        if not isinstance(bucket_caps_raw, dict) or set(bucket_caps_raw) - set(cache.BUCKETS):
+            raise SettingError("daily_bucket_caps", _BUCKET_CAPS_RANGE)
+        parsed_buckets = {}
+        for bname, bval in bucket_caps_raw.items():
+            if bval is None:
+                continue
+            if type(bval) is not int or not 1 <= bval <= MAX_DAILY_CALLS:
+                raise SettingError("daily_bucket_caps", _BUCKET_CAPS_RANGE)
+            parsed_buckets[bname] = bval
+        if parsed_buckets:
+            bucket_caps = parsed_buckets
+    return call_cap, cost_cap, bucket_caps
+
+
+def _limits_only(settings) -> Policy:
+    """The default policy with the daily limits of settings that are wrong elsewhere.
+
+    Raises SettingError when a limit was set but cannot be applied, a cost cap without its prices included.
+    Default routing calls the five base models only, so a cost cap needs no other price.
+    """
+    cost_prices = _cost_prices(settings) if settings.get("daily_cost_cap_usd") is not None else {}
+    call_cap, cost_cap, bucket_caps = _daily_limits(settings, cost_prices, BASE_PRICED_MODELS)
+    return Policy(daily_call_cap=call_cap, daily_cost_cap_usd=cost_cap, daily_bucket_caps=bucket_caps,
+                  cost_prices=cost_prices)
+
+
+def after_settings_error(settings, error) -> tuple:
+    """What applies once the settings were rejected: (policy, error to report, whether sending must stop).
+
+    `settings` is None when the file could not be read as JSON settings. Sending stops when a daily limit was
+    set, or cannot be ruled out, and cannot be applied. Otherwise default routing goes on under the limits.
+    """
+    if settings is None:
+        return Policy(), error, catalog.limit_may_be_set()
+    try:
+        return _limits_only(settings), error, False
+    except (ValueError, OverflowError) as limit_error:
+        return Policy(), limit_error, True
+
+
 def _policy(settings) -> Policy:
     def _opt_bool(key, default=False):
         val = settings.get(key, default)
@@ -291,16 +364,7 @@ def _policy(settings) -> Policy:
             raise SettingError("fallback_models", _FALLBACK_RANGE)
         fallback_models = tuple(dict.fromkeys(fallback_raw))
 
-    prices_raw = settings.get("cost_prices", {})
-    if not isinstance(prices_raw, dict) or len(prices_raw) > 8:
-        raise SettingError("cost_prices", _PRICES_RANGE)
-    cost_prices = {}
-    for model_name, entry in prices_raw.items():
-        if (model_name not in PRICED_MODELS or not isinstance(entry, dict)
-                or set(entry) != {"input", "output"}
-                or any(type(v) not in (int, float) or not 0 <= v <= 1e100 for v in entry.values())):
-            raise SettingError("cost_prices", _PRICES_RANGE)
-        cost_prices[model_name] = {"input": float(entry["input"]), "output": float(entry["output"])}
+    cost_prices = _cost_prices(settings)
 
     fusion = settings.get("fusion", "rrf")
     if not isinstance(fusion, str) or fusion not in catalog.FUSIONS:
@@ -380,34 +444,7 @@ def _policy(settings) -> Policy:
     )
     required_prices = PRICED_MODELS if pplx_on else BASE_PRICED_MODELS
 
-    call_cap = settings.get("daily_call_cap")
-    if call_cap is not None and (type(call_cap) is not int or not 1 <= call_cap <= MAX_DAILY_CALLS):
-        raise SettingError("daily_call_cap", _CALL_CAP_RANGE)
-    cost_cap = settings.get("daily_cost_cap_usd")
-    if cost_cap is not None:
-        # The estimate can count a submission only when every model it may call has a price.
-        try:
-            finite = type(cost_cap) in (int, float) and math.isfinite(cost_cap)
-        except OverflowError:
-            finite = False
-        if not finite or not 0 < cost_cap <= MAX_DAILY_COST_USD or not (required_prices <= set(cost_prices)):
-            raise SettingError("daily_cost_cap_usd", _COST_CAP_RANGE)
-        cost_cap = float(cost_cap)
-
-    bucket_caps_raw = settings.get("daily_bucket_caps")
-    bucket_caps = None
-    if bucket_caps_raw is not None:
-        if not isinstance(bucket_caps_raw, dict) or set(bucket_caps_raw) - set(cache.BUCKETS):
-            raise SettingError("daily_bucket_caps", _BUCKET_CAPS_RANGE)
-        parsed_buckets = {}
-        for bname, bval in bucket_caps_raw.items():
-            if bval is None:
-                continue
-            if type(bval) is not int or not 1 <= bval <= MAX_DAILY_CALLS:
-                raise SettingError("daily_bucket_caps", _BUCKET_CAPS_RANGE)
-            parsed_buckets[bname] = bval
-        if parsed_buckets:
-            bucket_caps = parsed_buckets
+    call_cap, cost_cap, bucket_caps = _daily_limits(settings, cost_prices, required_prices)
 
     pacing_raw = settings.get("budget_pacing")
     pacing = None
@@ -1438,11 +1475,14 @@ def _stage_entries(client, meta):
     return entries
 
 
-def _settings_warning(error):
+def _settings_warning(error, policy, stopped):
     """Name the rejected key and the range it accepts, never the value or a user-chosen name."""
-    if isinstance(error, SettingError):
-        return f"Invalid local settings ({error.key}: {error.allowed}); using default routing. "
-    return "Invalid local settings; using default routing. "
+    what = f" ({error.key}: {error.allowed})" if isinstance(error, SettingError) else ""
+    if stopped:
+        return (f"Invalid local settings{what}; nothing was sent or billed, because a daily cap is set or may be "
+                "set and cannot be applied.")
+    capped = _daily_cap(policy) is not None
+    return f"Invalid local settings{what}; using default routing{' under the daily cap' if capped else ''}. "
 
 
 _SENDING = frozenset({"decide", "embed", "rerank_scored", "rerank"})
@@ -1628,6 +1668,7 @@ def route(prompt):
     skip_note = ""
     try:
         aux = {}
+        settings = None
         try:
             settings, skipped = catalog.without_bad_entries(catalog.config())
             records, examples = catalog.entries_with_examples(settings)
@@ -1652,10 +1693,12 @@ def route(prompt):
                 skip_note = (f"Decision Router skipped {len(skipped)} catalog entr{'y' if len(skipped) == 1 else 'ies'}: "
                              f"{catalog.skipped_text(skipped)}. The other settings apply.")
         except (ValueError, OSError, RecursionError, OverflowError) as error:
+            policy, error, stopped = after_settings_error(settings, error)
             settings, records, examples, labels, aux = {}, {}, {}, {}, {}
-            policy = Policy()
             meta.pop("lint_flagged", None)
-            warning = _settings_warning(error)
+            warning = _settings_warning(error, policy, stopped)
+            if stopped:
+                return Outcome(warning, True)
         if policy.telemetry:
             meta["script"] = script_class(prompt) if isinstance(prompt, str) else "other"
 

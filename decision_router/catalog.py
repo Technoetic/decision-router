@@ -43,6 +43,9 @@ SCHEMA_KEYS = ("schema", "inputSchema", "parameters")
 HUBNESS_MODES = ("off", "csls", "qbnorm")
 HUBNESS_SCHEMA = "avdr.hubness/1"
 MAX_CONFIG_BYTES = 131072
+MAX_LIMIT_SEARCH_BYTES = 4 * 1024 * 1024
+# A daily limit in settings text that is not valid JSON. UTF-16 text is searched without its zero bytes.
+_LIMIT_NAME = re.compile(rb"daily_(?:call_cap|cost_cap_usd|bucket_caps)(?![A-Za-z0-9_])(?![\"']?\s*:\s*null\b)")
 SHORTLIST_SIZE = 25
 # v0.17.0 via-align additions (all opt-in).
 SCORE_AXES_MIN_SAMPLES = 20
@@ -170,6 +173,24 @@ def config(*, as_written=False):
     if not isinstance(settings, dict):
         raise SettingError("configuration", _CONFIG_RANGE)
     return settings
+
+
+def limit_may_be_set() -> bool:
+    """Whether a settings file that could not be read as settings may set a daily limit.
+
+    Text that is not valid JSON is searched for the names of the limits, in any encoding that keeps ASCII
+    letters. A limit written as null counts as not set. A file that cannot be read at all, or not to its end,
+    may set one.
+    """
+    try:
+        path = _resolve_config_path()
+        if path is None or not path.is_absolute():
+            return True
+        with path.open("rb") as fp:
+            data = fp.read(MAX_LIMIT_SEARCH_BYTES + 1)
+    except (OSError, ValueError, RuntimeError):
+        return True
+    return len(data) > MAX_LIMIT_SEARCH_BYTES or bool(_LIMIT_NAME.search(data.replace(b"\0", b"")))
 
 
 def _parse_examples(item):

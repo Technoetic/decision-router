@@ -385,8 +385,9 @@ class CombinedReportTests(LocalCase):
             with self.subTest(detail=detail):
                 _, report, checks, _ = self.doctor({**settings, "daily_call_cap": 5})
                 self.assertEqual(checks["settings"], ("failed", detail))
-                self.assertIsNone(report["facts"]["daily_call_cap"])
-                self.assertEqual(checks["daily_usage"][1], self.doctor({})[2]["daily_usage"][1])
+                # The hook keeps the cap when another setting is wrong (tests/test_daily_limits_kept.py).
+                self.assertEqual(report["facts"]["daily_call_cap"], 5)
+                self.assertIsNone(self.doctor(settings)[1]["facts"]["daily_call_cap"])
         self.assertEqual(self.doctor({"daily_call_cap": 5})[1]["facts"]["daily_call_cap"], 5)
 
     def test_settings_that_fail_give_no_counts_that_were_not_reached(self):
