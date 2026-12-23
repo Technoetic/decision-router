@@ -381,8 +381,7 @@ class CombinedReportTests(LocalCase):
         self.assertEqual(report["schema"], "avdr.doctor/1")
 
     def test_settings_that_fail_show_the_limits_the_hook_really_has(self):
-        wrong = {"catalog": _tools(body=5)}
-        for settings, detail in (({"catalog": "tools"}, "invalid:catalog"), (wrong, "invalid:catalog[].body")):
+        for settings, detail in (({"catalog": "tools"}, "invalid:catalog"), ({"labels": 5}, "invalid:labels")):
             with self.subTest(detail=detail):
                 _, report, checks, _ = self.doctor({**settings, "daily_call_cap": 5})
                 self.assertEqual(checks["settings"], ("failed", detail))

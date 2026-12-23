@@ -218,7 +218,7 @@ class RoutingTests(LocalCase):
                 self.assertEqual(tail in outcome.message, warned)
 
     def test_other_errors_still_drop_every_setting(self):
-        for wrong in ({"daily_call_cap": 0}, {"labels": {"one": HALF}}, {"catalog": _tools(name="orders \ud83d")}):
+        for wrong in ({"daily_call_cap": 0}, {"labels": {"one": HALF}}, {"catalog": "orders \ud83d"}):
             with self.subTest(wrong=wrong):
                 outcome, _ = self.submit(WRITE, {"catalog": _tools(description=HALF), "catalog_digest": True, **wrong}, "wrong")
                 self.assertTrue(outcome.message.startswith("Invalid local settings"), outcome.message)

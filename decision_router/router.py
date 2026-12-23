@@ -1625,10 +1625,11 @@ def route(prompt):
     policy = Policy()
     meta = {"escalated": False, "abstained": False, "cache_hit": False, "circuit_open": False, "failed": False}
     digest_changed = False
+    skip_note = ""
     try:
         aux = {}
         try:
-            settings = catalog.config()
+            settings, skipped = catalog.without_bad_entries(catalog.config())
             records, examples = catalog.entries_with_examples(settings)
             labels = _labels(settings)
             policy = _policy(settings)
@@ -1647,6 +1648,9 @@ def route(prompt):
                     aux["dropped"] = len(flags)
                 else:
                     aux["flags"] = flags
+            if skipped:
+                skip_note = (f"Decision Router skipped {len(skipped)} catalog entr{'y' if len(skipped) == 1 else 'ies'}: "
+                             f"{catalog.skipped_text(skipped)}. The other settings apply.")
         except (ValueError, OSError, RecursionError, OverflowError) as error:
             settings, records, examples, labels, aux = {}, {}, {}, {}, {}
             policy = Policy()
@@ -1661,7 +1665,7 @@ def route(prompt):
             meta["error_code"] = "circuit_open"
             egress = _egress_line(None, None, prompt, records, examples, meta) if policy.report_egress else ""
             return Outcome(warning + "Decision Router circuit open (cooldown active); continuing without remote call."
-                           + egress + _verification_line(policy, None, meta), True)
+                           + egress + _verification_line(policy, None, meta), True, skip_note)
 
         client = Client(started + 6.0, keep_alive=True) if Client is _REAL_CLIENT else Client(started + 6.0)
         guard = _daily_cap(policy)
@@ -1696,7 +1700,7 @@ def route(prompt):
             if meta.get("fallback"):
                 notice = ("Decision Router failed: " + ", ".join(meta["_failures"])
                           + ". Recovered with " + meta["model"] + ".")
-            notice = " ".join(filter(None, (notice, result.notice)))
+            notice = " ".join(filter(None, (skip_note, notice, result.notice)))
             egress = _egress_line(log, item, prompt, records, examples, meta) if policy.report_egress else ""
             digest_tail = " | Catalog digest changed since last run." if digest_changed else ""
             return Outcome(warning + result.message + egress + digest_tail + _verification_line(policy, client, meta),
@@ -1716,13 +1720,13 @@ def route(prompt):
                 lead = ("Decision Router request failed: " + ", ".join(earlier) + ". ") if earlier else ""
                 egress = _egress_line(log, item, prompt, records, examples, meta) if policy.report_egress else ""
                 return Outcome(warning + lead + guard.notice(policy.require_model_attempt) + egress
-                               + _verification_line(policy, client, meta), True)
+                               + _verification_line(policy, client, meta), True, skip_note)
             failures = meta.get("_failures") or [
                 _failure(getattr(client, "requested_model", None) or "provider", error)]
             reason = " Retry skipped (budget: unknown cost)." if meta.get("budget_stop") else ""
             egress = _egress_line(log, item, prompt, records, examples, meta) if policy.report_egress else ""
             return Outcome(warning + "Decision Router request failed: " + ", ".join(failures) + reason + egress
-                           + _verification_line(policy, client, meta), True)
+                           + _verification_line(policy, client, meta), True, skip_note)
         finally:
             if meta.get("_bandit_receipt") and policy.bandit is not None and policy.bandit.relative:
                 cost_usd, tool_cost_usd, latency_ms, stage_ms = _bandit_receipt_metrics(

@@ -245,6 +245,29 @@ def contains_private(text: str, *, selected_text: bool = False) -> bool:
     return bool(SECRET_HARD_BLOCK.search(normalized) or PRIVATE.search(normalized) or _has_luhn_card(normalized))
 
 
+# A tool name made of plain words, such as mcp__github__pull_request_read. Each word is lowercase,
+# UPPERCASE, Capitalized or camelCase and ends in at most two digits. Random keys mix case and digits.
+_NAME_WORD = re.compile(r"(?:[A-Z]?[a-z]+(?:[A-Z][a-z]+)*|[A-Z]+)[0-9]{0,2}")
+_MAX_NAME_WORD = 20
+_KEY_PREFIX = re.compile(r"(?:^|[._:/-])(?:sk|gh[pousr]|github_pat|AIza|AKIA|ASIA)(?=[_-])", re.I)
+
+
+def private_tool_name(name: str) -> bool:
+    """contains_private for a tool name, which may be a long run of words joined by "_" or "-".
+
+    The run rule of SECRET_HARD_BLOCK takes any 30 letters, digits, "_" and "-" in a row for a key, and
+    MCP tool names often have more. Only a name whose words all look like words is checked again word by
+    word. Every other name keeps the full check, and so does all other text.
+    """
+    if not contains_private(name):
+        return False
+    words = [word for word in re.split(r"[._:/-]+", name) if word]
+    if (len(words) < 2 or _KEY_PREFIX.search(name)
+            or any(len(word) > _MAX_NAME_WORD or not _NAME_WORD.fullmatch(word) for word in words)):
+        return True
+    return contains_private(re.sub(r"[_-]+", ".", name))
+
+
 def _is_negated(text: str, start: int, end: int) -> bool:
     before = text[max(0, start - 28):start]
     if _EN_NEG_PREFIX.search(before):
