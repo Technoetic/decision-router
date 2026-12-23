@@ -1196,7 +1196,10 @@ class _Context:
 
 
 def _routing_context(settings: dict) -> _Context:
-    """Validate settings and apply catalog_lint exactly as router.route does. Raises ValueError."""
+    """Validate settings and apply catalog_lint as router.route does. Raises ValueError.
+
+    A catalog entry that is not valid is an error here, not skipped: a comparison must use the whole catalog.
+    """
     records, examples = catalog.entries_with_examples(settings)
     labels = router._labels(settings)
     policy = router._policy(settings)

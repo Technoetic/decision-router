@@ -2228,7 +2228,7 @@ class SettingsNoticeTests(_Offline):
         ({"fusion": "zz-" + SETTING_MARK}, "fusion", '"rrf", "convex" or "peak"'),
         ({"rerank_min_score": 10 ** 400}, "rerank_min_score", "null or a number from -1000000 to 1000000"),
         ({"labels": {"billing": "Refunds " + SETTING_MARK}}, "labels", router._LABELS_RANGE),
-        ({"catalog": [{"name": "notes.private", "description": "Mail " + SETTING_MARK.lower() + "@example.com"}]},
+        ({"catalog": {"notes.private": "Mail " + SETTING_MARK.lower() + "@example.com"}},
          "catalog", catalog_module._ENTRY_RANGE),
         ({"calibration": {"models": {"zz-" + SETTING_MARK: [{"max_x": 2, "p": 0.5}]}}}, "calibration.models",
          calibration._PROFILE_RANGE),

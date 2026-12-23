@@ -14,7 +14,7 @@ import time
 
 from .calibration import SettingError
 from .host import RETENTION_SECONDS, _is_link_or_reparse, _is_real_dir, _lstat_or_none, state_db_path
-from .inputs import contains_private, normalize_for_scan
+from .inputs import contains_private, normalize_for_scan, private_tool_name
 
 
 BUILTIN = [
@@ -26,6 +26,8 @@ BUILTIN = [
 IDENTIFIER = re.compile(r"^[A-Za-z0-9가-힣][A-Za-z0-9가-힣_.:/-]{0,63}$")
 # IDENTIFIER in words, for settings errors.
 NAME_RULE = "1-64 ASCII letters, digits, Hangul syllables or _.:/- (first character not one of _.:/-)"
+MAX_ENTRIES = 128
+MAX_SKIPPED_SHOWN = 5
 MAX_EXAMPLES = 8
 MAX_EXAMPLE_LEN = 160
 MAX_BODY_LEN = 4000
@@ -55,7 +57,7 @@ _CONFIG_RANGE = f"a UTF-8 JSON object of at most {MAX_CONFIG_BYTES} bytes"
 _HALF_PAIR = re.compile(r"(\\\\|\\u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2})"
                         r"|\\u[dD][89a-fA-F][0-9a-fA-F]{2}")
 # Never name the entry: a catalog entry is rejected exactly when private text is found in it.
-_ENTRY_RANGE = (f"a list of at most 128 objects with unique names of {NAME_RULE} "
+_ENTRY_RANGE = (f"a list of at most {MAX_ENTRIES} objects with unique names of {NAME_RULE} "
                 "and descriptions of 1-500 characters, with no private or hidden text")
 _EXAMPLES_RANGE = (f"a list of at most {MAX_EXAMPLES} strings of 1-{MAX_EXAMPLE_LEN} characters, "
                    "with no private or hidden text")
@@ -185,21 +187,64 @@ def _parse_examples(item):
     return tuple(cleaned)
 
 
+def _entry_problem(item, names) -> str | None:
+    """Name the part of one catalog entry that is not valid, or None. Never the text in it."""
+    if not isinstance(item, dict):
+        return "entry"
+    name, description = item.get("name"), item.get("description")
+    if not isinstance(name, str) or not IDENTIFIER.fullmatch(name) or private_tool_name(name):
+        return "name"
+    if (not isinstance(description, str) or not 0 < len(description.strip()) <= 500
+            or contains_private(description)):
+        return "description"
+    return "duplicate" if name in names else None
+
+
+def without_bad_entries(settings: dict) -> tuple[dict, tuple[tuple[int, str], ...]]:
+    """Leave out the catalog entries that are not valid, so that the other settings still apply.
+
+    Returns the settings to use and (position, part) for each entry left out. Positions count from 1 in
+    the order of the file. An entry is often rejected because it holds private text, so nothing else
+    about it is kept. A `catalog` that is no list is returned as it is, for the validators to reject.
+    """
+    raw = settings.get("catalog")
+    if not isinstance(raw, list):
+        return settings, ()
+    kept, names, skipped = [], set(), []
+    for position, item in enumerate(raw, start=1):
+        problem = "limit" if len(kept) == MAX_ENTRIES else _entry_problem(item, names)
+        if problem is None:
+            try:
+                _parse_examples(item)
+                entry_bodies({"catalog": [item]})
+            except SettingError as error:
+                problem = error.key.rpartition(".")[2]
+        if problem is None:
+            names.add(item["name"])
+            kept.append(item)
+        else:
+            skipped.append((position, problem))
+    return ({**settings, "catalog": kept} if skipped else settings), tuple(skipped)
+
+
+def skipped_text(skipped) -> str:
+    """List skipped entries as "3 (name), 7 (description)" with at most MAX_SKIPPED_SHOWN of them."""
+    text = ", ".join(f"{position} ({part})" for position, part in skipped[:MAX_SKIPPED_SHOWN])
+    more = len(skipped) - MAX_SKIPPED_SHOWN
+    return text + (f" and {more} more" if more > 0 else "")
+
+
 def entries_with_examples(settings):
     """Validate catalog entries and return (canonical_records, examples_by_name)."""
     raw = settings.get("catalog", BUILTIN)
-    if not isinstance(raw, list) or len(raw) > 128:
+    if not isinstance(raw, list) or len(raw) > MAX_ENTRIES:
         raise SettingError("catalog", _ENTRY_RANGE)
     records = {}
     examples = {}
     for item in raw:
-        if not isinstance(item, dict):
+        if _entry_problem(item, records):
             raise SettingError("catalog", _ENTRY_RANGE)
-        name, description = item.get("name"), item.get("description")
-        if (not isinstance(name, str) or not IDENTIFIER.fullmatch(name) or contains_private(name)
-                or not isinstance(description, str) or not 0 < len(description.strip()) <= 500
-                or contains_private(description) or name in records):
-            raise SettingError("catalog", _ENTRY_RANGE)
+        name, description = item["name"], item["description"]
         parsed_ex = _parse_examples(item)
         records[name] = json.dumps({"name": name, "description": description}, ensure_ascii=False)
         if parsed_ex:

@@ -9,10 +9,13 @@ from .providers import Client, DIMENSIONS, ProviderError
 
 def main():
     try:
-        records, examples = catalog.entries_with_examples(catalog.config())
+        settings, skipped = catalog.without_bad_entries(catalog.config())
+        records, examples = catalog.entries_with_examples(settings)
         with Client(time.monotonic() + 60, keep_alive=True) as client:
             catalog.document_vectors(client, records, DIMENSIONS, examples=examples)
         print(f"Catalog processed: {len(records)} definitions.")
+        if skipped:
+            print(f"Skipped catalog entries: {catalog.skipped_text(skipped)}.", file=sys.stderr)
         return 0
     except ProviderError as error:
         print(f"Indexing failed: {error.code} ({error.stage}).", file=sys.stderr)

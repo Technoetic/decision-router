@@ -712,14 +712,9 @@ INVALID_SETTINGS = [
     ({"labels": {"zzlabel-one": "Payment inquiry"}}, "labels", router._LABELS_RANGE, ["zzlabel", "Payment"]),
     ({"labels": {"zzlabel-a": "Mail zzowner@example.com", "zzlabel-b": "Other"}}, "labels", router._LABELS_RANGE,
      ["zzlabel", "zzowner", "example.com"]),
-    ({"catalog": [{"name": "zztool.private", "description": "Mail zzowner@example.com"}]}, "catalog", catalog._ENTRY_RANGE,
+    # An entry that is not valid is skipped on its own (tests/test_skipped_catalog_entries.py).
+    ({"catalog": {"zztool.one": "Mail zzowner@example.com"}}, "catalog", catalog._ENTRY_RANGE,
      ["zztool", "zzowner", "example.com"]),
-    ({"catalog": [{"name": "zztool.one", "description": "A"}, {"name": "zztool.one", "description": "B"}]},
-     "catalog", catalog._ENTRY_RANGE, ["zztool"]),
-    ({"catalog": [{"name": "zztool.ex", "description": "A tool", "examples": ["zzexample " * 30]}]},
-     "catalog[].examples", catalog._EXAMPLES_RANGE, ["zzexample", "zztool"]),
-    ({"catalog": [{"name": "zztool.body", "description": "A tool", "body": " "}]}, "catalog[].body",
-     "a string of 1-4000 characters", ["zztool"]),
     ({"calibration": "zz-cal"}, "calibration", "an object", ["zz-cal"]),
     ({"calibration": {"zzcalkey": 1}}, "calibration", "an object with only threshold, min_margin, models, "
      "escalation_thresholds, max_escalations, cost_budget, quality_dial, venn_abers, arbitrage_gate, "

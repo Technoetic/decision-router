@@ -48,7 +48,7 @@ def load_config(settings):
     tools = raw.get("tools")
     if (not isinstance(tools, dict) or not tools or tools.keys() - _PATTERNS.keys() - {"explore"}
             or any(not isinstance(v, str) or not catalog.IDENTIFIER.fullmatch(v)
-                   or inputs.contains_private(v) for v in tools.values())):
+                   or inputs.private_tool_name(v) for v in tools.values())):
         raise SettingError("code_search", _KEY_ERROR)
     for field in ("indexed_revision", "current_revision"):
         if field in raw and (not isinstance(raw[field], str) or not _REVISION.fullmatch(raw[field])):

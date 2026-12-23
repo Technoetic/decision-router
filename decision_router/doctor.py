@@ -271,6 +271,7 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
     unknown_keys = None
     unknown_models = None
     broken_text = None
+    skipped = ()
     records = {}
     examples = {}
     policy = router.Policy()
@@ -278,12 +279,13 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
         settings = catalog.config()
         config_file = _config_file()
         unknown_keys = _unknown_settings(settings)
+        settings, skipped = catalog.without_bad_entries(settings)
         records, examples = catalog.entries_with_examples(settings)
         router._labels(settings)
         policy = router._policy(settings)
         catalog.entry_bodies(settings)
         unknown_models = _unknown_models(policy.calibration)
-        broken_text = _broken_text(catalog.config(as_written=True), policy)
+        broken_text = _broken_text(catalog.without_bad_entries(catalog.config(as_written=True))[0], policy)
         if policy.catalog_digest:
             catalog.catalog_digest(settings)  # the hook does this while it loads the settings, so an error counts
     except SettingError as err:
@@ -308,6 +310,8 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
         if unknown_models["count"]:
             problems.append(f"unknown_models={unknown_models['count']}:"
                             + ",".join("calibration." + block for block in unknown_models["blocks"]))
+        if skipped:
+            problems.append(f"skipped_catalog_entries={len(skipped)}:{catalog.skipped_text(skipped)}")
         if broken_text:
             problems.append("broken_text=" + ",".join(broken_text))
     if not config_valid:
@@ -393,6 +397,7 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
         "unknown_settings_keys": unknown_keys,
         "unknown_calibration_models": unknown_models,
         "broken_text": broken_text,
+        "skipped_catalog_entries": [{"position": position, "part": part} for position, part in skipped],
         "models": [JEV, WIZ, GEMINI, PPLX, EMBED, RERANK],
         "decision_model": policy.decision_model,
         "specialty_routing": policy.specialty_routing,
