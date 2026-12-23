@@ -2,7 +2,6 @@
 
 // What is special to this repository. release.cjs does the rest. See docs/releasing.md.
 const version = text => JSON.parse(text).version;
-const LINK = /\/Technoetic\/decision-router\/(?:releases\/(?:tag|download)|tree|blob)\/v(\d[\w.-]*)/g;
 
 module.exports = {
   branch: 'main',
@@ -13,7 +12,7 @@ module.exports = {
     '.antigravity-plugin/plugin.json': version(read('.antigravity-plugin/plugin.json')),
     'decision_router/evidence.py': all('decision_router/evidence.py', /^RELEASE = "v(.+)"$/gm),
     'the first entry of CHANGELOG.md': read('CHANGELOG.md').match(/^## v(\S+)/m)?.[1],
-    'README.md release link': all('README.md', LINK),
+    'README.md badge link': all('README.md', /releases\/tag\/v(\S+)"><img src="docs\/art\/release\.svg"/g),
     'README.md badge text': all('README.md', /alt="v(\S+) 릴리스"/g),
     'README.md release notes link': all('README.md', /\[v(\S+) 릴리스 노트\]/g),
     'README.md release notes path': all('README.md', /릴리스 노트\]\(docs\/releases\/v(\S+)\.md\)/g),

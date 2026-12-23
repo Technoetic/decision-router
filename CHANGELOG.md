@@ -15,8 +15,9 @@ was verified, and what the limits are.
   that holds a `config.json`.
 - One invalid `catalog` entry is skipped alone, with a notice of its position.
   Long MCP tool names made of plain words are accepted.
-- Still open: a misspelled cap key, and a `DR_CONFIG` that points at nothing,
-  leave no cap. `doctor` reports both.
+- Still open: a cap key that is misspelled or not at the top level, a
+  `DR_CONFIG` that points at nothing, and a cap in a file that the router does
+  not read leave no cap. Check the caps under `facts` in `doctor`.
 - Merging a new version into `main` now publishes it
   ([how](docs/releasing.md)).
 - [Release notes](docs/releases/v0.24.0.md)
