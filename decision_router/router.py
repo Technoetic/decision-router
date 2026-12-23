@@ -1,11 +1,13 @@
 """Select the smallest useful route and return advisory context to the host."""
 
 from dataclasses import dataclass, field
+import difflib
 import hashlib
 import json
 import math
 import re
 import time
+import unicodedata
 
 from . import (bandit as bandit_module, cache, calibration, catalog, code_search as code_search_module, inputs as inputs_module,
                intervention as intervention_module, shadow as shadow_module)
@@ -131,6 +133,7 @@ _COST_CAP_RANGE = ("null or a number above 0 and at most 1000000, and only when 
                    f"{JEV}, {WIZ}, {GEMINI}, {EMBED}, {RERANK} (plus {PPLX} when enabled)")
 _BUCKET_CAPS_RANGE = (f"null or an object with keys from {', '.join(cache.BUCKETS)}, "
                       f"each null or an integer from 1 to {MAX_DAILY_CALLS}")
+LIMIT_NAME_RANGE = "exactly this name; the settings hold a similar name, which is not read"
 _PACING_RANGE = ("null or an object with only enabled, step_size (0..5], max_threshold_drop [0..0.4], "
                  "tail_quantile [0.5..0.99] and tail_cost_guard; enabled requires daily_call_cap or daily_cost_cap_usd")
 _FAMILIARITY_RANGE = ("null or an object with only k (an integer from 1 to 25), familiar_max and related_max "
@@ -232,8 +235,9 @@ def _policy_uses_pplx(policy: Policy) -> bool:
 
 
 # Every top-level settings key the router reads, including the ones the catalog, bandit, calibration,
-# code_search, shadow and intervention modules read. Only the offline doctor uses this list; it changes
-# nothing in the hook. tests/test_v0200_settings_keys.py compares it with the code.
+# code_search, shadow and intervention modules read. The offline doctor reports any other key. The hook looks
+# at another key only when it may be a misspelled daily limit (see _check_limit_names).
+# tests/test_v0200_settings_keys.py compares this list with the code.
 SETTINGS_KEYS = frozenset({
     "allow_selected_text", "bandit", "budget_pacing", "calibration", "catalog", "catalog_digest",
     "catalog_lint", "circuit_allowed_fails", "circuit_cooldown_seconds", "circuit_failure_threshold",
@@ -260,6 +264,29 @@ def _cost_prices(settings) -> dict:
             raise SettingError("cost_prices", _PRICES_RANGE)
         cost_prices[model_name] = {"input": float(entry["input"]), "output": float(entry["output"])}
     return cost_prices
+
+
+def _plain_name(key):
+    """The letters and digits of a settings key, so that dailyCallCap and DAILY-CALL-CAP read alike."""
+    return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", key).casefold())
+
+
+_LIMIT_NAMES = {_plain_name(key): key for key in ("daily_call_cap", "daily_cost_cap_usd", "daily_bucket_caps")}
+
+
+def _check_limit_names(settings) -> None:
+    """Reject a top-level key that looks like a misspelled daily limit, because that limit would not apply.
+
+    A null value counts as not set. So does a name that starts with a comment mark, which is how a limit is
+    set aside on purpose. When the limit it resembles is set under its own name, a limit applies and the other
+    key is only unused. The error names the limit, never the key that was typed: it can hold anything.
+    """
+    for key in sorted(set(settings) - SETTINGS_KEYS):
+        if settings[key] is None or key.startswith(("_", "//", "#")):
+            continue
+        close = difflib.get_close_matches(_plain_name(key), _LIMIT_NAMES, n=1, cutoff=0.8)
+        if close and settings.get(_LIMIT_NAMES[close[0]]) is None:
+            raise SettingError(_LIMIT_NAMES[close[0]], LIMIT_NAME_RANGE)
 
 
 def _daily_limits(settings, cost_prices, required_prices) -> tuple:
@@ -292,6 +319,7 @@ def _daily_limits(settings, cost_prices, required_prices) -> tuple:
             parsed_buckets[bname] = bval
         if parsed_buckets:
             bucket_caps = parsed_buckets
+    _check_limit_names(settings)
     return call_cap, cost_cap, bucket_caps
 
 

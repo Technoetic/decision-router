@@ -581,6 +581,27 @@ A paired input must cover the same task IDs per arm. The host supplies outcomes 
 
 Matching a response identifier and meeting a decision arbitration criterion provide limited diagnostic information. No execution proof is requested or checked. The host remains responsible for grading completion. The report adds no verification service, provider requirements or model changes.
 
+## Misspelled daily limits (after v0.24.0)
+
+The source side of this entry was read from the raw file, returned as text by a page-fetch agent. No code was copied.
+
+### [axionMultiPhysics, `particles/_spec.py` (BSD-3-Clause)](https://github.com/bsafdi/axionMultiPhysics/blob/03b381d9ee2e449d581fd6015cbb5889c8d5ff95/python/axionmultiphysics/particles/_spec.py)
+
+**Same**
+
+- A name that is not known is refused instead of being ignored, and the message offers a close name found with Python's `difflib`.
+
+**Differs**
+
+- The source refuses every particle name that is not in its table. The plugin refuses only a top-level settings key that is close to one of its three daily limits, and sends nothing then. Every other unknown key is still only reported by `doctor`. Applying the idea to a spending limit is this project's reading.
+- The source lists up to six candidates at a cutoff of 0.6. The plugin names one limit at a cutoff of 0.8, because a match stops sending. It compares names without case and separators, so `dailyCallCap` counts as `daily_call_cap`.
+- The source repeats the name it refuses. The hook does not, because a key can hold a pasted token. `doctor` shows it under the rule of v0.20.0.
+- A key does not count when its value is `null`, when the limit it resembles is set under its own name, or when it starts with `_`, `//` or `#`.
+
+**Not implemented**
+
+- A name that differs more, such as `max_daily_calls`, a limit inside another key, and a misspelled limit in a file that is not valid JSON are not found. No limit applies then, as before.
+
 ## v0.20.0 — Unknown settings keys
 
 The source side of this entry was read from the raw file at the pinned commit, returned as text by a page-fetch agent. No code was copied.
@@ -594,7 +615,7 @@ The source side of this entry was read from the raw file at the pinned commit, r
 **Differs**
 
 - The source checks the parameters of each chat request. The plugin checks the top-level keys of its own settings file. Applying the rule to a settings file is this project's reading, not something the source describes.
-- The source rejects the request with HTTP 400. The plugin only reports: `doctor` marks the `settings` check `degraded`, `ready` stays true and the exit code stays 0. The hook does not run the check, so a settings file that worked before routes the same way.
+- The source rejects the request with HTTP 400. The plugin only reports: `doctor` marks the `settings` check `degraded`, `ready` stays true and the exit code stays 0. The hook does not run the check, so a settings file that worked before routes the same way. After v0.24.0 this no longer holds for a misspelled daily limit (see the section above).
 - The source lists known parameters that it does not support, and lets one pass when it holds its default value. The plugin lists the keys it reads and reports every other key whatever its value, so it cannot tell a misspelling from a note such as `_comment`.
 - The plugin prints at most ten names, and only names of up to 40 characters made of English or Korean letters, `$`, `_`, `-` and `.`. Any other name is counted but not printed, because it could be a token pasted in the wrong place. A secret made only of those characters is not recognised and is printed.
 

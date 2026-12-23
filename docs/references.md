@@ -176,3 +176,9 @@ This document records the research papers, standards, and open-source projects r
 - [Candidate generation research](https://arxiv.org/abs/2611.16741): motivates measuring candidate coverage before applying a reranker; its method and results are not imported.
 - [CLINC150](https://aclanthology.org/D19-1131/) and [BFCL](https://proceedings.mlr.press/v267/patil25a.html): evaluation background for out-of-scope, ambiguous and multi-tool inputs. No dataset rows or code are copied.
 - [Evidence-Unit Fairness](https://arxiv.org/abs/2608.00183): test-only inspiration for a paired cluster bootstrap grouped by synthetic task; does not change the existing fusion test or adopt the paper's complete design.
+
+## Misspelled daily limits (after v0.24.0)
+
+| Source | Role | Repository mapping |
+|---|---|---|
+| [axionMultiPhysics, `particles/_spec.py` (BSD-3-Clause)](https://github.com/bsafdi/axionMultiPhysics/blob/03b381d9ee2e449d581fd6015cbb5889c8d5ff95/python/axionmultiphysics/particles/_spec.py) | Partial adoption (refuse a name that is not known and offer the close one; the source does this for particle names, the plugin for the names of its three daily limits. No code copied) | `decision_router/router.py` (`_check_limit_names`), `decision_router/doctor.py` (`run_doctor`) |

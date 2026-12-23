@@ -223,11 +223,14 @@ $$
 |---|---|
 | 다른 설정이 잘못됐고 상한은 올바름 | 상한을 지키면서 기본 라우팅으로 진행합니다. 알림은 `using default routing under the daily cap`입니다. |
 | 상한 값이 잘못됐거나, `daily_cost_cap_usd`를 정했는데 `cost_prices`에 기본 5개 모델 중 빠진 것이 있거나 잘못된 항목이 하나라도 있음 | 아무것도 보내지 않습니다. 다른 상한이 올바라도 같습니다. |
+| 상한 키와 비슷하지만 다른 이름이 있고(예: `daily_call_cpa`, `dailyCallCap`), 그 상한이 올바른 이름으로는 정해지지 않음 | 아무것도 보내지 않습니다. 알림은 올바른 키 이름만 알려 줍니다. |
 | JSON으로 읽을 수 없고, 상한 키 이름이 `null`이 아닌 값과 함께 보임 | 아무것도 보내지 않습니다. |
 | 설정 파일이나 설정 폴더 자리에 무언가 있지만 읽지 못함(아래 목록) | 상한이 있는지 알 수 없으므로 아무것도 보내지 않습니다. |
 | 상한을 정하지 않음(키가 없거나 `null`) | 전과 같이 기본 라우팅으로 진행합니다. |
 
-아무것도 보내지 않을 때는 `nothing was sent or billed, because a daily cap is set or may be set and cannot be applied`라고 알리고, `doctor`의 `daily_usage` 검사는 `failed`와 `nothing_is_sent:daily_limit_not_applied`가 됩니다. 알림에 키가 나오면 그 키를 고치고, 나오지 않으면 파일의 JSON 문법을 확인하세요. `DR_CONFIG`가 가리키는 자리에 아무것도 없는 경우와 이름에 오타가 난 상한 키는 잘못된 설정으로 보지 않으므로 상한 없이 동작합니다. 두 경우는 `doctor`의 `settings` 검사로 찾을 수 있습니다.
+아무것도 보내지 않을 때는 `nothing was sent or billed, because a daily cap is set or may be set and cannot be applied`라고 알리고, `doctor`의 `daily_usage` 검사는 `failed`와 `nothing_is_sent:daily_limit_not_applied`가 됩니다. 알림에 키가 나오면 그 키를 고치고, 나오지 않으면 파일의 JSON 문법을 확인하세요. `DR_CONFIG`가 가리키는 자리에 아무것도 없으면 잘못된 설정으로 보지 않으므로 상한 없이 동작합니다. 이 경우는 `doctor`의 `settings` 검사로 찾을 수 있습니다.
+
+상한 키와 비슷한 이름인지는 설정 파일 최상위에서 대소문자와 구분 기호를 빼고 비교합니다. 값이 `null`이면 상한을 정하지 않은 것으로 봅니다. `daily_call_cap_old`처럼 뒤에 짧은 말을 붙인 이름도 비슷한 이름입니다. 상한을 잠시 빼 두려면 값을 `null`로 하거나 `_daily_call_cap`처럼 이름을 `_`, `//`, `#` 중 하나로 시작하세요. `max_daily_calls`처럼 많이 다른 이름, 다른 키 안에 적은 상한, JSON으로 읽을 수 없는 파일의 오타는 찾지 못하며, 그때는 상한 없이 동작합니다.
 
 읽지 못하는 경우는 다음과 같습니다. 상한을 정하지 않았어도 읽을 수 있게 고칠 때까지 보내지 않습니다.
 
@@ -343,7 +346,7 @@ python -B -m decision_router.gate
 
 체크아웃한 저장소에서 `python -B -m decision_router.doctor [--certificate cert.json] [--model ...]`를 실행하면 외부로 아무것도 보내지 않고 `BIZROUTER_API_KEY` 존재 여부(값 미출력), 설정 유효성, 로컬 벡터 캐시 대 카탈로그 커버리지, 오늘의 일일 사용량·버킷·페이싱 `mu`, 원격계측 드리프트, 인증서 프로토콜 일치를 선언 사실(`facts`)과 실측 상태(`measured`)로 나누어 진단합니다.
 
-설정 파일 최상위에 라우터가 읽지 않는 키가 있으면 `doctor`의 `settings` 검사가 `degraded`가 되고 `unknown_keys=1:daily_call_cpa`처럼 개수와 이름을 알립니다. 오타가 난 키는 라우팅할 때 무시되므로, 상한이나 선택 기능을 켰다고 생각했는데 꺼져 있는 경우를 찾는 데 쓰세요. 이 이유만으로 `ready`나 종료 코드가 바뀌지는 않습니다. 모르는 키의 값은 출력하지 않습니다. 이름은 영문자, 한글, `$`, `_`, `-`, `.`으로만 되어 있고 40자 이하일 때 최대 10개까지 보여 줍니다. 숫자나 공백이 들어간 이름은 잘못 붙여 넣은 비밀값일 수 있어 개수에만 넣습니다. 한글 이름은 `\uXXXX` 형태로 출력됩니다. 메모용으로 넣은 `_comment` 같은 키도 모르는 키로 셉니다. 최상위만 보므로 `catalog` 항목 안의 모르는 키는 찾지 못합니다.
+설정 파일 최상위에 라우터가 읽지 않는 키가 있으면 `doctor`의 `settings` 검사가 `degraded`가 되고 `unknown_keys=1:decision_modle`처럼 개수와 이름을 알립니다. 오타가 난 키는 라우팅할 때 무시되므로, 선택 기능을 켰다고 생각했는데 꺼져 있는 경우를 찾는 데 쓰세요. 이 이유만으로 `ready`나 종료 코드가 바뀌지는 않습니다. 다만 하루 상한 키의 오타로 보이면 훅이 아무것도 보내지 않으므로([기준](#하루-상한과-잘못된-설정)) `settings`가 `failed`와 `invalid:daily_call_cap;unknown_keys=1:daily_call_cpa`가 되고 종료 코드는 1입니다. 모르는 키의 값은 출력하지 않습니다. 이름은 영문자, 한글, `$`, `_`, `-`, `.`으로만 되어 있고 40자 이하일 때 최대 10개까지 보여 줍니다. 숫자나 공백이 들어간 이름은 잘못 붙여 넣은 비밀값일 수 있어 개수에만 넣습니다. 한글 이름은 `\uXXXX` 형태로 출력됩니다. 메모용으로 넣은 `_comment` 같은 키도 모르는 키로 셉니다. 최상위만 보므로 `catalog` 항목 안의 모르는 키는 찾지 못합니다.
 
 `settings` 검사는 설정이 적어 둔 대로 쓰이지 않는 다음 경우도 `degraded`로 알립니다. 문제가 여럿이면 `detail`에 `;`로 이어 적습니다. `ready`와 종료 코드는 바뀌지 않습니다.
 

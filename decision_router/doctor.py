@@ -45,6 +45,10 @@ def _unknown_settings(settings: dict) -> dict:
     return {"count": len(unknown), "names": names[:_MAX_UNKNOWN_NAMES]}
 
 
+def _unknown_keys_text(unknown: dict) -> str:
+    return f"unknown_keys={unknown['count']}" + (":" + ",".join(unknown["names"]) if unknown["names"] else "")
+
+
 def _unknown_models(cal: calibration.CalibrationConfig) -> dict:
     """Count the entries under `calibration` for a name that is no decision model, and name their blocks.
 
@@ -292,6 +296,8 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
     except (ValueError, OSError, RecursionError, OverflowError) as err:
         policy, err, stopped = router.after_settings_error(settings, err)
         config_error = f"invalid:{err.key}" if isinstance(err, SettingError) else "invalid:configuration"
+        if isinstance(err, SettingError) and err.allowed == router.LIMIT_NAME_RANGE:
+            config_error += ";" + _unknown_keys_text(unknown_keys)  # the misspelled name is one of these
     except RuntimeError:
         # The path starts with "~" and leads to no home folder. Every request fails in the hook then.
         config_error = "invalid:" + (catalog._config_env_var() or "configuration")
@@ -303,9 +309,7 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
         if config_file == "not_read":
             problems.append("file_not_read:" + (catalog._config_env_var() or "home"))
         if unknown_keys["count"]:
-            problems.append(f"unknown_keys={unknown_keys['count']}")
-            if unknown_keys["names"]:
-                problems[-1] += ":" + ",".join(unknown_keys["names"])
+            problems.append(_unknown_keys_text(unknown_keys))
         if unknown_models["count"]:
             problems.append(f"unknown_models={unknown_models['count']}:"
                             + ",".join("calibration." + block for block in unknown_models["blocks"]))
