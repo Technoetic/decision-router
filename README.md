@@ -81,7 +81,7 @@ $$
 
 | 기능 | BizRouter로 보내는 내용 |
 |---|---|
-| 도구 검색·재정렬 | 기본 질의는 의도 표지입니다. 아래 조건에 맞는 선택 구간이 있으면 그 원문을 질의로 보냅니다. 일반 검색은 매번 질의를 임베딩하고 도구 벡터를 로컬에 캐시합니다. 지정한 후보를 바로 재정렬할 때는 임베딩을 생략합니다. 도구 이름과 설명은 벡터 생성과 재정렬에 사용합니다. |
+| 도구 검색·재정렬 | 기본 질의는 의도 표지입니다. 아래 조건에 맞는 선택 구간이 있으면 그 원문을 질의로 보냅니다. 일반 검색은 매번 질의를 임베딩하고 도구 벡터를 로컬에 캐시합니다. 지정한 후보를 바로 재정렬할 때는 임베딩을 생략합니다. 도구 이름과 설명은 벡터 생성과 재정렬에 사용합니다. `tool_need_check`를 켜고 선택 구간을 보낼 때는 재정렬 대신 같은 선택 구간과 후보의 이름·설명을 Jev에 보냅니다. |
 | 사용자 분류표 | `labels`의 이름·설명. 선택 구간 전송 설정과 별개로 분류 기준에 포함됩니다. |
 | 선택 구간을 사용한 요청 | 개인 설정에서 `allow_selected_text`를 켠 뒤 해당 제출에서 `<route-input>공개 가능한 문장</route-input>`으로 지정한 구간 하나. 앞뒤 공백을 뺀 길이가 1~1,600자일 때만 사용합니다. |
 
@@ -109,7 +109,7 @@ $$
 | 경로 | 결과에 넣는 값 |
 |---|---|
 | 판단·태깅 | 응답한 모델 이름과 질문 종류(`task`·`label`·`claim`·`clarity`), 라우터가 보낸 작업 유형 또는 `labels` 이름 중 하나, 선택 구간에 대한 ‘예’의 확률과 명확도 점수 |
-| 도구 검색·재정렬 | 카탈로그의 도구 이름과 설명 앞 160자(JSON 데이터), 재정렬 점수, 설정을 켠 경우의 `found_by`·`flags`와 `catalog_lint`가 제외한 후보 수 |
+| 도구 검색·재정렬 | 카탈로그의 도구 이름과 설명 앞 160자(JSON 데이터), 재정렬 점수 또는 `tool_need_check`의 `p_needed`, 설정을 켠 경우의 `found_by`·`flags`와 `catalog_lint`가 제외한 후보 수 |
 | 실패와 복구 | 모델 이름, 정해진 오류 코드와 단계, 잘못된 설정의 키 이름과 허용 범위, 제외한 도구의 순번과 잘못된 부분, 하루 상한의 호출 수와 예상 비용 |
 | 선택 표시(`report_detail`, `report_egress`) | 판단 강도와 비교한 기준, 보정 프로필 해시, 후보 수와 상한·정렬 규칙, 의도 표지 이름, 요청 횟수, 선택 구간 글자 수 |
 
@@ -139,6 +139,7 @@ $$
   "score_axes": false,
   "score_bands": null,
   "tool_adjust": false,
+  "tool_need_check": false,
   "content_key_order": false,
   "intervention_guard": false,
   "hybrid_search": true,
@@ -273,6 +274,11 @@ $$
 - 기본 모드의 BM25는 고른 의도 표지의 핵심어만 봅니다. 고정 머리말 `Local intent descriptors:`, 검색을 시작한 표지 `find tools or information`, 연결어 `or`는 BM25 질의에 넣지 않습니다. 그래서 이름·설명·예문·`body`에 `find`·`tools`·`or` 같은 낱말이 있다는 이유만으로 BM25 점수를 받는 도구는 없습니다. 임베딩과 재정렬에는 전과 같이 의도 표지 문장 전체를 보냅니다. 선택 구간을 보냈다면 BM25도 그 원문으로 계산합니다. BM25는 로컬에서만 계산합니다.
 - 카탈로그 항목의 `body`(최대 4,000자)는 로컬 BM25 색인에만 사용합니다. 임베딩·재정렬 요청과 호스트에 돌아가는 결과에는 포함하지 않습니다.
 - 재정렬한 후보에 붙는 `score`는 재정렬 모델이 매긴 관련도 점수이고 확률이 아닙니다. 0.9를 ‘90% 맞는다’로 읽지 말고, 같은 목록 안에서 순서를 비교하는 데 쓰세요. `rerank_min_score`는 이 점수와 같은 척도로 비교하므로 자신의 질의 몇 건에서 점수를 확인한 뒤 정하세요. 재정렬 모델이 바뀌면 척도도 달라질 수 있습니다. `rerank_min_gap_ratio`(0 초과 1 이하)를 지정하면 1위 점수에 이 비율을 곱한 값보다 낮은 후보를 뺍니다. 1위 점수가 0보다 클 때만 적용합니다.
+- `tool_need_check: true`(기본 false)는 도구를 찾을 때 재정렬 대신 Jev에 후보마다 “이 요청에 필요한가?”를 예·아니요로 묻습니다. 관련도 순서가 아니라 필요한지를 보고 고르게 하려는 설정입니다. 실제 모델로 정확도를 재지 않았으므로 자신의 요청 몇 건에서 끈 결과와 비교한 뒤 쓰세요.
+  - **적용 조건**: `allow_selected_text`를 켜고 `<route-input>`으로 지정한 구간이 실제로 전송되는 제출의 도구 검색에만 적용합니다. 의도 표지만으로는 어떤 도구가 필요한지 물을 수 없어서입니다. 선택 구간이 없거나 민감 패턴에 걸렸을 때, 재정렬을 직접 요청하거나 도구 이름을 적었을 때, 후보가 하나일 때는 이 설정을 꺼 둔 것과 똑같이 동작합니다. `allow_selected_text`가 꺼져 있으면 `doctor`가 `no_effect=tool_need_check:needs_allow_selected_text`로 알립니다.
+  - **요청 수**: 후보 최대 25개의 질문을 요청 1건에 담아 보내고 재정렬 1건을 생략하므로 제출당 요청 수는 그대로입니다. 확인이 실패하면 재정렬을 이어서 하므로 1건 늘어납니다. 모두 하루 상한에 세며, 버킷은 `retrieval`이 아니라 `cheap`입니다. 상한에 걸리면 확인도 재정렬도 하지 않고 1단계 후보를 보여 줍니다.
+  - **결과**: “필요하다”의 확률이 0.5 이상인 도구를 높은 순서로 최대 4개(`rerank_max_results`가 더 작으면 그만큼) 보여 줍니다. 하나도 없으면 가장 높은 2개를 보여 주고, 맞는 도구가 없을 수 있다고 밝힙니다. 확률은 `score`가 아니라 `p_needed`에 적습니다. 모델이 보고한 값이며 보정하지 않았습니다. `rerank_min_score`·`rerank_min_gap_ratio`·`score_axes`는 재정렬 점수용이라 적용하지 않습니다.
+  - **실패**: 시간 초과·응답 형식 오류 등으로 확인이 실패하면 재정렬로 돌아가고 이유를 알립니다. 재정렬할 시간으로 1.5초를 남기며, 확인에 쓸 시간이 0.5초도 없으면 바로 재정렬합니다.
 - `report_detail`을 켜면 후보 목록 JSON 뒤에 각주 한 문장을 붙입니다. 재정렬 뒤 남은 후보 중 보인 수와 상한(`rerank_max_results`), 1단계 후보 수와 25개 자리를 모두 채웠는지, `rerank_min_score`·`rerank_min_gap_ratio`로 뺀 수, 정렬 규칙(어떤 융합으로 1단계 후보를 골랐는지, 점수는 같은 목록 안에서만 비교하며 확률이 아니라는 것)을 적습니다.
 - `rerank_min_score`로 후보가 모두 빠지면 기권 문구에 최고 점수, 기준, 비교한 후보 수를 넣고, 맞는 도구가 없다는 증거가 아니라고 밝힙니다. 예: `No matching catalog tool (abstained: best 0.4 < min 0.95 over 3 candidates; not proof that no suitable tool exists); handle directly without fabricating tool calls.` 이 설정을 쓰지 않으면 문구는 그대로입니다.
 - `tool_provenance`를 켜면 후보마다 `found_by`가 붙습니다. `dense`는 임베딩 순위만으로, `dense+bm25`는 의도 표지의 핵심어나 선택 구간의 낱말이 BM25 색인에서도 일치한 후보입니다. 직접 지정한 후보는 `named`, 카탈로그 전체를 재정렬한 경우는 `catalog`입니다. 두 근거를 하나의 점수로 합쳐 표시하지 않습니다.
@@ -352,6 +358,7 @@ python -B -m decision_router.gate
 | `file_not_read:DR_CONFIG` | 환경 변수가 가리키는 설정 파일이 없어 기본값으로 동작합니다. 홈 폴더의 설정 폴더가 링크이고 그 안에 설정 파일이 없으면 `file_not_read:home`입니다. 그 자리에 무언가 있는데 읽지 못하면 `settings`가 `failed`이고 `invalid:configuration`입니다. 설정 파일을 만든 적이 없으면 알리지 않습니다. |
 | `unknown_models=1:calibration.models` | `calibration`의 `models`, `escalation_thresholds`, `venn_abers`, `profile_meta`에 라우터가 모르는 모델 이름이 있어 그 항목이 적용되지 않습니다. 쓸 수 있는 이름은 `typesafe/jev-latest`, `bizrouter/wiz`, `google/gemini-decision-1`, `perplexity/pplx-decider-v1.3`입니다. 모르는 이름은 잘못 붙여 넣은 비밀값일 수 있어 출력하지 않습니다. |
 | `skipped_catalog_entries=1:3 (name)` | `catalog`의 세 번째 항목은 이름이 잘못돼 쓰지 않습니다. 나머지 설정은 적용됩니다. 부분 이름의 뜻은 [선택 설정](#선택-설정)에 있습니다. |
+| `no_effect=tool_need_check:needs_allow_selected_text` | `tool_need_check`를 켰지만 `allow_selected_text`가 꺼져 있어 한 번도 적용되지 않습니다. |
 | `broken_text=catalog` | 도구의 설명이나 예문에 반쪽짜리 이모지처럼 UTF-8로 바꿀 수 없는 글자가 있습니다. 라우터는 그 글자를 `�`(U+FFFD)로 바꿔 읽으므로 요청은 실패하지 않지만, API로 보내고 화면에 보여 주는 글에 `�`가 들어갑니다. 분류표는 `broken_text=labels`입니다. 설정 파일에서 `\ud83d`처럼 `\ud8`에서 `\udf` 사이로 시작하면서 짝이 없는 표기를 찾아 고치세요([방법](docs/releases/v0.22.0.md#깨진-글자를-찾아-고치는-방법)). |
 
 `broken_text`는 라우터가 쓰는 글만 봅니다. 도구의 스키마는 `catalog_digest`를 켰을 때, `body`는 `content_key_order`를 켰을 때만 검사하며, 이 두 곳의 글은 API로 보내지 않습니다. v0.21.0까지는 이런 글자가 있으면 그 글을 쓰는 요청이 실패하거나 설정 전체가 무시됐습니다.

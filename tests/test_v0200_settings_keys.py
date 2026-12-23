@@ -93,7 +93,7 @@ def _every_setting():
         "require_model_attempt": True, "rerank_max_results": 3, "rerank_min_gap_ratio": 0.5, "rerank_min_score": 0,
         "rrf_k": 60, "sanitize_selected_text": True, "score_axes": True, "score_bands": {"high": 1, "medium": 0},
         "shadow_policy": {"enabled": True}, "specialty_routing": True, "telemetry": True,
-        "tool_adjust": {"enabled": True}, "tool_provenance": True, "usage_boost_cap": 0.5,
+        "tool_adjust": {"enabled": True}, "tool_need_check": True, "tool_provenance": True, "usage_boost_cap": 0.5,
     }
 
 

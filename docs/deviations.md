@@ -601,3 +601,20 @@ The source side of this entry was read from the raw file at the pinned commit, r
 **Not implemented**
 
 - Only the top level is checked. An unknown key inside a `catalog` entry is still ignored, and so was a misspelled model name under `calibration` (`models`, `escalation_thresholds`, `venn_abers`, `profile_meta`) until v0.21.0, which reports the number of such entries and their blocks but not the names, because a token pasted there cannot be told from a model name. The option names of the other nested blocks were already checked before this version.
+
+## Per-tool need check (`tool_need_check`)
+
+### [gwskills: Curated skills and low-cost Jev routing close the weak-to-frontier agent gap in gravitational-wave research (Islam, Zhou & Wadekar, arXiv:2612.10543)](https://arxiv.org/abs/2612.10543)
+
+Read: the arXiv HTML full text and the abstract page, through the page-fetch tool. The authors' repository did not open, so its code and licence were not seen. The code here was written from the paper's description.
+
+- **Same**: Jev gives a probability for one yes/no question per entry, asked with the task and the entry's name and description. Up to four entries at 0.5 or above are used, highest first, and the two highest when none reaches 0.5.
+- **Why the fallback is kept**: this plugin can abstain (`rerank_min_score`), but 0.5 has not been checked against a user's catalog. A wrong abstention would hide the right tool. The two highest are shown with a note that none reached the threshold.
+- **Differs**:
+  - the source asks about every skill in its library (307 in its loading study). Here only the candidates of the local shortlist, at most 25, are asked about, so a tool that retrieval missed is not recovered;
+  - the source uses the task as given. Here the text is the selected span, and nothing is asked when no span may be sent. Intent markers alone do not say which tool is needed;
+  - all questions travel in one request. The source does not say how it batches them. BizRouter documents that it handles each question of a request on its own;
+  - the question wording is this project's. The source does not print its own;
+  - the source names the chosen skills in the session instructions. Here they are suggestions, and the host decides;
+  - a failed check falls back to the reranker. The source does not describe failures.
+- **Not measured**: the source reports that Haiku 4.5 loaded a needed skill in 23 of 24 SkillsBench sessions with this routing and in 2 of 24 without. That study compares against no routing at all, not against a reranker. Nothing here has been measured with the real model.
