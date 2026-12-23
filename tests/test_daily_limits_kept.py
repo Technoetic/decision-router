@@ -6,6 +6,7 @@ nothing changes. The hook runs with the real client and the real cap. Only the n
 
 import os
 from pathlib import Path
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -118,7 +119,28 @@ def router_has_no_limit(policy):
     return (policy.daily_call_cap, policy.daily_cost_cap_usd, policy.daily_bucket_caps) == (None, None, None)
 
 
-class FileTests(LocalCase):
+class FileCase(LocalCase):
+    def assert_stopped(self, allowed):
+        outcome = self.route("write a greeting")
+        self.assertEqual(outcome.message, f"Invalid local settings (configuration: {allowed})" + STOPPED)
+        self.assertTrue(outcome.failed)
+        self.assertEqual(self.doctor()[2]["daily_usage"], ("failed", "nothing_is_sent:daily_limit_not_applied"))
+
+    def link(self, link, target, *, folder=True):
+        """A symbolic link. On Windows a folder gets a junction, which needs no special right."""
+        if os.name == "nt" and folder:
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True)
+            return
+        try:
+            link.symlink_to(target, target_is_directory=folder)
+        except OSError:
+            self.skipTest("this account cannot make symbolic links")
+
+    def unlink_folder(self, link):
+        os.rmdir(link) if os.name == "nt" else link.unlink()
+
+
+class FileTests(FileCase):
     """A settings file that cannot be read as settings."""
 
     def outcome(self, data):
@@ -158,6 +180,114 @@ class FileTests(LocalCase):
 
     def test_no_settings_file_is_no_error(self):
         self.assertNotIn("Invalid", self.route("write a greeting").message)
+
+    def test_a_named_path_that_is_no_file_stops_sending(self):
+        self.config.mkdir()
+        self.assert_stopped("a readable file")
+        self.config.rmdir()
+        if hasattr(os, "mkfifo"):
+            os.mkfifo(self.config)  # opening it would wait for a writer
+            self.assert_stopped("a readable file")
+            self.config.unlink()
+        self.link(self.config, self.root / "gone.json", folder=False)
+        self.assert_stopped("a readable file")
+        self.config.unlink()
+        if os.name == "posix":
+            os.environ["DR_CONFIG"] = os.devnull
+            self.assertNotIn("Invalid", self.route("write a greeting").message)
+
+    def test_a_permission_error_is_not_taken_for_no_file(self):
+        self.write({"daily_call_cap": 5})
+        real = Path.stat
+
+        def denied(path, **kwargs):
+            if path == self.config:
+                raise PermissionError(13, "denied")
+            return real(path, **kwargs)
+
+        # Path.is_file() says False here since Python 3.14.
+        with patch.object(Path, "stat", denied), patch.object(Path, "is_file", return_value=False):
+            self.assert_stopped("a readable file")
+
+
+class HomeFolderTests(FileCase):
+    """Something in a settings folder's place in the home folder that is not read."""
+
+    FOLDERS = (".decision-router", *catalog._LEGACY_FOLDERS)
+
+    def setUp(self):
+        super().setUp()
+        del os.environ["DR_CONFIG"]
+        self.real = self.root / "real"
+        self.real.mkdir()
+
+    def goes_on(self):
+        outcome = self.route("write a greeting")
+        self.assertNotIn("Invalid", outcome.message)
+        self.assertNotIn("nothing was sent", outcome.message)
+
+    def test_a_linked_folder_stops_sending_only_with_a_settings_file_in_it(self):
+        for name in self.FOLDERS:
+            with self.subTest(folder=name):
+                link = self.root / name
+                self.link(link, self.real)
+                self.goes_on()
+                (self.real / "config.json").write_text('{"daily_call_cap": 5}', encoding="utf-8")
+                self.assert_stopped(catalog._HOME_FILE_RANGE)
+                (self.real / "config.json").unlink()
+                self.unlink_folder(link)
+
+    def test_a_link_to_no_folder_stops_sending(self):
+        for name in self.FOLDERS:
+            with self.subTest(folder=name):
+                gone = self.root / "gone"
+                gone.mkdir()
+                link = self.root / name
+                self.link(link, gone)
+                gone.rmdir()
+                self.assert_stopped(catalog._HOME_FILE_RANGE)
+                self.unlink_folder(link)
+
+    def test_a_file_in_the_place_of_the_folder_stops_sending(self):
+        for name in self.FOLDERS:
+            with self.subTest(folder=name):
+                (self.root / name).write_text('{"daily_call_cap": 5}', encoding="utf-8")
+                self.assert_stopped(catalog._HOME_FILE_RANGE)
+                (self.root / name).unlink()
+
+    def test_a_folder_or_a_dead_link_in_the_place_of_the_file_stops_sending(self):
+        for name in self.FOLDERS:
+            with self.subTest(folder=name):
+                path = self.root / name / "config.json"
+                path.mkdir(parents=True)
+                self.assert_stopped(catalog._FILE_RANGE)
+                path.rmdir()
+                self.link(path, self.root / "gone.json", folder=False)
+                self.assert_stopped(catalog._HOME_FILE_RANGE)
+                path.unlink()
+                path.parent.rmdir()
+
+    def test_an_older_settings_file_behind_an_empty_linked_folder_stops_sending(self):
+        self.link(self.root / self.FOLDERS[0], self.real)
+        (self.root / self.FOLDERS[2]).mkdir()
+        self.goes_on()
+        (self.root / self.FOLDERS[2] / "config.json").write_text('{"daily_call_cap": 5}', encoding="utf-8")
+        self.assert_stopped(catalog._HOME_FILE_RANGE)
+
+    def test_a_linked_file_in_a_real_folder_is_read(self):
+        (self.real / "config.json").write_text('{"daily_call_cap": 5}', encoding="utf-8")
+        (self.root / self.FOLDERS[0]).mkdir()
+        self.link(self.root / self.FOLDERS[0] / "config.json", self.real / "config.json", folder=False)
+        self.assertEqual(catalog.config(), {"daily_call_cap": 5})
+
+    def test_nothing_there_is_no_error(self):
+        self.goes_on()
+        for name in self.FOLDERS:
+            (self.root / name).mkdir()
+        self.goes_on()
+
+
+class DoctorTests(LocalCase):
 
     def test_doctor_says_which_limits_the_hook_applies(self):
         _, report, checks, _ = self.doctor({"daily_call_cap": 5, "rrf_k": "60"})

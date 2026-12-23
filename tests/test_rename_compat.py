@@ -73,6 +73,12 @@ class RenameCompatibilityTest(unittest.TestCase):
             (dr_dir / "config.json").write_text(json.dumps({"telemetry": False}), encoding="utf-8")
             self.assertEqual(catalog.config(), {"telemetry": False})
 
+    def assert_not_read(self):
+        # What is not read may set a daily limit, so it is an error and not "no settings".
+        with self.assertRaises(catalog.SettingError) as caught:
+            catalog.config()
+        self.assertEqual(caught.exception.key, "configuration")
+
     def test_config_unsafe_primary_or_tier2_parent_does_not_fallback_or_follow_link(self):
         avpr_dir = self.home / ".agentic-vault-prompt-router"
         avpr_dir.mkdir()
@@ -81,7 +87,7 @@ class RenameCompatibilityTest(unittest.TestCase):
         # Regular file at Tier-2 (~/.agentic-vault-decision-router) must NOT downgrade to Tier-3.
         (self.home / ".agentic-vault-decision-router").write_text("regular file", encoding="utf-8")
         with self._clean_env(), patch("decision_router.catalog.Path.home", return_value=self.home):
-            self.assertEqual(catalog.config(), {})
+            self.assert_not_read()
 
         # Real Tier-2 dir + regular file at Tier-1 (~/.decision-router) must NOT fallback.
         (self.home / ".agentic-vault-decision-router").unlink()
@@ -90,7 +96,7 @@ class RenameCompatibilityTest(unittest.TestCase):
         (avdr_dir / "config.json").write_text(json.dumps({"telemetry": True}), encoding="utf-8")
         (self.home / ".decision-router").write_text("regular file", encoding="utf-8")
         with self._clean_env(), patch("decision_router.catalog.Path.home", return_value=self.home):
-            self.assertEqual(catalog.config(), {})
+            self.assert_not_read()
 
         # Symlink/reparse-point Tier-1 parent containing config.json must NOT read through link or fallback.
         (self.home / ".decision-router").unlink()
@@ -110,7 +116,7 @@ class RenameCompatibilityTest(unittest.TestCase):
             with self._clean_env(), \
                  patch("decision_router.catalog.Path.home", return_value=self.home), \
                  patch.object(Path, "lstat", fake_lstat):
-                self.assertEqual(catalog.config(), {})
+                self.assert_not_read()
 
         # Symlink/reparse-point Tier-2 parent (when Tier-1 absent) must NOT read through link or downgrade to Tier-3.
         (dr_dir / "config.json").unlink()
@@ -127,7 +133,7 @@ class RenameCompatibilityTest(unittest.TestCase):
             with self._clean_env(), \
                  patch("decision_router.catalog.Path.home", return_value=self.home), \
                  patch.object(Path, "lstat", fake_lstat_t2):
-                self.assertEqual(catalog.config(), {})
+                self.assert_not_read()
 
         # Symlink/reparse-point Tier-3 parent (when Tier-1 & Tier-2 absent) must NOT read through link.
         (avdr_dir / "config.json").unlink()
@@ -142,7 +148,7 @@ class RenameCompatibilityTest(unittest.TestCase):
         with self._clean_env(), \
              patch("decision_router.catalog.Path.home", return_value=self.home), \
              patch.object(Path, "lstat", fake_lstat_t3):
-            self.assertEqual(catalog.config(), {})
+            self.assert_not_read()
 
     def test_config_dangling_primary_entry_does_not_fallback_to_legacy(self):
         dr_dir = self.home / ".decision-router"
@@ -161,7 +167,7 @@ class RenameCompatibilityTest(unittest.TestCase):
         with self._clean_env(), \
              patch("decision_router.catalog.Path.home", return_value=self.home), \
              patch.object(Path, "lstat", fake_lstat):
-            self.assertEqual(catalog.config(), {})
+            self.assert_not_read()
 
     def test_state_dir_env_precedence_dr_over_avdr_over_avpr(self):
         dr_state = self.home / "dr-state"

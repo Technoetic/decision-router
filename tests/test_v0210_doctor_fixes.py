@@ -324,9 +324,10 @@ class ConfigFileTests(LocalCase):
         self.assertEqual(self.settings_check(), (0, ("ok", "valid"), "read"))
         self.config.unlink()
         self.assertEqual(self.settings_check(), (0, ("degraded", "file_not_read:DR_CONFIG"), "not_read"))
-        self.config.mkdir()  # a folder is no settings file either
-        self.assertEqual(self.settings_check(), (0, ("degraded", "file_not_read:DR_CONFIG"), "not_read"))
         self.assertTrue(self.doctor()[1]["ready"])
+        self.config.mkdir()  # something is there, so it may set a limit
+        self.assertEqual(self.settings_check(), (1, ("failed", "invalid:configuration"), None))
+        self.assertFalse(self.doctor()[1]["ready"])
 
     def test_the_older_variables_are_named_as_they_were_set(self):
         for name in ("AVDR_CONFIG", "AVPR_CONFIG"):
@@ -346,11 +347,16 @@ class ConfigFileTests(LocalCase):
 
     def test_a_file_in_the_home_folder_that_is_not_read_is_reported(self):
         del os.environ["DR_CONFIG"]
-        (self.root / ".decision-router" / "config.json").mkdir(parents=True)
-        self.assertEqual(self.settings_check(), (0, ("degraded", "file_not_read:home"), "not_read"))
-        # A settings folder that is a link is never followed; the hook then uses its defaults.
+        folder = self.root / ".decision-router"
+        folder.mkdir()
+        # A settings folder that is a link is never read. Without a settings file in it, the hook uses its defaults.
         with patch.object(catalog, "_is_real_dir", return_value=False):
             self.assertEqual(self.settings_check(), (0, ("degraded", "file_not_read:home"), "not_read"))
+            (folder / "config.json").write_text("{}", encoding="utf-8")
+            self.assertEqual(self.settings_check(), (1, ("failed", "invalid:configuration"), None))
+        (folder / "config.json").unlink()
+        (folder / "config.json").mkdir()
+        self.assertEqual(self.settings_check(), (1, ("failed", "invalid:configuration"), None))
 
     def test_a_path_that_leads_to_no_home_folder_is_an_error(self):
         # The hook fails on every request with such a path, so this is worse than a file that is not there.

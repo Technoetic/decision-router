@@ -224,10 +224,17 @@ $$
 | 다른 설정이 잘못됐고 상한은 올바름 | 상한을 지키면서 기본 라우팅으로 진행합니다. 알림은 `using default routing under the daily cap`입니다. |
 | 상한 값이 잘못됐거나, `daily_cost_cap_usd`에 필요한 `cost_prices`가 빠졌거나 잘못됨 | 아무것도 보내지 않습니다. 다른 상한이 올바라도 같습니다. |
 | JSON으로 읽을 수 없고, 상한 키 이름이 `null`이 아닌 값과 함께 보임 | 아무것도 보내지 않습니다. |
-| 파일을 열 수 없거나, 4MiB보다 크거나, `DR_CONFIG`가 절대 경로가 아님 | 상한이 있는지 알 수 없으므로 아무것도 보내지 않습니다. |
+| 설정 파일이나 설정 폴더 자리에 무언가 있지만 읽지 못함(아래 목록) | 상한이 있는지 알 수 없으므로 아무것도 보내지 않습니다. |
 | 상한을 정하지 않음(키가 없거나 `null`) | 전과 같이 기본 라우팅으로 진행합니다. |
 
-아무것도 보내지 않을 때는 `nothing was sent or billed, because a daily cap is set or may be set and cannot be applied`라고 알리고, `doctor`의 `daily_usage` 검사는 `failed`와 `nothing_is_sent:daily_limit_not_applied`가 됩니다. 알림에 키가 나오면 그 키를 고치고, 나오지 않으면 파일의 JSON 문법을 확인하세요. 설정 파일이 아예 없는 경우와 이름에 오타가 난 상한 키는 잘못된 설정으로 보지 않으므로 상한 없이 동작합니다. 두 경우는 `doctor`의 `settings` 검사로 찾을 수 있습니다.
+아무것도 보내지 않을 때는 `nothing was sent or billed, because a daily cap is set or may be set and cannot be applied`라고 알리고, `doctor`의 `daily_usage` 검사는 `failed`와 `nothing_is_sent:daily_limit_not_applied`가 됩니다. 알림에 키가 나오면 그 키를 고치고, 나오지 않으면 파일의 JSON 문법을 확인하세요. `DR_CONFIG`가 가리키는 자리에 아무것도 없는 경우와 이름에 오타가 난 상한 키는 잘못된 설정으로 보지 않으므로 상한 없이 동작합니다. 두 경우는 `doctor`의 `settings` 검사로 찾을 수 있습니다.
+
+읽지 못하는 경우는 다음과 같습니다. 상한을 정하지 않았어도 읽을 수 있게 고칠 때까지 보내지 않습니다.
+
+- 권한이 없어 파일을 열 수 없거나, 파일이 4MiB보다 크거나, `DR_CONFIG`가 절대 경로가 아닙니다.
+- 설정 파일 자리에 폴더가 있거나, 끊어진 링크가 있습니다. 읽을 수 있는 파일로 이어지는 링크는 그대로 읽습니다.
+- 홈 폴더의 설정 폴더(이전 이름의 폴더 포함)가 링크이고 그 안에 `config.json`이 있습니다. 링크로 된 설정 폴더는 읽지 않으므로, 실제 폴더로 바꾸거나 `DR_CONFIG`로 파일을 지정하세요. 링크로 된 폴더에 `config.json`이 없으면 설정이 없는 것으로 보고 전과 같이 동작합니다.
+- 설정 폴더 자리에 파일이 있거나, 설정 폴더가 끊어진 링크입니다.
 
 ### 섀도 정책과 오프폴리시 평가
 
@@ -342,7 +349,7 @@ python -B -m decision_router.gate
 
 | `detail` | 뜻 |
 |---|---|
-| `file_not_read:DR_CONFIG` | 환경 변수가 가리키는 설정 파일이 없어 기본값으로 동작합니다. 홈 폴더의 설정 폴더가 링크이거나 설정 파일 자리에 폴더가 있으면 `file_not_read:home`입니다. 설정 파일을 만든 적이 없으면 알리지 않습니다. |
+| `file_not_read:DR_CONFIG` | 환경 변수가 가리키는 설정 파일이 없어 기본값으로 동작합니다. 홈 폴더의 설정 폴더가 링크이고 그 안에 설정 파일이 없으면 `file_not_read:home`입니다. 그 자리에 무언가 있는데 읽지 못하면 `settings`가 `failed`이고 `invalid:configuration`입니다. 설정 파일을 만든 적이 없으면 알리지 않습니다. |
 | `unknown_models=1:calibration.models` | `calibration`의 `models`, `escalation_thresholds`, `venn_abers`, `profile_meta`에 라우터가 모르는 모델 이름이 있어 그 항목이 적용되지 않습니다. 쓸 수 있는 이름은 `typesafe/jev-latest`, `bizrouter/wiz`, `google/gemini-decision-1`, `perplexity/pplx-decider-v1.3`입니다. 모르는 이름은 잘못 붙여 넣은 비밀값일 수 있어 출력하지 않습니다. |
 | `skipped_catalog_entries=1:3 (name)` | `catalog`의 세 번째 항목은 이름이 잘못돼 쓰지 않습니다. 나머지 설정은 적용됩니다. 부분 이름의 뜻은 [선택 설정](#선택-설정)에 있습니다. |
 | `broken_text=catalog` | 도구의 설명이나 예문에 반쪽짜리 이모지처럼 UTF-8로 바꿀 수 없는 글자가 있습니다. 라우터는 그 글자를 `�`(U+FFFD)로 바꿔 읽으므로 요청은 실패하지 않지만, API로 보내고 화면에 보여 주는 글에 `�`가 들어갑니다. 분류표는 `broken_text=labels`입니다. 설정 파일에서 `\ud83d`처럼 `\ud8`에서 `\udf` 사이로 시작하면서 짝이 없는 표기를 찾아 고치세요([방법](docs/releases/v0.22.0.md#깨진-글자를-찾아-고치는-방법)). |
