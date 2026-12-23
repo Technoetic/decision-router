@@ -4,6 +4,24 @@ Release notes for each version live in [`docs/releases/`](docs/releases/).
 This file is an index; the linked note is the record of what changed, what
 was verified, and what the limits are.
 
+## v0.24.0
+
+- A daily cap now stays in force when another setting is invalid. Since v0.11.0
+  one invalid setting dropped every setting, the caps too, and prompts were
+  sent without a limit.
+- Nothing is sent when a cap is set, or cannot be ruled out, and cannot be
+  applied. **This also stops sending for people who set no cap** when the
+  settings file is there but cannot be read, or the settings folder is a link
+  that holds a `config.json`.
+- One invalid `catalog` entry is skipped alone, with a notice of its position.
+  Long MCP tool names made of plain words are accepted.
+- Still open: a cap key that is misspelled or not at the top level, a
+  `DR_CONFIG` that points at nothing, and a cap in a file that the router does
+  not read leave no cap. Check the caps under `facts` in `doctor`.
+- Merging a new version into `main` now publishes it
+  ([how](docs/releasing.md)).
+- [Release notes](docs/releases/v0.24.0.md)
+
 ## v0.23.0
 
 - Added an opt-in offline comparison of pooled and provider-cued tool routing on the same synthetic Korean and English queries.

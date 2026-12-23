@@ -1,7 +1,7 @@
 # Decision Router
 
 <div align="center">
-  <a href="https://github.com/Technoetic/decision-router/releases/tag/v0.23.0"><img src="docs/art/release.svg" alt="v0.23.0 릴리스"></a>
+  <a href="https://github.com/Technoetic/decision-router/releases/tag/v0.24.0"><img src="docs/art/release.svg" alt="v0.24.0 릴리스"></a>
   <a href="docs/installation.md"><img src="docs/art/python.svg" alt="Python 3.10 이상 설치 안내"></a>
   <a href="https://github.com/Technoetic/decision-router/actions/workflows/test.yml"><img src="docs/art/checks.svg" alt="GitHub Actions 테스트 결과"></a>
 </div>
@@ -126,7 +126,7 @@ $$
 
 `catalog`의 항목 하나가 잘못됐을 때는 그 항목만 빼고 나머지 도구와 설정을 그대로 씁니다. 하루 상한도 유지됩니다. 제출할 때마다 `Decision Router skipped 1 catalog entry: 3 (name). The other settings apply.`처럼 뺀 항목의 순번(1부터)과 잘못된 부분을 알립니다. 부분은 `entry`(객체가 아님), `name`, `description`, `examples`, `body`, `duplicate`(앞에 같은 이름이 있음), `limit`(유효한 도구 128개를 넘음) 중 하나입니다. 비밀값이 섞인 항목일 수 있어 내용은 보여 주지 않습니다. `catalog`가 목록이 아니면 다른 설정이 잘못됐을 때와 같이 하루 상한만 남깁니다.
 
-도구 이름은 64자까지 쓸 수 있습니다. `mcp__github__add_reply_to_pull_request_comment`처럼 30자가 넘어도 `_`나 `-`로 이은 평범한 낱말이면 받습니다. 낱말은 20자 이하의 영문이고 끝에 숫자가 두 개까지 붙을 수 있습니다. 30자 이상 이어진 이름 가운데 이 모양이 아닌 것은 비밀키로 보고 뺍니다. 예를 들어 `getTransitionsForJiraIssue`처럼 20자를 넘는 낱말이나 UUID가 든 이름입니다.
+도구 이름은 64자까지 쓸 수 있습니다. `mcp__github__add_reply_to_pull_request_comment`처럼 30자가 넘어도 `_`나 `-`로 이은 평범한 낱말이면 받습니다. 낱말은 20자 이하의 영문이고 끝에 숫자가 두 개까지 붙을 수 있습니다. 30자 이상 이어진 이름 가운데 이 모양이 아닌 것은 비밀키로 보고 뺍니다. 예를 들어 `mcp__atlassian__getTransitionsForJiraIssue`처럼 20자를 넘는 낱말이나 UUID가 든 이름입니다.
 
 ```json
 {
@@ -222,7 +222,7 @@ $$
 | 설정 파일의 상태 | 동작 |
 |---|---|
 | 다른 설정이 잘못됐고 상한은 올바름 | 상한을 지키면서 기본 라우팅으로 진행합니다. 알림은 `using default routing under the daily cap`입니다. |
-| 상한 값이 잘못됐거나, `daily_cost_cap_usd`에 필요한 `cost_prices`가 빠졌거나 잘못됨 | 아무것도 보내지 않습니다. 다른 상한이 올바라도 같습니다. |
+| 상한 값이 잘못됐거나, `daily_cost_cap_usd`를 정했는데 `cost_prices`에 기본 5개 모델 중 빠진 것이 있거나 잘못된 항목이 하나라도 있음 | 아무것도 보내지 않습니다. 다른 상한이 올바라도 같습니다. |
 | JSON으로 읽을 수 없고, 상한 키 이름이 `null`이 아닌 값과 함께 보임 | 아무것도 보내지 않습니다. |
 | 설정 파일이나 설정 폴더 자리에 무언가 있지만 읽지 못함(아래 목록) | 상한이 있는지 알 수 없으므로 아무것도 보내지 않습니다. |
 | 상한을 정하지 않음(키가 없거나 `null`) | 전과 같이 기본 라우팅으로 진행합니다. |
@@ -233,7 +233,7 @@ $$
 
 - 권한이 없어 파일을 열 수 없거나, 파일이 4MiB보다 크거나, `DR_CONFIG`가 절대 경로가 아닙니다.
 - 설정 파일 자리에 폴더가 있거나, 끊어진 링크가 있습니다. 읽을 수 있는 파일로 이어지는 링크는 그대로 읽습니다.
-- 홈 폴더의 설정 폴더(이전 이름의 폴더 포함)가 링크이고 그 안에 `config.json`이 있습니다. 링크로 된 설정 폴더는 읽지 않으므로, 실제 폴더로 바꾸거나 `DR_CONFIG`로 파일을 지정하세요. 링크로 된 폴더에 `config.json`이 없으면 설정이 없는 것으로 보고 전과 같이 동작합니다.
+- 홈 폴더의 설정 폴더(이전 이름의 폴더 포함)가 링크이고 그 안에 `config.json`이 있습니다. 링크로 된 설정 폴더는 읽지 않고 하루 사용량도 기록하지 않으므로, 실제 폴더로 바꾸세요. 링크를 남겨 둔 채 `DR_CONFIG`로 파일만 지정하면 상한을 정한 경우 계속 보내지 않습니다. 링크로 된 폴더에 `config.json`이 없으면 설정이 없는 것으로 보고 전과 같이 동작합니다.
 - 설정 폴더 자리에 파일이 있거나, 설정 폴더가 끊어진 링크입니다.
 
 ### 섀도 정책과 오프폴리시 평가
@@ -360,7 +360,7 @@ python -B -m decision_router.gate
 
 **유료 API 검사**는 `python -B -m decision_router.evaluate --live`로 따로 실행합니다. 개인 설정과 저장 상태를 격리하고 고정된 공개 예문 8건에 최대 20회 요청합니다. 종료 코드 0은 측정 완료를 뜻하며, 기대 결과와 일치했는지는 `all_pass`와 각 문항의 `passed`로 확인합니다. `--compare-fusion`과 함께 쓴 `--live`는 공개 예문 대신 비교에 빠진 벡터만 요청합니다.
 
-[GitHub Actions 실행 기록](https://github.com/Technoetic/decision-router/actions/workflows/test.yml) · [v0.23.0 릴리스 노트](docs/releases/v0.23.0.md) · [참고 문헌](docs/references.md) · [참고 문헌과 다른 점](docs/deviations.md)
+[GitHub Actions 실행 기록](https://github.com/Technoetic/decision-router/actions/workflows/test.yml) · [v0.24.0 릴리스 노트](docs/releases/v0.24.0.md) · [참고 문헌](docs/references.md) · [참고 문헌과 다른 점](docs/deviations.md)
 
 <details>
 <summary><strong>라우터 소스와 파일별 역할</strong></summary>
