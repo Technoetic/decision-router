@@ -581,27 +581,6 @@ A paired input must cover the same task IDs per arm. The host supplies outcomes 
 
 Matching a response identifier and meeting a decision arbitration criterion provide limited diagnostic information. No execution proof is requested or checked. The host remains responsible for grading completion. The report adds no verification service, provider requirements or model changes.
 
-## v0.20.0 — Unknown settings keys
-
-The source side of this entry was read from the raw file at the pinned commit, returned as text by a page-fetch agent. No code was copied.
-
-### [ExecuTorch LLM server, `serving_chat.py` (BSD-3-Clause)](https://github.com/pytorch/executorch/blob/3c0b0e2a0cee5d5915c3f3c3ab3261b74d01d574/examples/llm_server/python/serving_chat.py)
-
-**Same**
-
-- An input that has no effect is named to the user instead of being ignored silently.
-
-**Differs**
-
-- The source checks the parameters of each chat request. The plugin checks the top-level keys of its own settings file. Applying the rule to a settings file is this project's reading, not something the source describes.
-- The source rejects the request with HTTP 400. The plugin only reports: `doctor` marks the `settings` check `degraded`, `ready` stays true and the exit code stays 0. The hook does not run the check, so a settings file that worked before routes the same way. After v0.24.0 this no longer holds for a misspelled daily limit (see the last section).
-- The source lists known parameters that it does not support, and lets one pass when it holds its default value. The plugin lists the keys it reads and reports every other key whatever its value, so it cannot tell a misspelling from a note such as `_comment`.
-- The plugin prints at most ten names, and only names of up to 40 characters made of English or Korean letters, `$`, `_`, `-` and `.`. Any other name is counted but not printed, because it could be a token pasted in the wrong place. A secret made only of those characters is not recognised and is printed.
-
-**Not implemented**
-
-- Only the top level is checked. An unknown key inside a `catalog` entry is still ignored, and so was a misspelled model name under `calibration` (`models`, `escalation_thresholds`, `venn_abers`, `profile_meta`) until v0.21.0, which reports the number of such entries and their blocks but not the names, because a token pasted there cannot be told from a model name. The option names of the other nested blocks were already checked before this version.
-
 ## Misspelled daily limits (after v0.24.0)
 
 The source side of this entry was read from the raw file, returned as text by a page-fetch agent. No code was copied.
@@ -622,3 +601,24 @@ The source side of this entry was read from the raw file, returned as text by a 
 **Not implemented**
 
 - A name that differs more, such as `max_daily_calls`, a limit inside another key, and a misspelled limit in a file that is not valid JSON are not found. No limit applies then, as before.
+
+## v0.20.0 — Unknown settings keys
+
+The source side of this entry was read from the raw file at the pinned commit, returned as text by a page-fetch agent. No code was copied.
+
+### [ExecuTorch LLM server, `serving_chat.py` (BSD-3-Clause)](https://github.com/pytorch/executorch/blob/3c0b0e2a0cee5d5915c3f3c3ab3261b74d01d574/examples/llm_server/python/serving_chat.py)
+
+**Same**
+
+- An input that has no effect is named to the user instead of being ignored silently.
+
+**Differs**
+
+- The source checks the parameters of each chat request. The plugin checks the top-level keys of its own settings file. Applying the rule to a settings file is this project's reading, not something the source describes.
+- The source rejects the request with HTTP 400. The plugin only reports: `doctor` marks the `settings` check `degraded`, `ready` stays true and the exit code stays 0. The hook does not run the check, so a settings file that worked before routes the same way. After v0.24.0 this no longer holds for a misspelled daily limit (see the section above).
+- The source lists known parameters that it does not support, and lets one pass when it holds its default value. The plugin lists the keys it reads and reports every other key whatever its value, so it cannot tell a misspelling from a note such as `_comment`.
+- The plugin prints at most ten names, and only names of up to 40 characters made of English or Korean letters, `$`, `_`, `-` and `.`. Any other name is counted but not printed, because it could be a token pasted in the wrong place. A secret made only of those characters is not recognised and is printed.
+
+**Not implemented**
+
+- Only the top level is checked. An unknown key inside a `catalog` entry is still ignored, and so was a misspelled model name under `calibration` (`models`, `escalation_thresholds`, `venn_abers`, `profile_meta`) until v0.21.0, which reports the number of such entries and their blocks but not the names, because a token pasted there cannot be told from a model name. The option names of the other nested blocks were already checked before this version.
