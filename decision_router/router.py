@@ -731,7 +731,7 @@ def _tool_result(names, records, source, *, max_results=5, scores=None, found_by
         item = json.loads(records[name])
         item["description"] = item["description"][:160]
         if scores is not None and idx < len(scores) and scores[idx] is not None:
-            item[score_key] = round(float(scores[idx]), 4)
+            item[score_key] = round(float(scores[idx]), 4) if score_key == "score" else scores[idx]
         if found_by and name in found_by:
             item["found_by"] = found_by[name]
         if flags and name in flags:
@@ -820,6 +820,7 @@ def _need_check(client, state, names, records, policy, meta):
                 error.code, threshold=policy.circuit_failure_threshold,
                 cooldown=policy.circuit_cooldown_seconds, name=JEV, allowed_fails=policy.circuit_allowed_fails)
         failure = _failure(JEV, error)
+        meta["_need_failed"] = True  # it may have been billed, and its cost is unknown
         return None, 0, " | Need check failed: " + failure + ".", failure
     if policy.circuit_failure_threshold > 0:
         cache.circuit_record_success(name=JEV)
@@ -924,7 +925,7 @@ def _tools(client, state, records, source, policy, examples=None, supplied=None,
                         if policy.report_detail else "")
             return Outcome(f"{EMBED} → {JEV} | " + _tool_result(
                 [name for name, _ in picked], records, source, max_results=len(picked),
-                scores=[probability for _, probability in picked], score_key="p_needed",
+                scores=[float(_shown(probability, NEED_THRESHOLD)) for _, probability in picked], score_key="p_needed",
                 found_by=found_by, flags=flags, footnote=footnote) + suffix + note)
         suffix += note
         if failure:
@@ -1514,7 +1515,7 @@ def _usage_summary(client, policy, meta):
         meta["cost_incomplete"] = True
         return
     meta["cost_usd"] = round(math.fsum(charges), 9)
-    if meta.get("failed") or meta.get("fallback"):
+    if meta.get("failed") or meta.get("fallback") or meta.get("_need_failed"):
         meta["cost_incomplete"] = True
 
 
