@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import stat
 import sys
 import time
 
@@ -43,6 +44,12 @@ SCHEMA_KEYS = ("schema", "inputSchema", "parameters")
 HUBNESS_MODES = ("off", "csls", "qbnorm")
 HUBNESS_SCHEMA = "avdr.hubness/1"
 MAX_CONFIG_BYTES = 131072
+_LEGACY_FOLDERS = (".agentic-vault-decision-router", ".agentic-vault-prompt-router")
+_FILE_RANGE = "a readable file"
+_HOME_FILE_RANGE = "a readable file in a folder that is not a link"
+MAX_LIMIT_SEARCH_BYTES = 4 * 1024 * 1024
+# A daily limit in settings text that is not valid JSON. UTF-16 text is searched without its zero bytes.
+_LIMIT_NAME = re.compile(rb"daily_(?:call_cap|cost_cap_usd|bucket_caps)(?![A-Za-z0-9_])(?![\"']?\s*:\s*null\b)")
 SHORTLIST_SIZE = 25
 # v0.17.0 via-align additions (all opt-in).
 SCORE_AXES_MIN_SAMPLES = 20
@@ -101,6 +108,14 @@ def _path_exists_lstat(path):
     return _lstat_or_none(path) is not None
 
 
+def _stat_or_none(path):
+    # Path.is_file() cannot be used for this: since Python 3.14 it also hides a permission error.
+    try:
+        return path.stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+
+
 def _config_env_var():
     for name in ("DR_CONFIG", "AVDR_CONFIG", "AVPR_CONFIG"):
         if os.environ.get(name):
@@ -118,7 +133,7 @@ def _resolve_config_path():
         return None
     if _path_exists_lstat(primary):
         return primary
-    legacy_names = (".agentic-vault-decision-router", ".agentic-vault-prompt-router")
+    legacy_names = _LEGACY_FOLDERS
     for idx, legacy_name in enumerate(legacy_names):
         legacy = (Path.home() / legacy_name / "config.json").expanduser()
         legacy_parent = _lstat_or_none(legacy.parent)
@@ -129,6 +144,22 @@ def _resolve_config_path():
         if _path_exists_lstat(legacy):
             return legacy
     return primary
+
+
+def _unread_settings() -> bool:
+    """Whether the home folder may hold settings, now that no settings file was found there to read.
+
+    A linked settings folder is never read, but looking at whether it holds a settings file is safe. Without
+    one, nothing was missed. A link that leads nowhere, or a file in the folder's place, may stand for one.
+    """
+    for name in (".decision-router", *_LEGACY_FOLDERS):
+        folder = Path.home() / name
+        if not _path_exists_lstat(folder):
+            continue
+        info = _stat_or_none(folder)
+        if info is None or not stat.S_ISDIR(info.st_mode) or _path_exists_lstat(folder / "config.json"):
+            return True
+    return False
 
 
 def whole_text(text):
@@ -143,22 +174,33 @@ def whole_text(text):
 def config(*, as_written=False):
     """Read the settings file. Errors name what is wrong, never the path or the content.
 
+    No settings file gives {}. Something in its place that is not read is an error, because it may set a
+    daily limit.
+
     Text is made whole first (see `whole_text`). `as_written` skips that, so that doctor can find the
     broken text.
     """
     try:
         path = _resolve_config_path()
-        if path is None:
-            return {}
-        if not path.is_absolute():
+        if path is not None and not path.is_absolute():
             variable = _config_env_var() or "DR_CONFIG"
             raise SettingError(variable, "an absolute path")
-        if not path.is_file():
+        info = None if path is None else _stat_or_none(path)
+        if info is None:
+            if _config_env_var():
+                if _path_exists_lstat(path):  # a link that leads nowhere
+                    raise SettingError("configuration", _FILE_RANGE)
+            elif _unread_settings():
+                raise SettingError("configuration", _HOME_FILE_RANGE)
             return {}
+        if str(path) == os.devnull:  # a usual way to ask for no settings
+            return {}
+        if not stat.S_ISREG(info.st_mode):
+            raise SettingError("configuration", _FILE_RANGE)
         with path.open("rb") as fp:
             data = fp.read(MAX_CONFIG_BYTES + 1)
     except OSError:
-        raise SettingError("configuration", "a readable file") from None
+        raise SettingError("configuration", _FILE_RANGE) from None
     if len(data) > MAX_CONFIG_BYTES:
         raise SettingError("configuration", _CONFIG_RANGE)
     try:
@@ -170,6 +212,24 @@ def config(*, as_written=False):
     if not isinstance(settings, dict):
         raise SettingError("configuration", _CONFIG_RANGE)
     return settings
+
+
+def limit_may_be_set() -> bool:
+    """Whether a settings file that could not be read as settings may set a daily limit.
+
+    Text that is not valid JSON is searched for the names of the limits, in any encoding that keeps ASCII
+    letters. A limit written as null counts as not set. A file that cannot be read at all, or not to its end,
+    may set one.
+    """
+    try:
+        path = _resolve_config_path()
+        if path is None or not path.is_absolute() or not stat.S_ISREG(path.stat().st_mode):
+            return True
+        with path.open("rb") as fp:
+            data = fp.read(MAX_LIMIT_SEARCH_BYTES + 1)
+    except (OSError, ValueError, RuntimeError):
+        return True
+    return len(data) > MAX_LIMIT_SEARCH_BYTES or bool(_LIMIT_NAME.search(data.replace(b"\0", b"")))
 
 
 def _parse_examples(item):

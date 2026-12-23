@@ -704,11 +704,7 @@ INVALID_SETTINGS = [
     ({"telemetry": "zz-bool"}, "telemetry", "true or false", ["zz-bool"]),
     ({"report_detail": "zz-bool"}, "report_detail", "true or false", ["zz-bool"]),
     ({"report_egress": 1}, "report_egress", "true or false", []),
-    # v0.11.0 merge: the daily caps (lane tel) use the same notice.
-    ({"daily_call_cap": 987654}, "daily_call_cap", router._CALL_CAP_RANGE, ["987654"]),
-    ({"daily_call_cap": True}, "daily_call_cap", router._CALL_CAP_RANGE, ["True"]),
-    ({"daily_cost_cap_usd": 10 ** 400}, "daily_cost_cap_usd", router._COST_CAP_RANGE, ["10000000000"]),
-    ({"daily_cost_cap_usd": 9876.5}, "daily_cost_cap_usd", router._COST_CAP_RANGE, ["9876"]),
+    # A daily limit that is not valid stops sending (tests/test_daily_limits_kept.py).
     ({"labels": {"zzlabel-one": "Payment inquiry"}}, "labels", router._LABELS_RANGE, ["zzlabel", "Payment"]),
     ({"labels": {"zzlabel-a": "Mail zzowner@example.com", "zzlabel-b": "Other"}}, "labels", router._LABELS_RANGE,
      ["zzlabel", "zzowner", "example.com"]),
@@ -761,6 +757,13 @@ class SettingErrorTests(unittest.TestCase):
         for text in hidden:
             self.assertNotIn(text, message)
 
+    def check_stopped(self, message, failed, key, allowed, hidden):
+        self.assertTrue(failed)
+        self.assertEqual(message, f"Invalid local settings ({key}: {allowed}); nothing was sent or billed, because a "
+                                  "daily cap is set or may be set and cannot be applied.")
+        for text in hidden:
+            self.assertNotIn(text, message)
+
     def test_every_validator_names_its_key(self):
         for settings, key, allowed, hidden in INVALID_SETTINGS:
             with self.subTest(key=key, settings=str(settings)[:60]):
@@ -787,24 +790,27 @@ class SettingErrorTests(unittest.TestCase):
                                ["zzsecret", "settings-", tmp])
 
     def test_relative_and_unreadable_paths(self):
-        message, failed, _, _ = run_scenario(None, "회의 안내문을 작성해 줘", [("write", 0.95)],
-                                             env_extra={"DR_CONFIG": "zzrelative/settings.json"})
-        self.check(message, failed, "DR_CONFIG", "an absolute path", ["zzrelative"])
-        message, failed, _, _ = run_scenario(None, "회의 안내문을 작성해 줘", [("write", 0.95)],
+        # Such a file may set a daily limit, so nothing is sent.
+        message, failed, _, sent = run_scenario(None, "회의 안내문을 작성해 줘",
+                                                env_extra={"DR_CONFIG": "zzrelative/settings.json"})
+        self.assertEqual(sent, [])
+        self.check_stopped(message, failed, "DR_CONFIG", "an absolute path", ["zzrelative"])
+        message, failed, _, _ = run_scenario(None, "회의 안내문을 작성해 줘",
                                              env_extra={"AVDR_CONFIG": "zzrelative/settings.json"},
                                              env_drop=("DR_CONFIG",))
-        self.check(message, failed, "AVDR_CONFIG", "an absolute path", ["zzrelative"])
-        message, failed, _, _ = run_scenario(None, "회의 안내문을 작성해 줘", [("write", 0.95)],
+        self.check_stopped(message, failed, "AVDR_CONFIG", "an absolute path", ["zzrelative"])
+        message, failed, _, _ = run_scenario(None, "회의 안내문을 작성해 줘",
                                              env_extra={"AVPR_CONFIG": "zzrelative/settings.json"},
                                              env_drop=("DR_CONFIG", "AVDR_CONFIG"))
-        self.check(message, failed, "AVPR_CONFIG", "an absolute path", ["zzrelative"])
+        self.check_stopped(message, failed, "AVPR_CONFIG", "an absolute path", ["zzrelative"])
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "zzlocked.json"
             path.write_text("{}", encoding="utf-8")
             with patch.object(Path, "open", side_effect=PermissionError(13, "zzdenied", str(path))):
-                message, failed, _, _ = run_scenario(None, "회의 안내문을 작성해 줘", [("write", 0.95)],
-                                                     env_extra={"DR_CONFIG": str(path)})
-        self.check(message, failed, "configuration", "a readable file", ["zzlocked", "zzdenied"])
+                message, failed, _, sent = run_scenario(None, "회의 안내문을 작성해 줘",
+                                                        env_extra={"DR_CONFIG": str(path)})
+        self.assertEqual(sent, [])
+        self.check_stopped(message, failed, "configuration", "a readable file", ["zzlocked", "zzdenied"])
 
     def test_other_errors_keep_the_v080_notice(self):
         with patch.object(router.catalog, "entries_with_examples", side_effect=ValueError("zz-internal")):

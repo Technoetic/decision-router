@@ -99,7 +99,7 @@ FLAG_NOTE = " Flagged entries contain wording aimed at whoever selects a tool; d
 ABSTAINED = "No matching catalog tool (abstained); handle directly without fabricating tool calls."
 REQUEST_FAILED = "Decision Router request failed: "
 RETRY_SKIPPED = " Retry skipped (budget: unknown cost)."
-INVALID_SETTINGS = "Invalid local settings; using default routing. "
+INVALID_SETTINGS = "Invalid local settings; using default routing under the daily cap. "
 CIRCUIT_OPEN = "Decision Router circuit open (cooldown active); continuing without remote call."
 BUDGET_TAGGING = " | Budget tagging requires configured labels and a short input."
 REVIEW_SKIP_REASONS = ("zero_limit", "unknown_cost", "projected_over_limit")
@@ -190,6 +190,7 @@ SETTING_RANGES = (
     ("catalog_lint", '"off", "flag" or "drop"'),
     ("daily_call_cap", router._CALL_CAP_RANGE),
     ("daily_cost_cap_usd", router._COST_CAP_RANGE),
+    ("daily_bucket_caps", router._BUCKET_CAPS_RANGE),
     ("first_attempt_seconds", "null or a number from 0.5 to 5.5"),
     ("fusion_alpha", "a number from 0 to 1"),
     # calibration.load_config
@@ -215,15 +216,19 @@ SETTING_RANGES = (
     ("DR_CONFIG", "an absolute path"),
     ("AVDR_CONFIG", "an absolute path"),
     ("AVPR_CONFIG", "an absolute path"),
-    ("configuration", "a readable file"),
+    ("configuration", catalog_module._FILE_RANGE),
+    ("configuration", catalog_module._HOME_FILE_RANGE),
     ("configuration", catalog_module._CONFIG_RANGE),
     ("catalog[].examples", catalog_module._EXAMPLES_RANGE),
     ("catalog", catalog_module._ENTRY_RANGE),
     ("catalog[].body", "a string of 1-%d characters" % catalog_module.MAX_BODY_LEN),
 )
 # router._settings_warning: the named form for a SettingError, the v0.8.0 sentence for any other error.
-SETTINGS_WARNING = re.compile(r"Invalid local settings(?: \((?:%s)\))?; using default routing\. "
-                              % "|".join(re.escape("%s: %s" % pair) for pair in SETTING_RANGES))
+_SETTING = r"Invalid local settings(?: \((?:%s)\))?; " % "|".join(re.escape("%s: %s" % pair) for pair in SETTING_RANGES)
+SETTINGS_WARNING = re.compile(_SETTING + r"using default routing(?: under the daily cap)?\. ")
+# A daily limit that is set, or may be, and cannot be applied: the whole message.
+NOTHING_SENT = ("nothing was sent or billed, because a daily cap is set or may be set and cannot be applied.")
+SETTINGS_STOPPED = re.compile(_SETTING + re.escape(NOTHING_SENT))
 
 # router._egress_line: public intent-marker names (inputs.SIGNALS) and the placeholder tags that
 # sanitization writes (router._placeholder_tags reads inputs._PII_REDACTORS).
@@ -484,11 +489,15 @@ class _Applied:
     """The settings the router applied to one submission.
 
     After an invalid-settings notice the router routes with defaults (router.route): no
-    labels, no catalog records, and none of the opt-in reports, caps or telemetry.
+    labels, no catalog records, and none of the opt-in reports or telemetry. The daily
+    caps stay.
     """
 
     def __init__(self, settings, warned):
-        applied = {} if warned else settings
+        applied = settings
+        if warned:
+            applied = {key: value for key, value in settings.items() if key in (
+                "daily_call_cap", "daily_cost_cap_usd", "daily_bucket_caps")}
         labels = applied.get("labels", {})
         self.labels = tuple(labels) if isinstance(labels, dict) else ()
         entries = [] if warned else applied.get("catalog", router.catalog.BUILTIN)
@@ -616,7 +625,7 @@ class _Offline(unittest.TestCase):
         return {entry["name"]: entry["description"] for entry in entries}
 
     def applied(self, message):
-        return _Applied(self.config, bool(SETTINGS_WARNING.match(message)))
+        return _Applied(self.config, bool(SETTINGS_WARNING.match(message) or SETTINGS_STOPPED.fullmatch(message)))
 
     def assert_clean(self, outcome, *, state=True):
         for text in (outcome.message, outcome.notice):
@@ -637,6 +646,8 @@ class _Offline(unittest.TestCase):
         return kind
 
     def check_message(self, message, *, notice=""):
+        if SETTINGS_STOPPED.fullmatch(message):
+            return "stopped"
         view = self.applied(message)
         rest = message
         warning = SETTINGS_WARNING.match(rest)
@@ -2221,8 +2232,8 @@ SETTING_MARK = "SETTING-VALUE-MARK"
 class SettingsNoticeTests(_Offline):
     """An invalid setting: the notice names the key and its range, then default routing runs."""
 
-    # Valid opt-in settings that must not take effect once another setting is invalid.
-    settings = {"telemetry": True, "report_detail": True, "report_egress": True, "daily_call_cap": 1}
+    # Valid opt-in settings that must not take effect once another setting is invalid. Only the cap stays.
+    settings = {"telemetry": True, "report_detail": True, "report_egress": True, "daily_call_cap": 5}
     INVALID = (
         ({"rerank_max_results": 40}, "rerank_max_results", "an integer from 1 to 10"),
         ({"fusion": "zz-" + SETTING_MARK}, "fusion", '"rrf", "convex" or "peak"'),
@@ -2233,20 +2244,24 @@ class SettingsNoticeTests(_Offline):
         ({"calibration": {"models": {"zz-" + SETTING_MARK: [{"max_x": 2, "p": 0.5}]}}}, "calibration.models",
          calibration._PROFILE_RANGE),
         ({"bandit": {"enabled": True, "discount": 7}}, "bandit.discount", "a number from 0.5 to 1"),
-        ({"daily_call_cap": 0}, "daily_call_cap", router._CALL_CAP_RANGE),
-        ({"daily_cost_cap_usd": 5}, "daily_cost_cap_usd", router._COST_CAP_RANGE),
         ({"report_detail": "yes " + SETTING_MARK}, "report_detail", "true or false"),
     )
 
-    def check(self, outcome, prefix, rest, *, failed=True, notice=""):
+    INVALID_LIMITS = (
+        ({"daily_call_cap": 0}, "daily_call_cap", router._CALL_CAP_RANGE),
+        ({"daily_cost_cap_usd": 5}, "daily_cost_cap_usd", router._COST_CAP_RANGE),
+        ({"daily_bucket_caps": {"zz-" + SETTING_MARK: 1}}, "daily_bucket_caps", router._BUCKET_CAPS_RANGE),
+    )
+
+    def check(self, outcome, prefix, rest, *, failed=True, notice="", capped=True):
         self.assertEqual(outcome.message, prefix + rest)
         self.assertEqual((outcome.failed, outcome.notice), (failed, notice))
         self.assertNotIn(SETTING_MARK.casefold(), outcome.message.casefold())
         self.assertEqual(self.assert_clean(outcome), "failed" if rest.startswith(REQUEST_FAILED) else "decision")
-        # Default routing: no telemetry line and no cap counter; no state file holds the rejected value.
+        # Default routing: no telemetry line, and a counter only for a cap; no state file holds the rejected value.
         names = {path.name for path in self.state.iterdir()}
         self.assertNotIn("telemetry.jsonl", names)
-        self.assertNotIn(cache.DAILY_USAGE_DB, names)
+        self.assertEqual(cache.DAILY_USAGE_DB in names, capped)
         for path in self.state.rglob("*"):
             if path.is_file():
                 self.assertNotIn(SETTING_MARK.encode("ascii"), path.read_bytes(), path.name)
@@ -2256,14 +2271,25 @@ class SettingsNoticeTests(_Offline):
         for index, (invalid, key, allowed) in enumerate(self.INVALID):
             top, usage = _extras(PAYLOADS[index])
             with self.subTest(key=key):
+                self.reset_state()
                 self.config = {**base, **invalid}
                 outcome = self.submit(TEXT, choice("write", top=top, usage=usage))
-                self.check(outcome, "Invalid local settings (%s: %s); using default routing. " % (key, allowed),
-                           JEV + " | task: write")
+                self.check(outcome, "Invalid local settings (%s: %s); using default routing under the daily cap. "
+                           % (key, allowed), JEV + " | task: write")
+
+    def test_a_limit_that_cannot_be_applied_sends_nothing(self):
+        for invalid, key, allowed in self.INVALID_LIMITS:
+            with self.subTest(key=key):
+                self.config = {**self.settings, **invalid}
+                outcome = self.submit(TEXT)
+                self.assertEqual(outcome.message, "Invalid local settings (%s: %s); %s" % (key, allowed, NOTHING_SENT))
+                self.assertEqual((outcome.failed, outcome.notice, self.calls), (True, "", []))
+                self.assertEqual(self.assert_clean(outcome, state=False), "stopped")
+                self.assertEqual(list(self.state.iterdir()), [])
 
     def test_failure_and_recovery_after_the_notice(self):
         self.config["rerank_max_results"] = 40
-        prefix = "Invalid local settings (rerank_max_results: an integer from 1 to 10); using default routing. "
+        prefix = "Invalid local settings (rerank_max_results: an integer from 1 to 10); using default routing under the daily cap. "
         top, usage = _extras(PAYLOADS[6])
         self.check(self.submit(TEXT, status(401, PAYLOADS[6])), prefix, _failed(JEV, "authentication"))
         self.check(self.submit(TEXT, choice("write", answer={"rationale": PAYLOADS[7]})), prefix, _failed(JEV))
@@ -2280,26 +2306,32 @@ class SettingsNoticeTests(_Offline):
         top, usage = _extras(PAYLOADS[1])
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "settings.json"
-            path.write_bytes(b'{"report_detail": true, "zz": "' + SETTING_MARK.encode("ascii") + b'", ')
+            path.write_bytes(b'{"report_detail": true, "daily_call_cap": null, "zz": "' + SETTING_MARK.encode("ascii")
+                             + b'", ')
             with patch.object(router.catalog, "config", _REAL_CONFIG), \
                     patch.dict(os.environ, {"DR_CONFIG": str(path)}):
                 outcome = self.submit(TEXT, choice("write", top=top, usage=usage))
         self.check(outcome, "Invalid local settings (configuration: %s); using default routing. "
-                   % catalog_module._CONFIG_RANGE, JEV + " | task: write")
+                   % catalog_module._CONFIG_RANGE, JEV + " | task: write", capped=False)
         # The notice never repeats the path.
         with patch.object(router.catalog, "config", _REAL_CONFIG), \
                 patch.dict(os.environ, {"DR_CONFIG": "relative-" + SETTING_MARK + ".json"}):
-            outcome = self.submit(TEXT, choice("write", top=top, usage=usage))
-        self.check(outcome, "Invalid local settings (DR_CONFIG: an absolute path); using default routing. ",
-                   JEV + " | task: write")
+            outcome = self.submit(TEXT)
+        self.assertEqual(outcome.message, "Invalid local settings (DR_CONFIG: an absolute path); " + NOTHING_SENT)
+        self.assertEqual(self.assert_clean(outcome), "stopped")
         with patch.object(router.catalog, "config", _REAL_CONFIG), \
                 patch.dict(os.environ, {"DR_CONFIG": "", "AVDR_CONFIG": "relative-" + SETTING_MARK + ".json"}):
-            outcome = self.submit(TEXT, choice("write", top=top, usage=usage))
-        self.check(outcome, "Invalid local settings (AVDR_CONFIG: an absolute path); using default routing. ",
-                   JEV + " | task: write")
+            outcome = self.submit(TEXT)
+        self.assertEqual(outcome.message, "Invalid local settings (AVDR_CONFIG: an absolute path); " + NOTHING_SENT)
+        self.assertEqual(self.assert_clean(outcome), "stopped")
         with patch.object(router.catalog, "entries_with_examples", side_effect=ValueError("zz " + SETTING_MARK)):
             outcome = self.submit(TEXT, choice("write", top=top, usage=usage))
         self.check(outcome, INVALID_SETTINGS, JEV + " | task: write")
+        self.config = {}
+        self.reset_state()
+        with patch.object(router.catalog, "entries_with_examples", side_effect=ValueError("zz " + SETTING_MARK)):
+            outcome = self.submit(TEXT, choice("write", top=top, usage=usage))
+        self.check(outcome, "Invalid local settings; using default routing. ", JEV + " | task: write", capped=False)
 
 
 class _Capped(_Tools):

@@ -100,7 +100,7 @@ $$
 
 분류표와 카탈로그(도구 이름·설명·예문)에는 이 추가 검사를 적용하지 않습니다. 기존 설정이 그대로 유효하도록 하기 위해서입니다. 위 형식의 짧은 토큰이나 비밀번호를 분류표나 카탈로그에 넣으면 그대로 전송될 수 있으니 넣지 마세요.
 
-보이지 않는 문자는 유니코드 18.0의 Default_Ignorable_Code_Point 전체(4,174자)와 서식·제어 문자(일반 범주 Cf·Cc, 탭·줄바꿈 제외)로 판정합니다. 분류표에 이 문자가 있으면 설정 전체를 잘못된 설정으로 보고 기본 라우팅으로 돌아갑니다. 도구 이름·설명·예문에 있으면 그 도구만 뺍니다. 프롬프트에서는 이 문자를 지운 뒤 의도 표지와 라우팅 지시어(정밀 검토·저비용 태깅·재정렬·도구 이름)를 찾습니다.
+보이지 않는 문자는 유니코드 18.0의 Default_Ignorable_Code_Point 전체(4,174자)와 서식·제어 문자(일반 범주 Cf·Cc, 탭·줄바꿈 제외)로 판정합니다. 분류표에 이 문자가 있으면 잘못된 설정으로 보고 하루 상한만 남긴 채 기본 라우팅으로 돌아갑니다. 도구 이름·설명·예문에 있으면 그 도구만 뺍니다. 프롬프트에서는 이 문자를 지운 뒤 의도 표지와 라우팅 지시어(정밀 검토·저비용 태깅·재정렬·도구 이름)를 찾습니다.
 
 모두 알려진 형식을 찾는 패턴 검사입니다. 형식이 다른 비밀, 새 토큰 형식, `:`나 `/`가 들어간 주소의 비밀번호는 통과하거나 일부가 전송될 수 있습니다. 토큰 바로 옆에 정규화(NFKC)로 모양이 바뀌는 문자가 붙어 있어도 통과할 수 있습니다.
 
@@ -122,9 +122,9 @@ $$
 
 ## ⚙️ 선택 설정
 
-기본 파일은 사용자 홈의 `.decision-router/config.json`입니다. 다른 파일을 사용하려면 `DR_CONFIG`에 절대 경로를 지정하세요. 기존 `v0.4.0`~`v0.14.0` 경로(`.agentic-vault-decision-router/config.json`)·환경변수(`AVDR_CONFIG`, `AVDR_STATE_DIR`)와 `v0.3.0` 이하 경로(`.agentic-vault-prompt-router/config.json`)·환경변수(`AVPR_CONFIG`, `AVPR_STATE_DIR`)도 하위 호환 폴백으로 자동 인식합니다. 저장소를 열어도 그 안의 설정이나 스킬은 자동으로 전송되지 않습니다. 설정 값이 허용 범위를 벗어나면 설정 전체를 쓰지 않고 기본 라우팅으로 진행하면서, 어느 키가 어떤 값을 받는지 알립니다. 입력한 값이나 직접 적은 이름(분류표 이름, 도구 이름, 모델 이름 키)은 알림에 넣지 않습니다.
+기본 파일은 사용자 홈의 `.decision-router/config.json`입니다. 다른 파일을 사용하려면 `DR_CONFIG`에 절대 경로를 지정하세요. 기존 `v0.4.0`~`v0.14.0` 경로(`.agentic-vault-decision-router/config.json`)·환경변수(`AVDR_CONFIG`, `AVDR_STATE_DIR`)와 `v0.3.0` 이하 경로(`.agentic-vault-prompt-router/config.json`)·환경변수(`AVPR_CONFIG`, `AVPR_STATE_DIR`)도 하위 호환 폴백으로 자동 인식합니다. 저장소를 열어도 그 안의 설정이나 스킬은 자동으로 전송되지 않습니다. 설정 값이 허용 범위를 벗어나면 하루 상한만 남기고 나머지 설정을 모두 쓰지 않은 채 기본 라우팅으로 진행하면서, 어느 키가 어떤 값을 받는지 알립니다. 입력한 값이나 직접 적은 이름(분류표 이름, 도구 이름, 모델 이름 키)은 알림에 넣지 않습니다. 정해 둔 하루 상한을 적용할 수 없으면 아무것도 보내지 않습니다([하루 상한과 잘못된 설정](#하루-상한과-잘못된-설정)).
 
-`catalog`의 항목 하나가 잘못됐을 때는 그 항목만 빼고 나머지 도구와 설정을 그대로 씁니다. 하루 상한도 유지됩니다. 제출할 때마다 `Decision Router skipped 1 catalog entry: 3 (name). The other settings apply.`처럼 뺀 항목의 순번(1부터)과 잘못된 부분을 알립니다. 부분은 `entry`(객체가 아님), `name`, `description`, `examples`, `body`, `duplicate`(앞에 같은 이름이 있음), `limit`(유효한 도구 128개를 넘음) 중 하나입니다. 비밀값이 섞인 항목일 수 있어 내용은 보여 주지 않습니다. `catalog`가 목록이 아니면 다른 설정과 같이 설정 전체를 쓰지 않습니다.
+`catalog`의 항목 하나가 잘못됐을 때는 그 항목만 빼고 나머지 도구와 설정을 그대로 씁니다. 하루 상한도 유지됩니다. 제출할 때마다 `Decision Router skipped 1 catalog entry: 3 (name). The other settings apply.`처럼 뺀 항목의 순번(1부터)과 잘못된 부분을 알립니다. 부분은 `entry`(객체가 아님), `name`, `description`, `examples`, `body`, `duplicate`(앞에 같은 이름이 있음), `limit`(유효한 도구 128개를 넘음) 중 하나입니다. 비밀값이 섞인 항목일 수 있어 내용은 보여 주지 않습니다. `catalog`가 목록이 아니면 다른 설정이 잘못됐을 때와 같이 하루 상한만 남깁니다.
 
 도구 이름은 64자까지 쓸 수 있습니다. `mcp__github__add_reply_to_pull_request_comment`처럼 30자가 넘어도 `_`나 `-`로 이은 평범한 낱말이면 받습니다. 낱말은 20자 이하의 영문이고 끝에 숫자가 두 개까지 붙을 수 있습니다. 30자 이상 이어진 이름 가운데 이 모양이 아닌 것은 비밀키로 보고 뺍니다. 예를 들어 `getTransitionsForJiraIssue`처럼 20자를 넘는 낱말이나 UUID가 든 이름입니다.
 
@@ -213,7 +213,28 @@ $$
 - `report_detail`을 켜면 판단 줄에 판단 강도 `s`와 그 근거, 비교한 기준을 붙입니다. 예: `s=0.83 (basis: model-reported, uncalibrated; review if s<0.8, dial:balanced)`. 보정 프로필이 있으면 `calibrated profile <해시 8자리>, raw 0.91 -> 0.83`처럼 프로필 해시와 보정 전 값을 함께 적습니다. 이 8자리는 `certify`가 인증서의 `protocol`에 적는 `calibration_profile_sha256`의 앞 8자리와 같습니다. 재평가할 수 없는 경로는 그 이유를 적습니다(예: `no review: recovered answer`). `s`는 모델이 보고한 값이나 보정한 값이며 오류율을 보장하지 않습니다.
 - `daily_call_cap`(1~100000 정수)과 `daily_cost_cap_usd`(0보다 크고 1000000 이하인 달러 금액)는 UTC 기준 하루의 외부 호출 시도 수와 예상 비용에 로컬 상한을 둡니다. 기본값 `null`은 아무것도 세지 않고 상태 파일도 만들지 않습니다. 설정하면 전송 직전마다 상한을 확인하고, 실패한 시도를 포함한 모든 시도를 상태 폴더(기본값 사용자 홈의 `.decision-router/state`, `DR_STATE_DIR`로 변경)의 `daily_usage.sqlite3`에 셉니다. 세는 대상은 훅이 제출을 처리하며 보내는 호출입니다. `decision_router.index`와 `evaluate --compare-fusion --live`의 요청은 세지도 막지도 않고, `evaluate --live`는 개인 설정을 쓰지 않으므로 상한이 적용되지 않습니다. 상한에 이르면 00:00 UTC까지 더 보내지 않고 `Local daily cap reached (N calls, est. $X) until 00:00 UTC; nothing was sent or billed for this submission.`처럼 알립니다. 같은 제출에서 이미 보낸 호출이 있으면 그 수를 알리고, 받은 판단이나 1단계 후보는 그대로 씁니다.
 - `daily_cost_cap_usd`는 기본 5개 모델(`typesafe/jev-latest`, `bizrouter/wiz`, `google/gemini-decision-1`, 임베딩, 재정렬)의 `cost_prices`가 모두 있어야 유효하며, `perplexity/pplx-decider-v1.3` 선택 기능(`decision_model`, `specialty_routing`, `conflict_tiebreaker`, `fallback_models`, `bandit.arms`)을 켠 경우에는 여섯 모델 모두의 `cost_prices`가 필요합니다(5-모델 단가만 설정된 하루 비용 상한에서는 프롬프트의 `pplx-decider` 명시 호출도 차단됩니다). 예상 비용은 검증된 응답의 토큰 수로만 계산합니다. 실패한 시도의 비용은 들어가지 않습니다. 실패한 시도와 비용을 기록하지 못한 호출은 알림에 `without a cost estimate`로 따로 셉니다. 비용은 응답을 받은 뒤에야 알 수 있으므로 상한을 넘기는 호출은 보내지고, 다음 호출부터 막힙니다. 실제 청구액과 다를 수 있습니다.
-- 보내기 전에 상태 파일을 0.15초 안에 읽거나 쓸 수 없으면 아무것도 보내지 않습니다. 응답을 받은 뒤 그 비용을 0.15초 안에 기록하지 못하면 그 제출의 나머지 호출은 보내지 않지만, 그 비용은 하루 합계에서 빠지므로 이후 제출에서 비용 상한을 그만큼 더 넘을 수 있습니다. 여러 제출이 동시에 실행되면 호출 수 상한은 지켜지지만, 비용 상한은 진행 중인 호출과 기록하지 못한 비용만큼 넘을 수 있습니다. 상한 설정이 잘못되면(단가가 빠진 `daily_cost_cap_usd` 포함) 다른 설정과 마찬가지로 설정 전체를 쓰지 않으므로 **상한 없이** 기본 라우팅으로 진행합니다. 알림에 나온 키를 고치세요.
+- 보내기 전에 상태 파일을 0.15초 안에 읽거나 쓸 수 없으면 아무것도 보내지 않습니다. 응답을 받은 뒤 그 비용을 0.15초 안에 기록하지 못하면 그 제출의 나머지 호출은 보내지 않지만, 그 비용은 하루 합계에서 빠지므로 이후 제출에서 비용 상한을 그만큼 더 넘을 수 있습니다. 여러 제출이 동시에 실행되면 호출 수 상한은 지켜지지만, 비용 상한은 진행 중인 호출과 기록하지 못한 비용만큼 넘을 수 있습니다.
+
+#### 하루 상한과 잘못된 설정
+
+`daily_call_cap`, `daily_cost_cap_usd`, `daily_bucket_caps`는 다른 설정과 따로 읽습니다. 설정에 잘못이 있어도 상한이 풀리지 않습니다.
+
+| 설정 파일의 상태 | 동작 |
+|---|---|
+| 다른 설정이 잘못됐고 상한은 올바름 | 상한을 지키면서 기본 라우팅으로 진행합니다. 알림은 `using default routing under the daily cap`입니다. |
+| 상한 값이 잘못됐거나, `daily_cost_cap_usd`에 필요한 `cost_prices`가 빠졌거나 잘못됨 | 아무것도 보내지 않습니다. 다른 상한이 올바라도 같습니다. |
+| JSON으로 읽을 수 없고, 상한 키 이름이 `null`이 아닌 값과 함께 보임 | 아무것도 보내지 않습니다. |
+| 설정 파일이나 설정 폴더 자리에 무언가 있지만 읽지 못함(아래 목록) | 상한이 있는지 알 수 없으므로 아무것도 보내지 않습니다. |
+| 상한을 정하지 않음(키가 없거나 `null`) | 전과 같이 기본 라우팅으로 진행합니다. |
+
+아무것도 보내지 않을 때는 `nothing was sent or billed, because a daily cap is set or may be set and cannot be applied`라고 알리고, `doctor`의 `daily_usage` 검사는 `failed`와 `nothing_is_sent:daily_limit_not_applied`가 됩니다. 알림에 키가 나오면 그 키를 고치고, 나오지 않으면 파일의 JSON 문법을 확인하세요. `DR_CONFIG`가 가리키는 자리에 아무것도 없는 경우와 이름에 오타가 난 상한 키는 잘못된 설정으로 보지 않으므로 상한 없이 동작합니다. 두 경우는 `doctor`의 `settings` 검사로 찾을 수 있습니다.
+
+읽지 못하는 경우는 다음과 같습니다. 상한을 정하지 않았어도 읽을 수 있게 고칠 때까지 보내지 않습니다.
+
+- 권한이 없어 파일을 열 수 없거나, 파일이 4MiB보다 크거나, `DR_CONFIG`가 절대 경로가 아닙니다.
+- 설정 파일 자리에 폴더가 있거나, 끊어진 링크가 있습니다. 읽을 수 있는 파일로 이어지는 링크는 그대로 읽습니다.
+- 홈 폴더의 설정 폴더(이전 이름의 폴더 포함)가 링크이고 그 안에 `config.json`이 있습니다. 링크로 된 설정 폴더는 읽지 않으므로, 실제 폴더로 바꾸거나 `DR_CONFIG`로 파일을 지정하세요. 링크로 된 폴더에 `config.json`이 없으면 설정이 없는 것으로 보고 전과 같이 동작합니다.
+- 설정 폴더 자리에 파일이 있거나, 설정 폴더가 끊어진 링크입니다.
 
 ### 섀도 정책과 오프폴리시 평가
 
@@ -328,7 +349,7 @@ python -B -m decision_router.gate
 
 | `detail` | 뜻 |
 |---|---|
-| `file_not_read:DR_CONFIG` | 환경 변수가 가리키는 설정 파일이 없어 기본값으로 동작합니다. 홈 폴더의 설정 폴더가 링크이거나 설정 파일 자리에 폴더가 있으면 `file_not_read:home`입니다. 설정 파일을 만든 적이 없으면 알리지 않습니다. |
+| `file_not_read:DR_CONFIG` | 환경 변수가 가리키는 설정 파일이 없어 기본값으로 동작합니다. 홈 폴더의 설정 폴더가 링크이고 그 안에 설정 파일이 없으면 `file_not_read:home`입니다. 그 자리에 무언가 있는데 읽지 못하면 `settings`가 `failed`이고 `invalid:configuration`입니다. 설정 파일을 만든 적이 없으면 알리지 않습니다. |
 | `unknown_models=1:calibration.models` | `calibration`의 `models`, `escalation_thresholds`, `venn_abers`, `profile_meta`에 라우터가 모르는 모델 이름이 있어 그 항목이 적용되지 않습니다. 쓸 수 있는 이름은 `typesafe/jev-latest`, `bizrouter/wiz`, `google/gemini-decision-1`, `perplexity/pplx-decider-v1.3`입니다. 모르는 이름은 잘못 붙여 넣은 비밀값일 수 있어 출력하지 않습니다. |
 | `skipped_catalog_entries=1:3 (name)` | `catalog`의 세 번째 항목은 이름이 잘못돼 쓰지 않습니다. 나머지 설정은 적용됩니다. 부분 이름의 뜻은 [선택 설정](#선택-설정)에 있습니다. |
 | `broken_text=catalog` | 도구의 설명이나 예문에 반쪽짜리 이모지처럼 UTF-8로 바꿀 수 없는 글자가 있습니다. 라우터는 그 글자를 `�`(U+FFFD)로 바꿔 읽으므로 요청은 실패하지 않지만, API로 보내고 화면에 보여 주는 글에 `�`가 들어갑니다. 분류표는 `broken_text=labels`입니다. 설정 파일에서 `\ud83d`처럼 `\ud8`에서 `\udf` 사이로 시작하면서 짝이 없는 표기를 찾아 고치세요([방법](docs/releases/v0.22.0.md#깨진-글자를-찾아-고치는-방법)). |
