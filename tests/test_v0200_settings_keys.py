@@ -201,18 +201,20 @@ class DoctorUnknownKeyTests(unittest.TestCase):
         check = next(c for c in report["checks"] if c["name"] == "settings")
         return code, report, check, out.getvalue()
 
+    # A misspelled daily limit is the exception: it stops sending (tests/test_misspelled_daily_limits.py). The two
+    # lists of names below hold some, so they are written with null, which sets no limit.
     def test_a_misspelled_key_degrades_without_blocking(self):
         # With an empty catalog every other check passes, so the overall state shows this check alone.
         self.assertEqual(self.doctor({"catalog": []})[1]["state"], "passed")
-        code, report, check, raw = self.doctor({"catalog": [], "daily_call_cpa": 987654321})
+        code, report, check, raw = self.doctor({"catalog": [], "decision_modle": 987654321})
         self.assertEqual(report["schema"], "avdr.doctor/1")
         self.assertEqual(code, 0)
         self.assertTrue(report["ready"])
         self.assertEqual(report["state"], "degraded")
         self.assertEqual(check["status"], "degraded")
-        self.assertEqual(check["detail"], "unknown_keys=1:daily_call_cpa")
+        self.assertEqual(check["detail"], "unknown_keys=1:decision_modle")
         self.assertTrue(report["facts"]["config_valid"])
-        self.assertIsNone(report["facts"]["daily_call_cap"])
+        self.assertIsNone(report["facts"]["decision_model"])
         self.assertNotIn("987654321", raw)
 
     def test_every_known_key_and_every_documented_example_is_accepted(self):
@@ -245,7 +247,7 @@ class DoctorUnknownKeyTests(unittest.TestCase):
                   "Zk3vQ9xLm2Rt7PbW", "password-hunter2", "admin:pass", "two words", "line\nbreak",
                   "daily_call_cap ", "zero\u200bwidth", "caf\u00e9", "\ud800", "a" * 41, "//", ""]
         self.assertEqual(len(hidden), len(set(hidden)))
-        _, report, check, raw = self.doctor({**dict.fromkeys(hidden, 1), "typo": 1})
+        _, report, check, raw = self.doctor({**dict.fromkeys(hidden), "typo": 1})
         self.assertEqual(check["detail"], f"unknown_keys={len(hidden) + 1}:typo")
         self.assertEqual(report["facts"]["unknown_settings_keys"], {"count": len(hidden) + 1, "names": ["typo"]})
         for text in hidden:
@@ -256,7 +258,7 @@ class DoctorUnknownKeyTests(unittest.TestCase):
     def test_names_people_really_type_are_shown(self):
         shown = ["$schema", "Telemetry", "_comment", "a" * 40, "daily-call-cap", "dailyCallCap",
                  "daily__call_cap", "decision.model", "task_timeout_seconds", "메모ㅋㅠ"]
-        _, report, check, _ = self.doctor(dict.fromkeys(shown, 1))
+        _, report, check, _ = self.doctor(dict.fromkeys(shown))
         self.assertEqual(report["facts"]["unknown_settings_keys"], {"count": 10, "names": sorted(shown)})
         self.assertEqual(check["detail"], "unknown_keys=10:" + ",".join(sorted(shown)))
         # The rule fits the real keys, so a misspelling of one keeps a form that is shown.
