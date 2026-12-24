@@ -1,6 +1,6 @@
 # References
 
-This document records the research papers, standards, and open-source projects referenced by `decision-router` (v0.24.0, formerly `agentic-vault-decision-router` and `agentic-vault-prompt-router`). All runtime code uses Python 3.10+ standard library only; entries below represent algorithmic inspirations, evaluation baselines, and security standards rather than runtime dependencies or copied code. Reported metrics from cited works are not claimed for this plugin. A role of "design background", "threat model", "caveat" or "documented limitation" means the source shaped a decision or a warning and that its method is not implemented here. For every row marked "Adopted" or "Partial adoption", [deviations.md](deviations.md) records where the code differs from the source.
+This document records the research papers, standards, and open-source projects referenced by `decision-router` (v0.25.0, formerly `agentic-vault-decision-router` and `agentic-vault-prompt-router`). All runtime code uses Python 3.10+ standard library only; entries below represent algorithmic inspirations, evaluation baselines, and security standards rather than runtime dependencies or copied code. Reported metrics from cited works are not claimed for this plugin. A role of "design background", "threat model", "caveat" or "documented limitation" means the source shaped a decision or a warning and that its method is not implemented here. For every row marked "Adopted" or "Partial adoption", [deviations.md](deviations.md) records where the code differs from the source.
 
 ## Calibration, Cascading, and Escalation Verification
 
@@ -178,7 +178,7 @@ This document records the research papers, standards, and open-source projects r
 - [CLINC150](https://aclanthology.org/D19-1131/) and [BFCL](https://proceedings.mlr.press/v267/patil25a.html): evaluation background for out-of-scope, ambiguous and multi-tool inputs. No dataset rows or code are copied.
 - [Evidence-Unit Fairness](https://arxiv.org/abs/2608.00183): test-only inspiration for a paired cluster bootstrap grouped by synthetic task; does not change the existing fusion test or adopt the paper's complete design.
 
-## Misspelled daily limits (after v0.24.0)
+## Misspelled daily limits (v0.25.0)
 
 | Source | Role | Repository mapping |
 |---|---|---|

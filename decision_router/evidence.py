@@ -12,7 +12,7 @@ from unittest.mock import patch
 from . import catalog, providers, shadow
 
 
-RELEASE = "v0.24.0"
+RELEASE = "v0.25.0"
 DEFAULT_BUDGETS = (1, 2, 3, 10)
 CACHES = ("fresh", "shared", "warm")
 REASONS = ("passed", "incorrect", "request_limit", "infrastructure", "ungraded")

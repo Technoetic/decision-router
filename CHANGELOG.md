@@ -4,6 +4,24 @@ Release notes for each version live in [`docs/releases/`](docs/releases/).
 This file is an index; the linked note is the record of what changed, what
 was verified, and what the limits are.
 
+## v0.25.0
+
+- A top-level key that looks like a misspelled `daily_call_cap`,
+  `daily_cost_cap_usd` or `daily_bucket_caps` now stops sending, and the notice
+  names the right key. Before, the cap was ignored and prompts were sent
+  without a limit. **A cap set aside under a name such as `daily_call_cap_old`
+  stops sending too.** Correct the name, delete the key, set it to `null`, or
+  start the name with `_`.
+- Added `tool_need_check`, off by default. For a tool search with a selected
+  span, Jev answers one yes/no question per candidate in place of the rerank.
+  It needs `allow_selected_text`.
+- One comparison with the real models on 30 made-up requests is in the notes.
+  It is too small to claim better accuracy.
+- Still open: a very different name such as `max_daily_calls`, a cap inside
+  another key, and a misspelled cap in a file that is not valid JSON leave no
+  cap. Check the caps under `facts` in `doctor`.
+- [Release notes](docs/releases/v0.25.0.md)
+
 ## v0.24.0
 
 - A daily cap now stays in force when another setting is invalid. Since v0.11.0

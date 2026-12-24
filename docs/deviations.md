@@ -581,7 +581,7 @@ A paired input must cover the same task IDs per arm. The host supplies outcomes 
 
 Matching a response identifier and meeting a decision arbitration criterion provide limited diagnostic information. No execution proof is requested or checked. The host remains responsible for grading completion. The report adds no verification service, provider requirements or model changes.
 
-## Misspelled daily limits (after v0.24.0)
+## v0.25.0 — Misspelled daily limits
 
 The source side of this entry was read from the raw file, returned as text by a page-fetch agent. No code was copied.
 
@@ -615,7 +615,7 @@ The source side of this entry was read from the raw file at the pinned commit, r
 **Differs**
 
 - The source checks the parameters of each chat request. The plugin checks the top-level keys of its own settings file. Applying the rule to a settings file is this project's reading, not something the source describes.
-- The source rejects the request with HTTP 400. The plugin only reports: `doctor` marks the `settings` check `degraded`, `ready` stays true and the exit code stays 0. The hook does not run the check, so a settings file that worked before routes the same way. After v0.24.0 this no longer holds for a misspelled daily limit (see the section above).
+- The source rejects the request with HTTP 400. The plugin only reports: `doctor` marks the `settings` check `degraded`, `ready` stays true and the exit code stays 0. The hook does not run the check, so a settings file that worked before routes the same way. Since v0.25.0 this no longer holds for a misspelled daily limit (see the section above).
 - The source lists known parameters that it does not support, and lets one pass when it holds its default value. The plugin lists the keys it reads and reports every other key whatever its value, so it cannot tell a misspelling from a note such as `_comment`.
 - The plugin prints at most ten names, and only names of up to 40 characters made of English or Korean letters, `$`, `_`, `-` and `.`. Any other name is counted but not printed, because it could be a token pasted in the wrong place. A secret made only of those characters is not recognised and is printed.
 
@@ -623,7 +623,7 @@ The source side of this entry was read from the raw file at the pinned commit, r
 
 - Only the top level is checked. An unknown key inside a `catalog` entry is still ignored, and so was a misspelled model name under `calibration` (`models`, `escalation_thresholds`, `venn_abers`, `profile_meta`) until v0.21.0, which reports the number of such entries and their blocks but not the names, because a token pasted there cannot be told from a model name. The option names of the other nested blocks were already checked before this version.
 
-## Per-tool need check (`tool_need_check`)
+## v0.25.0 — Per-tool need check (`tool_need_check`)
 
 ### [gwskills: Curated skills and low-cost Jev routing close the weak-to-frontier agent gap in gravitational-wave research (Islam, Zhou & Wadekar, arXiv:2612.10543)](https://arxiv.org/abs/2612.10543)
 
@@ -638,4 +638,5 @@ Read: the arXiv HTML full text and the abstract page, through the page-fetch too
   - the question wording is this project's. The source does not print its own;
   - the source names the chosen skills in the session instructions. Here they are suggestions, and the host decides;
   - a failed check falls back to the reranker. The source does not describe failures.
-- **Not measured**: the source reports that Haiku 4.5 loaded a needed skill in 23 of 24 SkillsBench sessions with this routing and in 2 of 24 without. That study compares against no routing at all, not against a reranker. Nothing here has been measured with the real model.
+- **Not comparable**: the source reports that Haiku 4.5 loaded a needed skill in 23 of 24 SkillsBench sessions with this routing and in 2 of 24 without. That study compares against no routing at all, not against a reranker.
+- **Measured here, once**: 30 made-up requests (15 Korean, 15 English, written by an AI) over 105 public MCP tools, with the real models. The right tool was among the results for 27 requests, against 25 with the reranker, and first for 23 against 20 (Korean 11 against 7, English 12 against 13). On average 2.4 tools were shown against 5. The median time of the one request was 391 ms against 297 ms. In the 3 misses the right tool was not on the shortlist. Three requests ranked the right tool lower than the reranker did. This is too few requests to claim better accuracy, so the setting stays off by default.
