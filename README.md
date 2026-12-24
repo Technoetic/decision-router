@@ -1,7 +1,7 @@
 # Decision Router
 
 <div align="center">
-  <a href="https://github.com/Technoetic/decision-router/releases/tag/v0.24.0"><img src="docs/art/release.svg" alt="v0.24.0 릴리스"></a>
+  <a href="https://github.com/Technoetic/decision-router/releases/tag/v0.25.0"><img src="docs/art/release.svg" alt="v0.25.0 릴리스"></a>
   <a href="docs/installation.md"><img src="docs/art/python.svg" alt="Python 3.10 이상 설치 안내"></a>
   <a href="https://github.com/Technoetic/decision-router/actions/workflows/test.yml"><img src="docs/art/checks.svg" alt="GitHub Actions 테스트 결과"></a>
 </div>
@@ -277,7 +277,8 @@ $$
 - 기본 모드의 BM25는 고른 의도 표지의 핵심어만 봅니다. 고정 머리말 `Local intent descriptors:`, 검색을 시작한 표지 `find tools or information`, 연결어 `or`는 BM25 질의에 넣지 않습니다. 그래서 이름·설명·예문·`body`에 `find`·`tools`·`or` 같은 낱말이 있다는 이유만으로 BM25 점수를 받는 도구는 없습니다. 임베딩과 재정렬에는 전과 같이 의도 표지 문장 전체를 보냅니다. 선택 구간을 보냈다면 BM25도 그 원문으로 계산합니다. BM25는 로컬에서만 계산합니다.
 - 카탈로그 항목의 `body`(최대 4,000자)는 로컬 BM25 색인에만 사용합니다. 임베딩·재정렬 요청과 호스트에 돌아가는 결과에는 포함하지 않습니다.
 - 재정렬한 후보에 붙는 `score`는 재정렬 모델이 매긴 관련도 점수이고 확률이 아닙니다. 0.9를 ‘90% 맞는다’로 읽지 말고, 같은 목록 안에서 순서를 비교하는 데 쓰세요. `rerank_min_score`는 이 점수와 같은 척도로 비교하므로 자신의 질의 몇 건에서 점수를 확인한 뒤 정하세요. 재정렬 모델이 바뀌면 척도도 달라질 수 있습니다. `rerank_min_gap_ratio`(0 초과 1 이하)를 지정하면 1위 점수에 이 비율을 곱한 값보다 낮은 후보를 뺍니다. 1위 점수가 0보다 클 때만 적용합니다.
-- `tool_need_check: true`(기본 false)는 도구를 찾을 때 재정렬 대신 Jev에 후보마다 “이 요청에 필요한가?”를 예·아니요로 묻습니다. 관련도 순서가 아니라 필요한지를 보고 고르게 하려는 설정입니다. 실제 모델로 정확도를 재지 않았으므로 자신의 요청 몇 건에서 끈 결과와 비교한 뒤 쓰세요.
+- `tool_need_check: true`(기본 false)는 도구를 찾을 때 재정렬 대신 Jev에 후보마다 “이 요청에 필요한가?”를 예·아니요로 묻습니다. 관련도 순서가 아니라 필요한지를 보고 고르게 하려는 설정입니다. 실제 모델로는 지어낸 요청 30건만 비교했으므로 자신의 요청 몇 건에서 끈 결과와 비교한 뒤 쓰세요.
+  - **비교 결과**: 공개 MCP 도구 105개와 AI가 지어낸 요청 30건(한국어 15건, 영어 15건)으로 실제 모델에서 한 번 비교했습니다. 맞는 도구가 결과에 있는 요청은 재정렬 25건, 이 설정 27건이었습니다. 맞는 도구가 첫 번째인 요청은 20건과 23건이었습니다(한국어 7건과 11건, 영어 13건과 12건). 보여 준 도구는 평균 5개와 2.4개, 해당 요청 1건의 응답 시간은 중앙값 297ms와 391ms였습니다. 이 설정으로 찾지 못한 3건은 모두 1단계 후보에 맞는 도구가 없었습니다. 정확도가 나아진다고 말하기에는 요청이 너무 적습니다.
   - **적용 조건**: `allow_selected_text`를 켜고 `<route-input>`으로 지정한 구간이 실제로 전송되는 제출의 도구 검색에만 적용합니다. 의도 표지만으로는 어떤 도구가 필요한지 물을 수 없어서입니다. 선택 구간이 없거나 민감 패턴에 걸렸을 때, 재정렬을 직접 요청하거나 선택 구간 밖에 `calendar.list`처럼 구분자가 있는 도구 이름을 적었을 때, 후보가 하나일 때는 이 설정을 꺼 둔 것과 똑같이 동작합니다. `allow_selected_text`가 꺼져 있으면 `doctor`가 `no_effect=tool_need_check:needs_allow_selected_text`로 알립니다.
   - **요청 수**: 후보 최대 25개의 질문을 요청 1건에 담아 보내고 재정렬 1건을 생략하므로 제출당 요청 수는 그대로입니다. 확인이 실패하면 재정렬을 이어서 하므로 1건 늘어납니다. 모두 하루 상한에 세며, 버킷은 `retrieval`이 아니라 `cheap`입니다. 상한에 걸리면 확인도 재정렬도 하지 않고 1단계 후보를 보여 줍니다.
   - **결과**: “필요하다”의 확률이 0.5 이상인 도구를 높은 순서로 최대 4개(`rerank_max_results`가 더 작으면 그만큼) 보여 줍니다. 하나도 없으면 가장 높은 2개(`rerank_max_results`가 1이면 1개)를 보여 주고, 맞는 도구가 없을 수 있다고 밝힙니다. 확률은 `score`가 아니라 `p_needed`에 적습니다. 모델이 보고한 값이며 보정하지 않았습니다. `rerank_min_score`·`rerank_min_gap_ratio`·`score_axes`는 재정렬 점수용이라 적용하지 않습니다. `report_detail`을 켜면 각주에 0.5 이상인 후보 수와 상한, 정렬 기준을 적습니다.
@@ -370,7 +371,7 @@ python -B -m decision_router.gate
 
 **유료 API 검사**는 `python -B -m decision_router.evaluate --live`로 따로 실행합니다. 개인 설정과 저장 상태를 격리하고 고정된 공개 예문 8건에 최대 20회 요청합니다. 종료 코드 0은 측정 완료를 뜻하며, 기대 결과와 일치했는지는 `all_pass`와 각 문항의 `passed`로 확인합니다. `--compare-fusion`과 함께 쓴 `--live`는 공개 예문 대신 비교에 빠진 벡터만 요청합니다.
 
-[GitHub Actions 실행 기록](https://github.com/Technoetic/decision-router/actions/workflows/test.yml) · [v0.24.0 릴리스 노트](docs/releases/v0.24.0.md) · [참고 문헌](docs/references.md) · [참고 문헌과 다른 점](docs/deviations.md)
+[GitHub Actions 실행 기록](https://github.com/Technoetic/decision-router/actions/workflows/test.yml) · [v0.25.0 릴리스 노트](docs/releases/v0.25.0.md) · [참고 문헌](docs/references.md) · [참고 문헌과 다른 점](docs/deviations.md)
 
 <details>
 <summary><strong>라우터 소스와 파일별 역할</strong></summary>
