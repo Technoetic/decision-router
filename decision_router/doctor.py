@@ -315,6 +315,8 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
                             + ",".join("calibration." + block for block in unknown_models["blocks"]))
         if skipped:
             problems.append(f"skipped_catalog_entries={len(skipped)}:{catalog.skipped_text(skipped)}")
+        if policy.tool_need_check and not policy.allow_selected_text:
+            problems.append("no_effect=tool_need_check:needs_allow_selected_text")
         if broken_text:
             problems.append("broken_text=" + ",".join(broken_text))
     if not config_valid:
@@ -419,6 +421,7 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
         "intervention_guard_enabled": policy.intervention_guard is not None,
         "profile_max_age_days": policy.calibration.profile_max_age_days,
         "telemetry_enabled": policy.telemetry,
+        "tool_need_check": policy.tool_need_check,
         "protocol": certify.protocol_for(model) if config_valid else None,
     }
     measured = {
