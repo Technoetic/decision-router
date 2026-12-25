@@ -641,7 +641,7 @@ Read: the arXiv HTML full text and the abstract page, through the page-fetch too
 - **Not comparable**: the source reports that Haiku 4.5 loaded a needed skill in 23 of 24 SkillsBench sessions with this routing and in 2 of 24 without. That study compares against no routing at all, not against a reranker.
 - **Measured here, once**: 30 made-up requests (15 Korean, 15 English, written by an AI) over 105 public MCP tools, with the real models. The right tool was among the results for 27 requests, against 25 with the reranker, and first for 23 against 20 (Korean 11 against 7, English 12 against 13). On average 2.4 tools were shown against 5. The median time of the one request was 391 ms against 297 ms. In the 3 misses the right tool was not on the shortlist. Three requests ranked the right tool lower than the reranker did. This is too few requests to claim better accuracy, so the setting stays off by default.
 
-## After v0.25.0 — Judgments marked as advice
+## v0.26.0 — Judgments marked as advice
 
 ### [Getting the most out of Opus 5.6 (claude.dev)](https://claude.dev/blog/getting-the-most-out-of-opus-5-6/)
 

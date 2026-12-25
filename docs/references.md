@@ -1,6 +1,6 @@
 # References
 
-This document records the research papers, standards, and open-source projects referenced by `decision-router` (v0.25.0, formerly `agentic-vault-decision-router` and `agentic-vault-prompt-router`). All runtime code uses Python 3.10+ standard library only; entries below represent algorithmic inspirations, evaluation baselines, and security standards rather than runtime dependencies or copied code. Reported metrics from cited works are not claimed for this plugin. A role of "design background", "threat model", "caveat" or "documented limitation" means the source shaped a decision or a warning and that its method is not implemented here. For every row marked "Adopted" or "Partial adoption", [deviations.md](deviations.md) records where the code differs from the source.
+This document records the research papers, standards, and open-source projects referenced by `decision-router` (v0.26.0, formerly `agentic-vault-decision-router` and `agentic-vault-prompt-router`). All runtime code uses Python 3.10+ standard library only; entries below represent algorithmic inspirations, evaluation baselines, and security standards rather than runtime dependencies or copied code. Reported metrics from cited works are not claimed for this plugin. A role of "design background", "threat model", "caveat" or "documented limitation" means the source shaped a decision or a warning and that its method is not implemented here. For every row marked "Adopted" or "Partial adoption", [deviations.md](deviations.md) records where the code differs from the source.
 
 ## Calibration, Cascading, and Escalation Verification
 
@@ -184,7 +184,7 @@ This document records the research papers, standards, and open-source projects r
 |---|---|---|
 | [axionMultiPhysics, `particles/_spec.py` (BSD-3-Clause)](https://github.com/bsafdi/axionMultiPhysics/blob/03b381d9ee2e449d581fd6015cbb5889c8d5ff95/python/axionmultiphysics/particles/_spec.py) | Partial adoption (refuse a name that is not known and offer the close one; the source does this for particle names, the plugin for the names of its three daily limits. No code copied) | `decision_router/router.py` (`_check_limit_names`), `decision_router/doctor.py` (`run_doctor`) |
 
-## Judgments marked as advice (after v0.25.0)
+## Judgments marked as advice (v0.26.0)
 
 | Source | Role | Repository mapping |
 |---|---|---|
