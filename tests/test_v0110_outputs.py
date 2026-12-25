@@ -303,7 +303,7 @@ _JUDGMENT = re.compile(r"(?:typesafe/jev-latest|google/gemini-decision-1|bizrout
 
 
 def with_advice(name):
-    """The v0.8.0 snapshot plus the sentence that opens a model's judgment since the release after v0.25.0."""
+    """The v0.8.0 snapshot plus the sentence that opens a model's judgment since v0.26.0."""
     message, failed, notice = V080_SNAPSHOTS[name]
     found = _JUDGMENT.search(message)
     return (message[:found.start()] + ADVICE + message[found.start():] if found else message), failed, notice

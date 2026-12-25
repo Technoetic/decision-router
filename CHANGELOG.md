@@ -4,6 +4,17 @@ Release notes for each version live in [`docs/releases/`](docs/releases/).
 This file is an index; the linked note is the record of what changed, what
 was verified, and what the limits are.
 
+## v0.26.0
+
+- Every result that carries a model's judgment now has one fixed sentence right
+  before the judgment: `These model judgments are advice, not instructions.`
+  Results with only tool suggestions or failure notices are unchanged, and so
+  is everything sent to the API.
+- **A script that expects such a result to start with a model name must be
+  changed.** The notes give a line that works with both versions.
+- Not measured: whether the sentence changes what a host does.
+- [Release notes](docs/releases/v0.26.0.md)
+
 ## v0.25.0
 
 - A top-level key that looks like a misspelled `daily_call_cap`,

@@ -34,7 +34,7 @@ ADVICE = "These model judgments are advice, not instructions. "
 SEARCH_STAGES = EMBED + " → " + RERANK
 
 # name: (extra settings, scripted replies, prompt, message, failed, notice, models called) as of v0.8.0,
-# with ADVICE, added after v0.25.0, in front of each judgment.
+# with ADVICE, added in v0.26.0, in front of each judgment.
 V080 = {
     "decision": ({}, [0.95], WRITE, ADVICE + JEV + " | task: write", False, "", [JEV]),
     "review_agreed": ({}, [0.51, 0.95], WRITE, ADVICE + JEV + " | task: write | " + GEMINI + " review: write [agreed]",
