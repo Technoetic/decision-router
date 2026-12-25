@@ -299,6 +299,16 @@ V080_SNAPSHOTS = {
         True, ''),
 }
 
+_JUDGMENT = re.compile(r"(?:typesafe/jev-latest|google/gemini-decision-1|bizrouter/wiz) \| (?:task|label|claim|clarity): ")
+
+
+def with_advice(name):
+    """The v0.8.0 snapshot plus the sentence that opens a model's judgment since the release after v0.25.0."""
+    message, failed, notice = V080_SNAPSHOTS[name]
+    found = _JUDGMENT.search(message)
+    return (message[:found.start()] + ADVICE + message[found.start():] if found else message), failed, notice
+
+
 def run_named(name, extra=None):
     settings, prompt, answers, options = SCENARIOS[name]
     merged = dict(settings)
@@ -307,9 +317,10 @@ def run_named(name, extra=None):
 
 
 CHANGED = ("abstained", "invalid_settings")
+ADVICE = "These model judgments are advice, not instructions. "
 BOTH_ON = {"report_detail": True, "report_egress": True}
 EGRESS = " | Sent this submission: "
-DEFAULT_DECISION = "typesafe/jev-latest | task: write"
+DEFAULT_DECISION = ADVICE + "typesafe/jev-latest | task: write"
 PLAIN_ABSTENTION = " | No matching catalog tool (abstained); handle directly without fabricating tool calls."
 # Words a strength note must never use: s is an estimate, and no threshold here is certified.
 FORBIDDEN_WORDS = ("confiden", "certain", "certif", "guarantee", "확실", "확신")
@@ -401,7 +412,7 @@ def all_scenario_outputs(extra):
 
 
 class DefaultOutputTests(unittest.TestCase):
-    """Settings absent (or false) => every message is the v0.8.0 message, except D009 and D010."""
+    """Settings absent (or false) => every message is the v0.8.0 message plus ADVICE, except D009 and D010."""
 
     @classmethod
     def setUpClass(cls):
@@ -412,26 +423,26 @@ class DefaultOutputTests(unittest.TestCase):
     def test_snapshots_cover_every_scenario(self):
         self.assertEqual(set(V080_SNAPSHOTS), set(SCENARIOS))
 
-    def test_settings_absent_is_byte_identical_to_v080(self):
+    def test_settings_absent_adds_only_the_advice_to_v080(self):
         for name in SCENARIOS:
             if name in CHANGED:
                 continue
             with self.subTest(name=name):
-                self.assertEqual(self.absent[name][:3], V080_SNAPSHOTS[name])
+                self.assertEqual(self.absent[name][:3], with_advice(name))
 
-    def test_settings_false_is_byte_identical_to_v080(self):
+    def test_settings_false_adds_only_the_advice_to_v080(self):
         for name in SCENARIOS:
             if name in CHANGED:
                 continue
             with self.subTest(name=name):
-                self.assertEqual(self.false[name][:3], V080_SNAPSHOTS[name])
+                self.assertEqual(self.false[name][:3], with_advice(name))
 
     def test_the_two_accepted_changes_replace_only_their_own_text(self):
         old, failed, notice = V080_SNAPSHOTS["abstained"]
         self.assertEqual(self.absent["abstained"][:3], (
             old.replace("(abstained)", "(abstained: best 0.4 < min 0.95 over 3 candidates; "
                                        "not proof that no suitable tool exists)"), failed, notice))
-        old, failed, notice = V080_SNAPSHOTS["invalid_settings"]
+        old, failed, notice = with_advice("invalid_settings")
         self.assertEqual(self.absent["invalid_settings"][:3], (
             old.replace("Invalid local settings;",
                         "Invalid local settings (rerank_max_results: an integer from 1 to 10);"), failed, notice))
@@ -442,7 +453,7 @@ class DefaultOutputTests(unittest.TestCase):
                 continue
             with self.subTest(name=name):
                 message, failed, notice, _ = self.on[name]
-                expected, expected_failed, expected_notice = V080_SNAPSHOTS[name]
+                expected, expected_failed, expected_notice = with_advice(name)
                 self.assertEqual(strip_reports(message), expected)
                 self.assertEqual((failed, notice), (expected_failed, expected_notice))
 
@@ -471,43 +482,43 @@ class StrengthBasisTests(unittest.TestCase):
         return run_named(name, {"report_detail": True, **(extra or {})})[0]
 
     def test_model_reported_basis_names_rule_and_threshold_source(self):
-        self.assertEqual(self.detail("decision"), "typesafe/jev-latest | task: write s=0.95 "
+        self.assertEqual(self.detail("decision"), ADVICE + "typesafe/jev-latest | task: write s=0.95 "
                          "(basis: model-reported, uncalibrated; review if s<0.8, dial:balanced)")
 
     def test_calibrated_basis_names_profile_digest_and_raw_value(self):
         profile = [{"max_x": 0.9, "p": 0.7}, {"max_x": 1.0, "p": 0.85}]
         digest = hashlib.sha256(json.dumps(profile, sort_keys=True, separators=(",", ":"))
                                 .encode("ascii")).hexdigest()[:8]
-        self.assertEqual(self.detail("calibrated_profile"), "typesafe/jev-latest | task: write s=0.85 "
+        self.assertEqual(self.detail("calibrated_profile"), ADVICE + "typesafe/jev-latest | task: write s=0.85 "
                          f"(basis: calibrated profile {digest}, raw 0.95 -> 0.85; review if s<0.8, dial:balanced)")
 
     def test_margin_rule_and_explicit_threshold(self):
-        self.assertEqual(self.detail("min_margin_rule"), "typesafe/jev-latest | task: write s=0.95, margin=0.938 "
+        self.assertEqual(self.detail("min_margin_rule"), ADVICE + "typesafe/jev-latest | task: write s=0.95, margin=0.938 "
                          "(basis: model-reported, uncalibrated; review if s<0.85 or margin<0.5, explicit)")
 
     def test_per_model_and_dial_thresholds(self):
         message = run_scenario({"report_detail": True, "calibration": {"escalation_thresholds": {JEV: 0.7}}},
                                "회의 안내문을 작성해 줘", [("write", 0.75)])[0]
-        self.assertEqual(message, "typesafe/jev-latest | task: write s=0.75 "
+        self.assertEqual(message, ADVICE + "typesafe/jev-latest | task: write s=0.75 "
                          "(basis: model-reported, uncalibrated; review if s<0.7, per_model)")
         message = run_scenario({"report_detail": True, "calibration": {"quality_dial": "quality"}},
                                "회의 안내문을 작성해 줘", [("write", 0.95)])[0]
-        self.assertEqual(message, "typesafe/jev-latest | task: write s=0.95 "
+        self.assertEqual(message, ADVICE + "typesafe/jev-latest | task: write s=0.95 "
                          "(basis: model-reported, uncalibrated; review if s<0.9, dial:quality)")
 
     def test_routes_without_review_say_why(self):
         self.assertIn("s=0.5 (basis: model-reported, uncalibrated; no review: max_escalations=0)",
                       self.detail("cost_dial_no_review"))
-        self.assertIn("google/gemini-decision-1 | task: write s=0.95 "
+        self.assertIn(ADVICE + "google/gemini-decision-1 | task: write s=0.95 "
                       "(basis: model-reported, uncalibrated; no review: recovered answer)", self.detail("fallback"))
-        self.assertIn("bizrouter/wiz | label: billing s=0.91 "
+        self.assertIn(ADVICE + "bizrouter/wiz | label: billing s=0.91 "
                       "(basis: model-reported, uncalibrated; no review on this route)", self.detail("label_wiz"))
-        self.assertIn("google/gemini-decision-1 | task: write s=0.93 (basis: model-reported, uncalibrated; "
+        self.assertIn(ADVICE + "google/gemini-decision-1 | task: write s=0.93 (basis: model-reported, uncalibrated; "
                       "no review on this route) [sanitized]", self.detail("decision_sanitized_precise"))
 
     def test_review_answer_carries_its_own_basis(self):
         self.assertEqual(self.detail("review_agreed"),
-                         "typesafe/jev-latest | task: write s=0.51 (basis: model-reported, uncalibrated; "
+                         ADVICE + "typesafe/jev-latest | task: write s=0.51 (basis: model-reported, uncalibrated; "
                          "review if s<0.8, dial:balanced) | google/gemini-decision-1 review: write s=0.95 "
                          "(basis: model-reported, uncalibrated; no further review) [agreed]")
         self.assertIn("s=0.95 (basis: model-reported, uncalibrated; review if s<0.8, dial:balanced) [cached]",

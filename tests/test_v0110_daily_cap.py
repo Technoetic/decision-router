@@ -24,6 +24,7 @@ WRITE = "회의 안내문을 작성해 줘"
 SEARCH = "Find a tool to search orders"
 # Every model at 1 USD per million input tokens: a decision reply below costs 0.001.
 ALL_PRICES = {model: {"input": 1, "output": 0} for model in (JEV, WIZ, GEMINI, EMBED, RERANK)}
+ADVICE = "These model judgments are advice, not instructions. "
 OVERRIDE = " The cap overrides require_model_attempt."
 NOTHING_SENT = "; nothing was sent or billed for this submission."
 
@@ -135,8 +136,8 @@ class NoCapTests(_Wire):
         outcomes = [self.submit(0.95), self.submit(0.51, 0.95), self.submit("timeout", 0.95),
                     self.submit(text=SEARCH), self.submit("transport", "transport")]
         self.assertEqual([o.failed for o in outcomes], [False, False, False, False, True])
-        self.assertEqual(outcomes[0].message, JEV + " | task: write")
-        self.assertEqual(outcomes[1].message, JEV + " | task: write | " + GEMINI + " review: write [agreed]")
+        self.assertEqual(outcomes[0].message, ADVICE + JEV + " | task: write")
+        self.assertEqual(outcomes[1].message, ADVICE + JEV + " | task: write | " + GEMINI + " review: write [agreed]")
         self.assertFalse((self.state / cache.DAILY_USAGE_DB).exists())
         self.assertNotIn("cap", " ".join(o.message + o.notice for o in outcomes).lower())
 
@@ -193,7 +194,7 @@ class CallCapTests(_Wire):
         outcome = self.submit(0.51, 0.95)
         self.assertEqual(self.calls, [JEV])
         self.assertFalse(outcome.failed)
-        self.assertEqual(outcome.message, JEV + " | task: write | Review skipped (local daily cap).")
+        self.assertEqual(outcome.message, ADVICE + JEV + " | task: write | Review skipped (local daily cap).")
         self.assertEqual(outcome.notice, "Local daily cap reached (2 calls) until 00:00 UTC; 1 call was "
                                          "attempted in this submission before the cap and nothing after it.")
         row = self.last_row()
@@ -230,7 +231,7 @@ class CallCapTests(_Wire):
         outcome = self.submit(("needs_tool", 0.98))
         self.assertEqual(self.calls, [JEV])
         self.assertFalse(outcome.failed)
-        self.assertEqual(outcome.message, JEV + " | task: needs_tool | Tool search skipped (local daily cap).")
+        self.assertEqual(outcome.message, ADVICE + JEV + " | task: needs_tool | Tool search skipped (local daily cap).")
         self.assertEqual(outcome.notice, "Local daily cap reached (1 call) until 00:00 UTC; 1 call was "
                                          "attempted in this submission before the cap and nothing after it.")
 
@@ -238,7 +239,7 @@ class CallCapTests(_Wire):
         self.settings = {"daily_call_cap": 2, "catalog": CATALOG}
         outcome = self.submit("timeout", ("needs_tool", 0.98))
         self.assertEqual(self.calls, [JEV, GEMINI])
-        self.assertEqual(outcome.message, GEMINI + " | task: needs_tool | Tool search skipped (local daily cap).")
+        self.assertEqual(outcome.message, ADVICE + GEMINI + " | task: needs_tool | Tool search skipped (local daily cap).")
         self.assertEqual(outcome.notice, "Decision Router failed: " + JEV + " (timeout, after_send). Recovered with "
                          + GEMINI + ". Local daily cap reached (2 calls) until 00:00 UTC; 2 calls were attempted "
                          "in this submission before the cap and nothing after it.")
@@ -337,7 +338,7 @@ class CostCapTests(_Wire):
             outcome = self.submit(0.51, 0.95)
         self.assertEqual(self.calls, [JEV])
         self.assertFalse(outcome.failed)
-        self.assertEqual(outcome.message, JEV + " | task: write | Review skipped (local daily cap).")
+        self.assertEqual(outcome.message, ADVICE + JEV + " | task: write | Review skipped (local daily cap).")
         self.assertEqual(outcome.notice, "Local daily cap could not be checked (state unavailable); 1 call was "
                                          "attempted in this submission before the cap and nothing after it.")
         self.assertEqual(self.usage_rows(), [("2026-12-14", 1, 0, 0.0)])

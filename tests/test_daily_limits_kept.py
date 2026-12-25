@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 from decision_router import cache, catalog, router
 from decision_router.providers import EMBED, GEMINI, JEV, PPLX, RERANK, WIZ
-from tests.test_v0110_daily_cap import _Wire
+from tests.test_v0110_daily_cap import ADVICE, _Wire
 from tests.test_v0210_doctor_fixes import LocalCase
 
 
@@ -99,7 +99,7 @@ class LimitTests(_Wire):
                     self.settings = {**limits, **wrong}
                     outcome = self.submit(0.95)
                     self.assertEqual(self.calls, [JEV])
-                    self.assertTrue(outcome.message.endswith("); using default routing. " + JEV + " | task: write"))
+                    self.assertTrue(outcome.message.endswith("); using default routing. " + ADVICE + JEV + " | task: write"))
         self.assertEqual(list(self.state.iterdir()), [])
 
     def test_a_cost_cap_without_a_pplx_price_keeps_pplx_out(self):

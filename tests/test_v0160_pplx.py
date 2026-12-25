@@ -136,7 +136,7 @@ class PrimaryAndSpecialtyRoutingTests(_WireHarness):
         out = self.submit("회의 공지문을 작성해 줘", ("write", 0.55), ("write", 0.96))
         self.assertFalse(out.failed)
         self.assertEqual(self.models_called, [PPLX, GEMINI])
-        self.assertTrue(out.message.startswith(f"{PPLX} | task: write"))
+        self.assertTrue(out.message.startswith(f"{cc.ADVICE}{PPLX} | task: write"))
         self.assertIn(f"| {GEMINI} review: write", out.message)
         self.assertIn("[agreed]", out.message)
         row = self.last_telemetry()
@@ -189,7 +189,7 @@ class PrimaryAndSpecialtyRoutingTests(_WireHarness):
         out_wiz = self.submit("배송 분류 요청", ("shipping", 0.94))
         self.assertFalse(out_wiz.failed)
         self.assertEqual(self.models_called, [WIZ])
-        self.assertTrue(out_wiz.message.startswith(f"{WIZ} | label: shipping"))
+        self.assertTrue(out_wiz.message.startswith(f"{cc.ADVICE}{WIZ} | label: shipping"))
 
         # 2) Binary judgment (noul) -> PPLX
         out_noul = self.submit("예/아니오 <route-input>The function returns zero on empty input.</route-input>", 0.02)
