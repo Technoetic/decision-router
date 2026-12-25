@@ -189,7 +189,7 @@ class FirstAttemptSliceTests(_Wire):
         self.assertGreater(self.deadlines[1] - self.started, 5.5)
         self.assertFalse(result.failed)
         self.assertIn("Recovered with " + GEMINI, result.notice)
-        self.assertTrue(result.message.startswith(GEMINI))
+        self.assertTrue(result.message.startswith(router.ADVICE + GEMINI))
 
     def test_slice_is_skipped_when_no_fallback_may_run(self):
         self.config.update(first_attempt_seconds=2.0, cost_prices={JEV: {"input": 1, "output": 1},

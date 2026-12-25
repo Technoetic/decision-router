@@ -212,7 +212,7 @@ def _run_case(case, transport, remaining, *, trace=None):
     if case.preferred:
         correct_path &= calls == [JEV, GEMINI] and preferred == case.preferred
     if case.id == "fallback":
-        correct_path &= (calls == [JEV, GEMINI] and outcome.message.startswith(GEMINI)
+        correct_path &= (calls == [JEV, GEMINI] and outcome.message.startswith(router.ADVICE + GEMINI)
                          and bool(outcome.notice) and errors == ["timeout"])
     complete = not outcome.failed and actual is not None and "request_limit" not in errors
     return {"id": case.id, "expected": case.expected, "actual": actual, "models": calls,

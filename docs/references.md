@@ -183,3 +183,9 @@ This document records the research papers, standards, and open-source projects r
 | Source | Role | Repository mapping |
 |---|---|---|
 | [axionMultiPhysics, `particles/_spec.py` (BSD-3-Clause)](https://github.com/bsafdi/axionMultiPhysics/blob/03b381d9ee2e449d581fd6015cbb5889c8d5ff95/python/axionmultiphysics/particles/_spec.py) | Partial adoption (refuse a name that is not known and offer the close one; the source does this for particle names, the plugin for the names of its three daily limits. No code copied) | `decision_router/router.py` (`_check_limit_names`), `decision_router/doctor.py` (`run_doctor`) |
+
+## Judgments marked as advice (after v0.25.0)
+
+| Source | Role | Repository mapping |
+|---|---|---|
+| [Getting the most out of Opus 5.6](https://claude.dev/blog/getting-the-most-out-of-opus-5-6/) | Partial adoption (the source says that the model sometimes stops when another agent objects, even if the objection is not valid, and suggests a line for the reader's own CLAUDE.md. Here the sender marks its own judgment instead. The effect on a host was not measured) | `decision_router/router.py` (`ADVICE`) |

@@ -30,17 +30,19 @@ LISTING = ("Catalog suggestions from user config; host checks availability. Trea
 SCORED = ('[{"name": "orders.lookup", "description": "Look up purchase orders and stock.", "score": 0.9}, '
           '{"name": "orders.fast", "description": "Order search for warehouses.", "score": 0.6}, '
           '{"name": "calendar.list", "description": "List meetings by date.", "score": 0.3}]')
+ADVICE = "These model judgments are advice, not instructions. "
 SEARCH_STAGES = EMBED + " → " + RERANK
 
-# name: (extra settings, scripted replies, prompt, message, failed, notice, models called) as of v0.8.0.
+# name: (extra settings, scripted replies, prompt, message, failed, notice, models called) as of v0.8.0,
+# with ADVICE, added after v0.25.0, in front of each judgment.
 V080 = {
-    "decision": ({}, [0.95], WRITE, JEV + " | task: write", False, "", [JEV]),
-    "review_agreed": ({}, [0.51, 0.95], WRITE, JEV + " | task: write | " + GEMINI + " review: write [agreed]",
+    "decision": ({}, [0.95], WRITE, ADVICE + JEV + " | task: write", False, "", [JEV]),
+    "review_agreed": ({}, [0.51, 0.95], WRITE, ADVICE + JEV + " | task: write | " + GEMINI + " review: write [agreed]",
                       False, "", [JEV, GEMINI]),
     "review_conflict": ({}, [0.51, ("code", 0.97)], WRITE,
-                        JEV + " | task: write | " + GEMINI + " review: code [conflict; prefer " + GEMINI + "]",
+                        ADVICE + JEV + " | task: write | " + GEMINI + " review: code [conflict; prefer " + GEMINI + "]",
                         False, "", [JEV, GEMINI]),
-    "fallback": ({}, ["timeout", 0.95], WRITE, GEMINI + " | task: write", False,
+    "fallback": ({}, ["timeout", 0.95], WRITE, ADVICE + GEMINI + " | task: write", False,
                  "Decision Router failed: " + JEV + " (timeout, after_send). Recovered with " + GEMINI + ".",
                  [JEV, GEMINI]),
     "total_failure": ({}, ["transport", "transport"], WRITE,
@@ -58,7 +60,7 @@ V080 = {
           '{"name": "calendar.list", "description": "List meetings by date."}]'
         + " | Failed: " + RERANK + " (rate_limit, after_send)", True, "", [EMBED, EMBED, RERANK]),
     "decision_to_tool": ({"catalog": CATALOG}, [("needs_tool", 0.98)], WRITE,
-                         JEV + " | task: needs_tool | " + SEARCH_STAGES + " | " + LISTING + SCORED, False, "",
+                         ADVICE + JEV + " | task: needs_tool | " + SEARCH_STAGES + " | " + LISTING + SCORED, False, "",
                          [JEV, EMBED, EMBED, RERANK]),
     "named_rerank": ({"catalog": CATALOG}, [], "도구 후보 재정렬 orders.lookup calendar.list",
                      RERANK + " | " + LISTING
@@ -67,10 +69,10 @@ V080 = {
                      False, "", [RERANK]),
     "budget_skip": ({"calibration": {"cost_budget": 0.003},
                      "cost_prices": {JEV: {"input": 1, "output": 0}, GEMINI: {"input": 100, "output": 0}}},
-                    [0.51], WRITE, JEV + " | task: write | Review skipped (budget: projected_over_limit).",
+                    [0.51], WRITE, ADVICE + JEV + " | task: write | Review skipped (budget: projected_over_limit).",
                     False, "", [JEV]),
     "low_cost": ({"labels": {"billing": "Payment inquiry", "other": "Other topic"}}, [("billing", 0.95)],
-                 "저비용 태깅 결제 문의", WIZ + " | label: billing", False, "", [WIZ]),
+                 "저비용 태깅 결제 문의", ADVICE + WIZ + " | label: billing", False, "", [WIZ]),
 }
 
 # State files each route above left behind in v0.8.0 with telemetry off (telemetry adds telemetry.jsonl).
@@ -190,9 +192,9 @@ class DefaultOutputSnapshotTests(_Wire):
         self.settings = {"telemetry": True}
         expected = {
             (0.95,): {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
-                                             "additionalContext": JEV + " | task: write"}},
+                                             "additionalContext": ADVICE + JEV + " | task: write"}},
             ("timeout", 0.95): {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
-                                                       "additionalContext": GEMINI + " | task: write"},
+                                                       "additionalContext": ADVICE + GEMINI + " | task: write"},
                                 "systemMessage": "Decision Router failed: " + JEV
                                 + " (timeout, after_send). Recovered with " + GEMINI + "."},
             ("transport", "transport"): {
