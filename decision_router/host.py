@@ -100,6 +100,14 @@ def _identity(value):
     return value
 
 
+def _session_key(host, payload):
+    """Opaque key of the host session, or "" when the host did not name one."""
+    try:
+        return _digest(host, _identity(payload.get("conversationId" if host == "agy" else "session_id"))).hex()
+    except ValueError:
+        return ""
+
+
 def _claim(db, key, now):
     db.execute("CREATE TABLE IF NOT EXISTS submissions (id BLOB PRIMARY KEY, touched INTEGER)")
     db.execute("CREATE INDEX IF NOT EXISTS submission_age ON submissions(touched)")
@@ -204,7 +212,9 @@ def handle(host, payload, route):
             return output(host, "Decision router could not identify the start of a submission.", True)
         warning = "Decision router could not track this submission. A redelivery may repeat the call."
     try:
-        outcome = route(prompt)
+        outcome = route(prompt, session=_session_key(host, payload))
+        if getattr(outcome, "silent", False):
+            return {}  # The same empty result as for a redelivered submission.
         warning = " ".join(filter(None, (warning, getattr(outcome, "notice", ""))))
         return output(host, outcome.message, outcome.failed, warning)
     except Exception:

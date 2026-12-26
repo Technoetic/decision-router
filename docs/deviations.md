@@ -548,10 +548,16 @@ is opt-in and off by default (`intervention_guard: false`,
 - **Differs**: the router is a per-submission hook, so there is no proactive
   push, no personal memory store and no implicit-preference extraction; those
   belong to the host and to agentic-vault. The guard keys on an HMAC digest
-  of the prepared state and question kind under the existing local salt, so
-  no prompt text is stored, and a reworded repeat is a new issue. Explicit
-  user requests bypass suppression. Resolved marks come only from review
-  agreement or tiebreaker consensus and always expire. Profile freshness is
+  of the host session, the exact request, the prepared state and the question
+  kind under the existing local salt, so neither prompt text nor a session ID
+  is stored, and a reworded repeat is a new issue. (Up to v0.26.0 the digest
+  held only the prepared state and question kind. In default mode those are
+  intent markers, so unrelated requests, also from other sessions, counted as
+  repeats.) A suppressed repeat returns an empty hook result; without a
+  session nothing is suppressed, and a submission that failed is not recorded.
+  Explicit user requests bypass suppression.
+  Resolved marks come only from review agreement or tiebreaker consensus and
+  always expire. Profile freshness is
   reported by `doctor` and `evaluate`, never enforced by deleting or
   disabling a profile; the recency refit discounts older rows exponentially
   and still has to win the existing validation discipline.
