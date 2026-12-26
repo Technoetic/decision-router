@@ -126,7 +126,7 @@ $$
 
 기본 파일은 사용자 홈의 `.decision-router/config.json`입니다. 다른 파일을 사용하려면 `DR_CONFIG`에 절대 경로를 지정하세요. 기존 `v0.4.0`~`v0.14.0` 경로(`.agentic-vault-decision-router/config.json`)·환경변수(`AVDR_CONFIG`, `AVDR_STATE_DIR`)와 `v0.3.0` 이하 경로(`.agentic-vault-prompt-router/config.json`)·환경변수(`AVPR_CONFIG`, `AVPR_STATE_DIR`)도 하위 호환 폴백으로 자동 인식합니다. 저장소를 열어도 그 안의 설정이나 스킬은 자동으로 전송되지 않습니다. 설정 값이 허용 범위를 벗어나면 하루 상한만 남기고 나머지 설정을 모두 쓰지 않은 채 기본 라우팅으로 진행하면서, 어느 키가 어떤 값을 받는지 알립니다. 입력한 값이나 직접 적은 이름(분류표 이름, 도구 이름, 모델 이름 키)은 알림에 넣지 않습니다. 정해 둔 하루 상한을 적용할 수 없으면 아무것도 보내지 않습니다([하루 상한과 잘못된 설정](#하루-상한과-잘못된-설정)).
 
-`catalog`의 항목 하나가 잘못됐을 때는 그 항목만 빼고 나머지 도구와 설정을 그대로 씁니다. 하루 상한도 유지됩니다. 제출할 때마다 `Decision Router skipped 1 catalog entry: 3 (name). The other settings apply.`처럼 뺀 항목의 순번(1부터)과 잘못된 부분을 알립니다. 부분은 `entry`(객체가 아님), `name`, `description`, `examples`, `body`, `duplicate`(앞에 같은 이름이 있음), `limit`(유효한 도구 128개를 넘음) 중 하나입니다. 비밀값이 섞인 항목일 수 있어 내용은 보여 주지 않습니다. `catalog`가 목록이 아니면 다른 설정이 잘못됐을 때와 같이 하루 상한만 남깁니다.
+`catalog`의 항목 하나가 잘못됐을 때는 그 항목만 빼고 나머지 도구와 설정을 그대로 씁니다. 하루 상한도 유지됩니다. 제출할 때마다(`intervention_guard`가 억제한 반복은 빼고) `Decision Router skipped 1 catalog entry: 3 (name). The other settings apply.`처럼 뺀 항목의 순번(1부터)과 잘못된 부분을 알립니다. 부분은 `entry`(객체가 아님), `name`, `description`, `examples`, `body`, `duplicate`(앞에 같은 이름이 있음), `limit`(유효한 도구 128개를 넘음) 중 하나입니다. 비밀값이 섞인 항목일 수 있어 내용은 보여 주지 않습니다. `catalog`가 목록이 아니면 다른 설정이 잘못됐을 때와 같이 하루 상한만 남깁니다.
 
 도구 이름은 64자까지 쓸 수 있습니다. `mcp__github__add_reply_to_pull_request_comment`처럼 30자가 넘어도 `_`나 `-`로 이은 평범한 낱말이면 받습니다. 낱말은 20자 이하의 영문이고 끝에 숫자가 두 개까지 붙을 수 있습니다. 30자 이상 이어진 이름 가운데 이 모양이 아닌 것은 비밀키로 보고 뺍니다. 예를 들어 `mcp__atlassian__getTransitionsForJiraIssue`처럼 20자를 넘는 낱말이나 UUID가 든 이름입니다.
 

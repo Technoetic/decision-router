@@ -555,7 +555,8 @@ is opt-in and off by default (`intervention_guard: false`,
   intent markers, so unrelated requests, also from other sessions, counted as
   repeats.) A suppressed repeat returns an empty hook result; without a
   session nothing is suppressed, and a submission that failed is not recorded.
-  Explicit user requests bypass suppression.
+  Explicit user requests bypass suppression. So does a submission that reports
+  a changed tool catalog, and it drops what was recorded about the request.
   Resolved marks come only from review agreement or tiebreaker consensus and
   always expire. Profile freshness is
   reported by `doctor` and `evaluate`, never enforced by deleting or

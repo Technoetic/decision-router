@@ -1218,8 +1218,12 @@ def _route(item, settings, policy, client, records, labels, examples, meta, aux=
     guard_digest = None
     if policy.intervention_guard is not None and not (precise or cheap or wants_pplx):
         guard_digest = intervention_module.issue_digest(*aux.get("issue", ("", "")), state, qid)
-        suppressed = (None if meta.get("catalog_digest_changed")
-                      else intervention_module.check(guard_digest, policy.intervention_guard))
+        if meta.get("catalog_digest_changed"):
+            # The new outcome replaces the old one, even when it fails and is not recorded.
+            intervention_module.forget(guard_digest)
+            suppressed = None
+        else:
+            suppressed = intervention_module.check(guard_digest, policy.intervention_guard)
         if suppressed:
             meta["intervention_suppressed"] = suppressed
             meta["abstained"] = True

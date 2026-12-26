@@ -11,8 +11,10 @@ tiebreaker consensus) and before that mark expires, stays silent with no
 remote call. A different request, another session or an unknown session is
 never a repeat. Neither the request text nor the session ID is stored; only
 the HMAC digest, timestamps and counters are. Explicit user requests
-(precision review, budget tagging, named model) bypass the guard in the
-router, so suppression can only silence unrequested repeats.
+(precision review, budget tagging, PPLX by name) bypass the guard in the
+router, so suppression can only silence unrequested repeats. A submission
+that failed is not recorded. One that reports a changed tool catalog is
+routed again, and what was recorded about the request before is dropped.
 """
 
 from contextlib import closing
@@ -153,6 +155,17 @@ def record_intervention(digest: str | None, *, now: float | None = None) -> None
                     "DELETE FROM interventions WHERE digest IN ("
                     "SELECT digest FROM interventions ORDER BY last_intervened ASC LIMIT ?)",
                     (count - MAX_ENTRIES,))
+    except (sqlite3.Error, OSError, ValueError, TypeError):
+        pass
+
+
+def forget(digest: str | None) -> None:
+    """Drop what was recorded about this request, so an older result cannot silence it."""
+    if not digest:
+        return
+    try:
+        with closing(_open_db()) as db, db:
+            db.execute("DELETE FROM interventions WHERE digest=?", (digest,))
     except (sqlite3.Error, OSError, ValueError, TypeError):
         pass
 
