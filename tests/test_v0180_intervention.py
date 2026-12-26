@@ -98,6 +98,18 @@ class InterventionLedgerTests(_Isolated):
         self.assertNotEqual(intervention.issue_digest("sessionr", "equest", "state", "task"), digest)
         self.assertIsNotNone(intervention.issue_digest("session", "\ud83d", "state", "task"))
 
+    def test_forget_drops_one_request_and_never_raises(self):
+        config = intervention.InterventionConfig()
+        first, second = (intervention.issue_digest("session", text, "state", "task") for text in ("one", "two"))
+        for digest in (first, second):
+            intervention.record_intervention(digest)
+        intervention.forget(first)
+        self.assertIsNone(intervention.check(first, config))
+        self.assertEqual(intervention.check(second, config), "cooldown")
+        (self.state / "intervention.sqlite3").write_bytes(b"not a database" * 100)
+        intervention.forget(second)
+        intervention.forget(None)
+
     def test_simulate_reports_suppression_and_missed(self):
         config = intervention.InterventionConfig(cooldown_seconds=900.0,
                                                  resolved_ttl_seconds=3600.0)
