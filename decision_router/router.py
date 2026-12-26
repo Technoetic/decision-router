@@ -1242,8 +1242,7 @@ def _route(item, settings, policy, client, records, labels, examples, meta, aux=
         if can_cache:
             cache.cache_put(model, state, questions, first, ttl=policy.decision_cache_ttl, cal_tag=cal_tag)
 
-    if guard_digest:
-        intervention_module.record_intervention(guard_digest)
+    meta["_issue"] = guard_digest
 
     # From here on, model is the actual responder. Preserve the requested arm
     # separately for fallback notices. Never let it stand in for a reviewer.
@@ -1461,7 +1460,7 @@ def _route(item, settings, policy, client, records, labels, examples, meta, aux=
                         cal_tag=cal_tag, delta=policy.decision_cache_delta,
                     )
                 if guard_digest and tie["consensus"]:
-                    intervention_module.mark_resolved(guard_digest, policy.intervention_guard)
+                    meta["_issue_resolved"] = True
                 if not tie["meta_verified"]:
                     return Outcome(detail)
                 decision = {model: first, GEMINI: second, third: third_ans}[tie["preferred"]]
@@ -1471,7 +1470,7 @@ def _route(item, settings, policy, client, records, labels, examples, meta, aux=
                                             matched=arb["agreed"], cal_tag=cal_tag,
                                             delta=policy.decision_cache_delta)
             if guard_digest and arb["agreed"]:
-                intervention_module.mark_resolved(guard_digest, policy.intervention_guard)
+                meta["_issue_resolved"] = True
             if not arb["meta_verified"]:
                 return Outcome(detail)
             if arb["preferred"] == GEMINI:
@@ -1859,6 +1858,11 @@ def route(prompt, session=""):
             result = _route(item, settings, policy, client, records, labels, examples, meta, aux)
             if result.silent:
                 return result
+            if meta.get("_issue") and not result.failed:
+                # A failed review or tool search is not recorded, so sending the request again retries it.
+                intervention_module.record_intervention(meta["_issue"])
+                if meta.get("_issue_resolved"):
+                    intervention_module.mark_resolved(meta["_issue"], policy.intervention_guard)
             meta["failed"] = bool(warning) or result.failed
             if policy.circuit_failure_threshold > 0:
                 if result.failed and meta.get("error_code"):

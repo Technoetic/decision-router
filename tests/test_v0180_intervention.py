@@ -115,7 +115,7 @@ class _RouterHarness(_Isolated):
         self.settings = {"intervention_guard": {"enabled": True, "cooldown_seconds": 900,
                                                 "resolved_ttl_seconds": 3600}}
         self.calls = []
-        self.confidence = 0.95
+        self.confidence, self.choice, self.failing = 0.95, "code", ()
         for mock in (patch.object(catalog, "config", side_effect=lambda: self.settings),
                      patch.object(providers, "_exchange", side_effect=self._exchange)):
             mock.start()
@@ -124,9 +124,11 @@ class _RouterHarness(_Isolated):
     def _exchange(self, origin, path, key, body, deadline):
         payload = json.loads(body)
         self.calls.append(payload["model"])
+        if payload["model"] in self.failing or "questions" not in payload:
+            raise providers.ProviderError("timeout", stage="after_send")
         qid, question = next(iter(payload["questions"].items()))
         return {"model": payload["model"],
-                "answers": {qid: _choice_answer(question, "code", self.confidence)},
+                "answers": {qid: _choice_answer(question, self.choice, self.confidence)},
                 "usage": {"input_tokens": 200, "output_tokens": 0}}
 
 
@@ -180,6 +182,20 @@ class InterventionRouterTests(_RouterHarness):
         self.assertTrue(router.route("사과 메일 초안 써 줘", session="A").silent)
         self.assertIn("[agreed]", router.route("블로그 글 다듬어 줘", session="A").message)
         self.assertEqual(len(self.calls), 4)
+
+    def test_request_that_failed_can_be_sent_again(self):
+        prompt = "사과 메일 초안 써 줘"
+        self.confidence, self.failing = 0.4, (providers.GEMINI,)
+        for _ in range(2):  # The review fails after the first model answered.
+            outcome = router.route(prompt, session="A")
+            self.assertIn("Review failed", outcome.message)
+        self.failing, self.choice = (), "needs_tool"
+        for _ in range(2):  # The review agrees, then the tool search it leads to fails.
+            outcome = router.route(prompt, session="A")
+            self.assertIn("Tool search failed", outcome.message)
+        self.choice = "code"
+        self.assertFalse(router.route(prompt, session="A").silent)
+        self.assertTrue(router.route(prompt, session="A").silent)
 
     def test_changed_catalog_notice_is_not_lost_to_a_repeat(self):
         self.settings["catalog_digest"] = True

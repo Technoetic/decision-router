@@ -554,7 +554,8 @@ is opt-in and off by default (`intervention_guard: false`,
   held only the prepared state and question kind. In default mode those are
   intent markers, so unrelated requests, also from other sessions, counted as
   repeats.) A suppressed repeat returns an empty hook result; without a
-  session nothing is suppressed. Explicit user requests bypass suppression.
+  session nothing is suppressed, and a submission that failed is not recorded.
+  Explicit user requests bypass suppression.
   Resolved marks come only from review agreement or tiebreaker consensus and
   always expire. Profile freshness is
   reported by `doctor` and `evaluate`, never enforced by deleting or
