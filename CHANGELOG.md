@@ -4,6 +4,24 @@ Release notes for each version live in [`docs/releases/`](docs/releases/).
 This file is an index; the linked note is the record of what changed, what
 was verified, and what the limits are.
 
+## v0.28.0
+
+- Added `boundaries` (off by default): action-class approval boundaries
+  declared in a TOML file, evaluated by a deterministic sentinel before any
+  remote call (deny -> ask -> allow -> default deny). Deny silences the
+  router; ask attaches an approval-required notice. The hook cannot block
+  host tool execution. An unreadable file fails closed to deny.
+- Added `remindability` (off by default): open-loop and already-resolved
+  checks beside the main judgment, plus a sent ledger that suppresses the
+  same point sent again in different words. Only keyed fingerprints are
+  stored, never request text.
+- Added a silence-is-correct evaluation harness (`silence_harness` in
+  `evaluate`): 28 hand-written failure pairs, silence majority, scored for
+  precision/recall, false-alarm rate and early/late/repeat timing errors.
+  No dataset is vendored.
+- Nothing changes while both settings are off.
+- [Release notes](docs/releases/v0.28.0.md)
+
 ## v0.27.0
 
 - `intervention_guard` (off by default) now silences only the same request sent

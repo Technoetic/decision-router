@@ -1,6 +1,6 @@
 # References
 
-This document records the research papers, standards, and open-source projects referenced by `decision-router` (v0.27.0, formerly `agentic-vault-decision-router` and `agentic-vault-prompt-router`). All runtime code uses Python 3.10+ standard library only; entries below represent algorithmic inspirations, evaluation baselines, and security standards rather than runtime dependencies or copied code. Reported metrics from cited works are not claimed for this plugin. A role of "design background", "threat model", "caveat" or "documented limitation" means the source shaped a decision or a warning and that its method is not implemented here. For every row marked "Adopted" or "Partial adoption", [deviations.md](deviations.md) records where the code differs from the source.
+This document records the research papers, standards, and open-source projects referenced by `decision-router` (v0.28.0, formerly `agentic-vault-decision-router` and `agentic-vault-prompt-router`). All runtime code uses Python 3.10+ standard library only; entries below represent algorithmic inspirations, evaluation baselines, and security standards rather than runtime dependencies or copied code. Reported metrics from cited works are not claimed for this plugin. A role of "design background", "threat model", "caveat" or "documented limitation" means the source shaped a decision or a warning and that its method is not implemented here. For every row marked "Adopted" or "Partial adoption", [deviations.md](deviations.md) records where the code differs from the source.
 
 ## Calibration, Cascading, and Escalation Verification
 
@@ -189,3 +189,13 @@ This document records the research papers, standards, and open-source projects r
 | Source | Role | Repository mapping |
 |---|---|---|
 | [Getting the most out of Opus 5.6](https://claude.dev/blog/getting-the-most-out-of-opus-5-6/) | Partial adoption (the source says that the model sometimes stops when another agent objects, even if the objection is not valid, and suggests a line for the reader's own CLAUDE.md. Here the sender marks its own judgment instead. The effect on a host was not measured) | `decision_router/router.py` (`ADVICE`) |
+
+## Action boundaries, remindability, silence evaluation (v0.28.0)
+
+| Source | Role | Repository mapping |
+|---|---|---|
+| [AgentSpec (arXiv:2503.18666)](https://arxiv.org/abs/2503.18666) | Partial adoption (trigger -> check -> enforce rules declared as readable data, priority deny -> require approval -> allow -> default deny. No code licence was confirmed, so pattern only; no code or dependency used) | `decision_router/boundaries.py`, `decision_router/router.py` (sentinel before the remote call) |
+| [MemoProAgent (Zeng et al., arXiv:2610.22671)](https://arxiv.org/abs/2610.22671) | Partial adoption (remindability gate: open loop, already resolved, duplicate of a point already sent; timing errors counted as early/late/repeat. Code licence unconfirmed, pattern only) | `decision_router/intervention.py` (`remindability_questions`, `remindability_verdict`, sent ledger), `decision_router/silence_eval.py` |
+| [ProactiveBench (arXiv:2410.12361)](https://arxiv.org/abs/2410.12361) | Design background (accept / reject / reject-all labels so silence is scored, not only intervention) | `decision_router/silence_eval.py` |
+| [LongMemEval](https://github.com/xiaowu0162/LongMemEval) | Design background (distractor, knowledge-update and abstention case shapes. MIT, but its distractor corpus is not redistributed; every corpus case here is hand-written synthetic data) | `decision_router/silence_eval.py` |
+| Proactive-agent design discussion (티타임즈TV, 강수진 박사, 2026-12-25, https://www.youtube.com/watch?v=E-gf_s1dJ-c) | Design background (action-boundary declarations, silence-by-default two-stage gate, sent-notification ledger, failure-case corpus. Figures in the discussion are attributed on screen to the sources above; no code used) | `decision_router/boundaries.py`, `decision_router/intervention.py`, `decision_router/silence_eval.py` |

@@ -75,7 +75,8 @@ def _every_setting():
     models = ["typesafe/jev-latest", "google/gemini-decision-1", "perplexity/pplx-decider-v1.3"]
     priced = [*models, "bizrouter/wiz", "bizrouter/opentoolsearch-embed-0.6b", "bizrouter/opentoolsearch-rerank-0.6b"]
     return {
-        "allow_selected_text": True, "bandit": {"enabled": True}, "budget_pacing": {"enabled": True},
+        "allow_selected_text": True, "bandit": {"enabled": True},
+        "boundaries": {"enabled": True, "path": "boundaries.toml"}, "budget_pacing": {"enabled": True},
         "calibration": {"quality_dial": "quality"},
         "catalog": [{"name": "orders.find", "description": "Find an order", "examples": ["find order"]},
                     {"name": "calendar.list", "description": "List events", "body": "Events of one day."}],
@@ -89,7 +90,7 @@ def _every_setting():
         "first_attempt_seconds": 3, "fusion": "convex", "fusion_alpha": 0.4, "hubness_norm": "csls",
         "hybrid_search": True, "intervention_guard": {"enabled": True},
         "labels": {"orders": "Order questions", "other": "Anything else"}, "low_cost_tagging": True,
-        "ood_escalate": True, "report_detail": True, "report_egress": True, "report_verification": True,
+        "ood_escalate": True, "remindability": {"enabled": True}, "report_detail": True, "report_egress": True, "report_verification": True,
         "require_model_attempt": True, "rerank_max_results": 3, "rerank_min_gap_ratio": 0.5, "rerank_min_score": 0,
         "rrf_k": 60, "sanitize_selected_text": True, "score_axes": True, "score_bands": {"high": 1, "medium": 0},
         "shadow_policy": {"enabled": True}, "specialty_routing": True, "telemetry": True,

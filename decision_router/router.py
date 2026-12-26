@@ -10,7 +10,7 @@ import re
 import time
 import unicodedata
 
-from . import (bandit as bandit_module, cache, calibration, catalog, code_search as code_search_module, inputs as inputs_module,
+from . import (bandit as bandit_module, boundaries as boundaries_module, cache, calibration, catalog, code_search as code_search_module, inputs as inputs_module,
                intervention as intervention_module, shadow as shadow_module)
 from .calibration import CalibrationConfig, SettingError
 from .inputs import EXCERPT, contains_private, prepare, requested, script_class
@@ -114,6 +114,9 @@ class Policy:
     intervention_guard: intervention_module.InterventionConfig | None = None
     # Opt-in: ask Jev one yes/no question per candidate instead of reranking (off by default).
     tool_need_check: bool = False
+    # Opt-in v0.28.0: declared action boundaries + sentinel, remindability gate (None = off).
+    boundaries: boundaries_module.BoundariesConfig | None = None
+    remindability: intervention_module.RemindabilityConfig | None = None
 
 
 MAX_DAILY_CALLS = 100_000
@@ -256,13 +259,13 @@ def _policy_uses_pplx(policy: Policy) -> bool:
 # at another key only when it may be a misspelled daily limit (see _check_limit_names).
 # tests/test_v0200_settings_keys.py compares this list with the code.
 SETTINGS_KEYS = frozenset({
-    "allow_selected_text", "bandit", "budget_pacing", "calibration", "catalog", "catalog_digest",
+    "allow_selected_text", "bandit", "boundaries", "budget_pacing", "calibration", "catalog", "catalog_digest",
     "catalog_lint", "circuit_allowed_fails", "circuit_cooldown_seconds", "circuit_failure_threshold",
     "code_search", "conflict_tiebreaker", "content_key_order", "cost_prices", "daily_bucket_caps",
     "daily_call_cap", "daily_cost_cap_usd", "decision_cache_delta", "decision_cache_ttl", "decision_model",
     "exact_name_fast_path", "fallback_models", "familiarity", "first_attempt_seconds", "fusion",
     "fusion_alpha", "hubness_norm", "hybrid_search", "intervention_guard", "labels", "low_cost_tagging",
-    "ood_escalate", "report_detail", "report_egress", "report_verification", "require_model_attempt",
+    "ood_escalate", "remindability", "report_detail", "report_egress", "report_verification", "require_model_attempt",
     "rerank_max_results", "rerank_min_gap_ratio", "rerank_min_score", "rrf_k", "sanitize_selected_text",
     "score_axes", "score_bands", "shadow_policy", "specialty_routing", "telemetry", "tool_adjust",
     "tool_need_check", "tool_provenance", "usage_boost_cap",
@@ -567,6 +570,8 @@ def _policy(settings) -> Policy:
         content_key_order=content_key_order,
         intervention_guard=intervention_module.load_config(settings),
         tool_need_check=_opt_bool("tool_need_check", False),
+        boundaries=boundaries_module.load_config(settings),
+        remindability=intervention_module.load_remindability_config(settings),
     )
 
 
@@ -1211,6 +1216,28 @@ def _route(item, settings, policy, client, records, labels, examples, meta, aux=
         state = _label_state(item)
     cal_tag = _cal_fingerprint(policy.calibration)
 
+    # Opt-in boundary sentinel (v0.28.0): declared action boundaries are
+    # evaluated deterministically before any remote call. Deny silences this
+    # router; ask proceeds with an approval notice. The hook cannot block
+    # host tool execution, so this governs intervention only.
+    boundary_ask = None
+    if policy.boundaries is not None:
+        verdict = boundaries_module.evaluate(policy.boundaries, item.signals)
+        boundaries_module.record_verdict(item.signals, verdict)
+        meta["boundary"] = verdict
+        if verdict["enforce"] == "deny":
+            meta["boundary_suppressed"] = verdict["rule"]
+            meta["abstained"] = True
+            meta.setdefault("_skipped", {})[model] = "boundary_deny"
+            return Outcome("", silent=True)
+        if verdict["enforce"] == "ask":
+            boundary_ask = verdict["rule"]
+
+    # Opt-in remindability gate (v0.28.0): extra typed questions beside the
+    # main judgment; the gate verdict is applied after the first answer.
+    if policy.remindability is not None:
+        questions = {**questions, **intervention_module.remindability_questions()}
+
     # Opt-in intervention guard: the same request again in the same session,
     # inside the cooldown or after it was marked resolved, stays silent with
     # no remote call. Explicit requests always bypass it, and so does a
@@ -1232,7 +1259,7 @@ def _route(item, settings, policy, client, records, labels, examples, meta, aux=
 
     # A cached result may stand in for a fresh call only with explicit opt-out.
     can_cache = (not policy.require_model_attempt and policy.decision_cache_ttl > 0
-                 and not item.selected)
+                 and not item.selected and policy.remindability is None)
     first = None
     if can_cache:
         first = cache.cache_get(model, state, questions, cal_tag=cal_tag, delta=policy.decision_cache_delta)
@@ -1247,6 +1274,23 @@ def _route(item, settings, policy, client, records, labels, examples, meta, aux=
             cache.cache_put(model, state, questions, first, ttl=policy.decision_cache_ttl, cal_tag=cal_tag)
 
     meta["_issue"] = guard_digest
+
+    if policy.remindability is not None:
+        # The gate runs on the first answer, before any review escalation:
+        # a closed loop, an already-resolved issue or a point already sent
+        # stays silent and spends no further calls.
+        choice = first.get("choice") if isinstance(first, dict) else None
+        fingerprint = intervention_module.semantic_fingerprint(
+            aux.get("issue", ("", ""))[0], item.signals, qid, choice or _render(first))
+        duplicate_of = intervention_module.check_sent(fingerprint, policy.remindability)
+        gate = intervention_module.remindability_verdict(
+            answers, item.signals, duplicate_of=duplicate_of)
+        meta["remindability"] = gate
+        if not gate["intervene"]:
+            meta["remindability_suppressed"] = gate["reasons"]
+            meta["abstained"] = True
+            return Outcome("", silent=True)
+        meta["_sent_fingerprint"] = fingerprint
 
     # From here on, model is the actual responder. Preserve the requested arm
     # separately for fallback notices. Never let it stand in for a reviewer.
@@ -1276,6 +1320,8 @@ def _route(item, settings, policy, client, records, labels, examples, meta, aux=
             eff_threshold = base_threshold
             eff_source = base_source
     detail = f"{ADVICE}{model} | {qid}: {_render(first)}"
+    if boundary_ask:
+        detail += f" | [boundary: ask ({boundary_ask}) — approval required before acting]"
     if policy.report_detail:
         rule = ((eff_threshold, eff_source) if reviewable else None)
         detail += _strength_note(first, model, cal, rule, _no_review_reason(model, fell_back))
@@ -1862,6 +1908,8 @@ def route(prompt, session=""):
             result = _route(item, settings, policy, client, records, labels, examples, meta, aux)
             if result.silent:
                 return result
+            if meta.get("_sent_fingerprint") and not result.failed:
+                intervention_module.record_sent(meta["_sent_fingerprint"])
             if meta.get("_issue") and not result.failed:
                 # A failed review or tool search is not recorded, so sending the request again retries it.
                 intervention_module.record_intervention(meta["_issue"])

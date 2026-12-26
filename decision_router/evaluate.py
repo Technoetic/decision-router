@@ -18,7 +18,7 @@ import tempfile
 import time
 from unittest.mock import patch
 
-from . import (bandit, cache, calibration, catalog, certify, code_search, evidence, fit_profile, host, inputs, intervention,
+from . import (bandit, boundaries, cache, calibration, catalog, certify, code_search, evidence, fit_profile, host, inputs, intervention, silence_eval,
                monitor, providers, router, shadow)
 from .host import state_db_path
 from .providers import EMBED, GEMINI, JEV, RERANK, WIZ
@@ -995,6 +995,37 @@ def _eval_intervention_guard() -> dict:
     }
 
 
+def _eval_silence_harness() -> dict:
+    """Boundary sentinel + remindability gate over the failure-pair corpus (v0.28.0).
+
+    Also exercises the sent ledger: the same semantic fingerprint is a
+    duplicate inside the TTL and free again after it, and an unreadable
+    boundaries file fails closed to deny.
+    """
+    corpus = silence_eval.run_corpus()
+    config = intervention.RemindabilityConfig(sent_ttl_seconds=3600.0)
+    with tempfile.TemporaryDirectory() as tmp:
+        with patch.dict(os.environ, {"DR_STATE_DIR": tmp}, clear=False):
+            fingerprint = intervention.semantic_fingerprint(
+                "session", {"code or tests"}, "task", "code")
+            paraphrase = intervention.semantic_fingerprint(
+                "session", {"code or tests"}, "task", "code")
+            intervention.record_sent(fingerprint, now=1000.0)
+            duplicate = intervention.check_sent(paraphrase, config, now=1100.0)
+            after_ttl = intervention.check_sent(paraphrase, config, now=1000.0 + 3601.0)
+            unreadable = boundaries.load_config(
+                {"boundaries": {"enabled": True, "path": str(Path(tmp) / "missing.toml")}})
+            fail_closed = boundaries.evaluate(unreadable, {"code or tests"})
+    return {
+        **corpus,
+        "duplicate_suppressed": duplicate == fingerprint,
+        "sent_ttl_expiry_reintervenes": after_ttl is None,
+        "unreadable_boundaries_fail_closed": fail_closed["enforce"] == "deny",
+        "all_pass": (corpus["all_pass"] and duplicate == fingerprint and after_ttl is None
+                     and fail_closed["enforce"] == "deny"),
+    }
+
+
 def _eval_temporal_update() -> dict:
     """Update/time cases (v0.18.1): changed catalog text and expired decisions.
 
@@ -1373,6 +1404,7 @@ def run_evaluation(dataset_path: Path = DEFAULT_DATASET) -> dict:
     dial = _eval_quality_dial(data["calibration_cascade"])
     vcache = _eval_verified_cache()
     guard = _eval_intervention_guard()
+    silence = _eval_silence_harness()
     temporal = _eval_temporal_update()
     certified = _eval_certified_threshold(data["certified_threshold"], data["calibration_cascade"])
     lint = _eval_description_lint(
@@ -1399,6 +1431,7 @@ def run_evaluation(dataset_path: Path = DEFAULT_DATASET) -> dict:
         and certified["simulation"]["exact_checker"]["rejected"] == 0
         and lint["all_pass"]
         and guard["all_pass"]
+        and silence["all_pass"]
         and temporal["all_pass"]
     )
     return {
@@ -1429,6 +1462,7 @@ def run_evaluation(dataset_path: Path = DEFAULT_DATASET) -> dict:
         "description_lint": lint,
         "perturbation_robustness": perturbation,
         "intervention_guard": guard,
+        "silence_harness": silence,
         "temporal_update": temporal,
     }
 
