@@ -4,6 +4,19 @@ Release notes for each version live in [`docs/releases/`](docs/releases/).
 This file is an index; the linked note is the record of what changed, what
 was verified, and what the limits are.
 
+## v0.27.0
+
+- `intervention_guard` (off by default) now silences only the same request sent
+  again in the same host session. Before, different requests that shared intent
+  markers counted as repeats, also across sessions, and got no judgment.
+  Nothing changes while the setting is off.
+- **With the setting on, more requests reach the models than before**, so calls
+  and cost can rise.
+- A silenced repeat returns an empty hook result instead of a sentence. A
+  submission that failed can be sent again.
+- Not tested: the real API and real host sessions.
+- [Release notes](docs/releases/v0.27.0.md)
+
 ## v0.26.0
 
 - Every result that carries a model's judgment now has one fixed sentence right

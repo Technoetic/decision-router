@@ -1,7 +1,7 @@
 # Decision Router
 
 <div align="center">
-  <a href="https://github.com/Technoetic/decision-router/releases/tag/v0.26.0"><img src="docs/art/release.svg" alt="v0.26.0 릴리스"></a>
+  <a href="https://github.com/Technoetic/decision-router/releases/tag/v0.27.0"><img src="docs/art/release.svg" alt="v0.27.0 릴리스"></a>
   <a href="docs/installation.md"><img src="docs/art/python.svg" alt="Python 3.10 이상 설치 안내"></a>
   <a href="https://github.com/Technoetic/decision-router/actions/workflows/test.yml"><img src="docs/art/checks.svg" alt="GitHub Actions 테스트 결과"></a>
 </div>
@@ -126,7 +126,7 @@ $$
 
 기본 파일은 사용자 홈의 `.decision-router/config.json`입니다. 다른 파일을 사용하려면 `DR_CONFIG`에 절대 경로를 지정하세요. 기존 `v0.4.0`~`v0.14.0` 경로(`.agentic-vault-decision-router/config.json`)·환경변수(`AVDR_CONFIG`, `AVDR_STATE_DIR`)와 `v0.3.0` 이하 경로(`.agentic-vault-prompt-router/config.json`)·환경변수(`AVPR_CONFIG`, `AVPR_STATE_DIR`)도 하위 호환 폴백으로 자동 인식합니다. 저장소를 열어도 그 안의 설정이나 스킬은 자동으로 전송되지 않습니다. 설정 값이 허용 범위를 벗어나면 하루 상한만 남기고 나머지 설정을 모두 쓰지 않은 채 기본 라우팅으로 진행하면서, 어느 키가 어떤 값을 받는지 알립니다. 입력한 값이나 직접 적은 이름(분류표 이름, 도구 이름, 모델 이름 키)은 알림에 넣지 않습니다. 정해 둔 하루 상한을 적용할 수 없으면 아무것도 보내지 않습니다([하루 상한과 잘못된 설정](#하루-상한과-잘못된-설정)).
 
-`catalog`의 항목 하나가 잘못됐을 때는 그 항목만 빼고 나머지 도구와 설정을 그대로 씁니다. 하루 상한도 유지됩니다. 제출할 때마다 `Decision Router skipped 1 catalog entry: 3 (name). The other settings apply.`처럼 뺀 항목의 순번(1부터)과 잘못된 부분을 알립니다. 부분은 `entry`(객체가 아님), `name`, `description`, `examples`, `body`, `duplicate`(앞에 같은 이름이 있음), `limit`(유효한 도구 128개를 넘음) 중 하나입니다. 비밀값이 섞인 항목일 수 있어 내용은 보여 주지 않습니다. `catalog`가 목록이 아니면 다른 설정이 잘못됐을 때와 같이 하루 상한만 남깁니다.
+`catalog`의 항목 하나가 잘못됐을 때는 그 항목만 빼고 나머지 도구와 설정을 그대로 씁니다. 하루 상한도 유지됩니다. 제출할 때마다(`intervention_guard`가 억제한 반복은 빼고) `Decision Router skipped 1 catalog entry: 3 (name). The other settings apply.`처럼 뺀 항목의 순번(1부터)과 잘못된 부분을 알립니다. 부분은 `entry`(객체가 아님), `name`, `description`, `examples`, `body`, `duplicate`(앞에 같은 이름이 있음), `limit`(유효한 도구 128개를 넘음) 중 하나입니다. 비밀값이 섞인 항목일 수 있어 내용은 보여 주지 않습니다. `catalog`가 목록이 아니면 다른 설정이 잘못됐을 때와 같이 하루 상한만 남깁니다.
 
 도구 이름은 64자까지 쓸 수 있습니다. `mcp__github__add_reply_to_pull_request_comment`처럼 30자가 넘어도 `_`나 `-`로 이은 평범한 낱말이면 받습니다. 낱말은 20자 이하의 영문이고 끝에 숫자가 두 개까지 붙을 수 있습니다. 30자 이상 이어진 이름 가운데 이 모양이 아닌 것은 비밀키로 보고 뺍니다. 예를 들어 `mcp__atlassian__getTransitionsForJiraIssue`처럼 20자를 넘는 낱말이나 UUID가 든 이름입니다.
 
@@ -291,7 +291,7 @@ $$
 - `tool_provenance`를 켜면 후보마다 `found_by`가 붙습니다. `dense`는 임베딩 순위만으로, `dense+bm25`는 의도 표지의 핵심어나 선택 구간의 낱말이 BM25 색인에서도 일치한 후보입니다. 직접 지정한 후보는 `named`, 카탈로그 전체를 재정렬한 경우는 `catalog`입니다. 두 근거를 하나의 점수로 합쳐 표시하지 않습니다.
 - `catalog_lint`는 도구 이름과 설명에서 “항상 이 도구를 사용”, “most effective function”처럼 도구를 설명하는 대신 선택하는 쪽에 지시하거나 자신을 최상급으로 내세우는 문구를 찾습니다. `flag`는 해당 후보에 `flags`를 붙이고, `drop`은 임베딩 전에 후보에서 제외한 뒤 제외한 수를 알립니다. 기본값은 `off`입니다.
 - `score_axes: true`(기본 false, via-align 패턴)는 정렬 순서를 바꾸지 않고 각 제안에 관련도 `score`와 길이 보정 점수 `score_z = (score − m(L)) / (0.5 · m(L))`, `len_chars`, `axis_band`를 나란히 붙입니다. `m(L)`은 `score_axes`를 켠 실행에서만 로컬에 쌓는 `(설명 길이, 재정렬 점수)` 표본(숫자만, 최대 500건, `score_axes_samples.json`)에서 만든 선형 보간표이며 표본이 20건 미만이거나 길이 구간이 하나면 `score_z`는 `null`, 밴드는 `unknown`입니다. 밴드는 `score + z` 합을 `score_bands: {"high": …, "medium": …}`와 비교한 3단계(`high`/`medium`/`low`)이고 임계값을 정하지 않으면 `uncalibrated`입니다(via-align의 단백질 점수용 20/12 상수는 이식하지 않았습니다). `score` 순위와 `z` 순위가 어긋나면 `meta.score_axes.disagreement: true`와(`report_detail`이면) 고정 각주가 붙습니다. `meta`에는 숫자와 고정 문자열만 남깁니다.
-- `intervention_guard`(기본 false, 또는 `{"enabled": true, "cooldown_seconds": 900, "resolved_ttl_seconds": 86400}`)는 같은 세션에서 같은 문장을 다시 제출했을 때만 반복 개입을 억제합니다. 문장이 조금이라도 다르거나 세션이 다르면 새 요청이고, 호스트가 세션을 알려 주지 않으면 아무것도 억제하지 않습니다. 실패로 끝난 제출은 기록하지 않으므로 다시 보내면 새로 시도합니다. 쿨다운 안의 반복이나 해결 표시(검토 합의·타이브레이커 합의) 이후 만료 전 반복은 원격 호출 없이 침묵하며, 호스트에 안내 문장도 넣지 않습니다. `report_egress` 같은 보고 줄도 빠지고, `telemetry`를 켰다면 억제한 사실만 로컬에 남습니다. “계속해 줘”처럼 짧은 문장도 똑같이 다시 보내면 반복입니다. 로컬 장부에는 세션·요청 문장·준비된 상태·질문 종류를 합친 키 다이제스트와 시각, 횟수만 남기고 원문과 세션 ID는 저장하지 않습니다. 명시적 요청(정밀 재평가·저비용 태깅·PPLX 지정)과 `catalog_digest`가 카탈로그 변경을 알리는 제출은 우회합니다. 처음부터 도구 검색으로 가는 요청에는 적용하지 않습니다. `calibration.profile_meta`와 `profile_max_age_days`를 두면 `doctor`가 프로필 나이를 검사하고, `fit_profile --recency-half-life-rows`는 오래된 행을 지우지 않고 할인해 재적합 후보를 만듭니다.
+- `intervention_guard`(기본 false, 또는 `{"enabled": true, "cooldown_seconds": 900, "resolved_ttl_seconds": 86400}`)는 같은 세션에서 같은 문장을 다시 제출했을 때만 반복 개입을 억제합니다. 문장이 조금이라도 다르거나 세션이 다르면 새 요청이고, 호스트가 세션을 알려 주지 않으면 아무것도 억제하지 않습니다. 실패로 끝난 제출은 기록하지 않으므로 다시 보내면 새로 시도합니다. 하루 상한 때문에 검토나 도구 검색을 건너뛴 제출은 실패로 치지 않습니다. 쿨다운 안의 반복이나 해결 표시(검토 합의·타이브레이커 합의) 이후 만료 전 반복은 원격 호출 없이 침묵하며, 호스트에 안내 문장도 넣지 않습니다. `report_egress` 같은 보고 줄도 빠지고, `telemetry`를 켰다면 억제한 사실만 로컬에 남습니다. “계속해 줘”처럼 짧은 문장도 똑같이 다시 보내면 반복입니다. 로컬 장부에는 세션·요청 문장·준비된 상태·질문 종류를 합친 키 다이제스트와 시각, 횟수만 남기고 원문과 세션 ID는 저장하지 않습니다. 명시적 요청(정밀 재평가·저비용 태깅·PPLX 지정)과 `catalog_digest`가 카탈로그 변경을 알리는 제출은 우회합니다. 처음부터 도구 검색으로 가는 요청에는 적용하지 않습니다. `calibration.profile_meta`와 `profile_max_age_days`를 두면 `doctor`가 프로필 나이를 검사하고, `fit_profile --recency-half-life-rows`는 오래된 행을 지우지 않고 할인해 재적합 후보를 만듭니다.
 - `tool_adjust`(기본 false, 또는 `{"enabled": true, "max_neighbors": 16, "max_rank_drop": 1, "max_score_drop_ratio": 0.1, "vote_weight": 0.2}`)는 현재 질의의 후보(최대 25개)와 이미 계산·캐시된 문서 벡터만으로 `query → 이웃 → 히트` 제3자 투표를 계산해 재정렬 입력 순서를 보정합니다. 경로 강도는 약한 링크 `min(cos(q,c), cos(c,h))`(0 미만은 0)이고 히트마다 가장 강한 `max_neighbors` 경로를 씁니다. `max_rank_drop`칸 넘게 내려가거나 조정 점수가 `max_score_drop_ratio` 넘게 떨어지는 후보는 원래 점수를 유지하고 `guard_blocked`에 셉니다. `meta.tool_adjust`는 `applied`, `voted_neighbors`, `changed_positions`, `guard_blocked` 숫자만 남기며, 재정렬 점수 자체는 건드리지 않습니다. 근거가 아직 없는 도메인 유추이므로 기본 꺼짐입니다.
 - `content_key_order: true`(기본 false)는 동점 타이브레이커를 설정 배열 순서 대신 항목 내용(`name`, `description`, `examples`, `body`)의 정규화 JSON SHA-256 키(같으면 이름)로 바꿉니다. 카탈로그 배열 순서·시간·스레드와 무관하게 같은 순위가 나옵니다.
 - `python -B -m decision_router.evaluate --tool-retrieval`은 기존 변형 수치를 유지하면서 `clean`(감사 플래그 행을 0점 처리하되 분모 유지; `query_names_answer`, `exact_name_shortcut`), `order_invariance`(카탈로그 배열 20회 셔플, `content_key_order` 켜짐 불일치 0), `truncation_monotonicity`(후보 상한 k와 표시 수 m 축소 시 접두사 보존; 기본 경로 불일치 0, usage boost·`tool_adjust` 비단조 사례는 관찰값) 블록을 더합니다. 모두 보고 전용입니다.
@@ -374,7 +374,7 @@ python -B -m decision_router.gate
 
 **유료 API 검사**는 `python -B -m decision_router.evaluate --live`로 따로 실행합니다. 개인 설정과 저장 상태를 격리하고 고정된 공개 예문 8건에 최대 20회 요청합니다. 종료 코드 0은 측정 완료를 뜻하며, 기대 결과와 일치했는지는 `all_pass`와 각 문항의 `passed`로 확인합니다. `--compare-fusion`과 함께 쓴 `--live`는 공개 예문 대신 비교에 빠진 벡터만 요청합니다.
 
-[GitHub Actions 실행 기록](https://github.com/Technoetic/decision-router/actions/workflows/test.yml) · [v0.26.0 릴리스 노트](docs/releases/v0.26.0.md) · [참고 문헌](docs/references.md) · [참고 문헌과 다른 점](docs/deviations.md)
+[GitHub Actions 실행 기록](https://github.com/Technoetic/decision-router/actions/workflows/test.yml) · [v0.27.0 릴리스 노트](docs/releases/v0.27.0.md) · [참고 문헌](docs/references.md) · [참고 문헌과 다른 점](docs/deviations.md)
 
 <details>
 <summary><strong>라우터 소스와 파일별 역할</strong></summary>

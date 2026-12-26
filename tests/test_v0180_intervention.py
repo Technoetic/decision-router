@@ -19,7 +19,7 @@ from unittest.mock import patch
 from decision_router import (bandit, calibration, catalog, doctor, evaluate, fit_profile, host,
                              inputs, intervention, providers, router)
 from decision_router.calibration import SettingError
-from decision_router.providers import JEV
+from decision_router.providers import JEV, PPLX
 
 
 def _choice_answer(question, choice, confidence):
@@ -98,6 +98,18 @@ class InterventionLedgerTests(_Isolated):
         self.assertNotEqual(intervention.issue_digest("sessionr", "equest", "state", "task"), digest)
         self.assertIsNotNone(intervention.issue_digest("session", "\ud83d", "state", "task"))
 
+    def test_forget_drops_one_request_and_never_raises(self):
+        config = intervention.InterventionConfig()
+        first, second = (intervention.issue_digest("session", text, "state", "task") for text in ("one", "two"))
+        for digest in (first, second):
+            intervention.record_intervention(digest)
+        intervention.forget(first)
+        self.assertIsNone(intervention.check(first, config))
+        self.assertEqual(intervention.check(second, config), "cooldown")
+        (self.state / "intervention.sqlite3").write_bytes(b"not a database" * 100)
+        intervention.forget(second)
+        intervention.forget(None)
+
     def test_simulate_reports_suppression_and_missed(self):
         config = intervention.InterventionConfig(cooldown_seconds=900.0,
                                                  resolved_ttl_seconds=3600.0)
@@ -115,7 +127,7 @@ class _RouterHarness(_Isolated):
         self.settings = {"intervention_guard": {"enabled": True, "cooldown_seconds": 900,
                                                 "resolved_ttl_seconds": 3600}}
         self.calls = []
-        self.confidence, self.choice, self.failing = 0.95, "code", ()
+        self.confidence, self.choice, self.failing, self.choices = 0.95, "code", (), {}
         for mock in (patch.object(catalog, "config", side_effect=lambda: self.settings),
                      patch.object(providers, "_exchange", side_effect=self._exchange)):
             mock.start()
@@ -128,7 +140,8 @@ class _RouterHarness(_Isolated):
             raise providers.ProviderError("timeout", stage="after_send")
         qid, question = next(iter(payload["questions"].items()))
         return {"model": payload["model"],
-                "answers": {qid: _choice_answer(question, self.choice, self.confidence)},
+                "answers": {qid: _choice_answer(
+                    question, self.choices.get(payload["model"], self.choice), self.confidence)},
                 "usage": {"input_tokens": 200, "output_tokens": 0}}
 
 
@@ -205,6 +218,48 @@ class InterventionRouterTests(_RouterHarness):
         self.assertIn("Catalog digest changed", router.route("Fix the failing parser test", session="A").message)
         self.assertTrue(router.route("Fix the failing parser test", session="A").silent)
 
+    def test_changed_catalog_drops_the_result_it_replaces(self):
+        prompt = "사과 메일 초안 써 줘"
+        self.settings["catalog_digest"] = True
+
+        def edit_catalog(name):
+            self.settings["catalog"] = [{"name": name, "description": "A demo tool"}]
+
+        self.confidence = 0.4
+        self.assertIn("[agreed]", router.route(prompt, session="A").message)
+        for name, failing in (("one", (JEV, providers.GEMINI)), ("two", (providers.GEMINI,))):
+            with self.subTest(failing=failing):  # The first model fails, then only the review.
+                edit_catalog(name)
+                self.failing = failing
+                self.assertTrue(router.route(prompt, session="A").failed)
+                self.failing = ()
+                self.assertIn("[agreed]", router.route(prompt, session="A").message)
+                self.assertTrue(router.route(prompt, session="A").silent)
+        # A review that now disagrees also ends the earlier agreement.
+        self.settings["intervention_guard"]["cooldown_seconds"] = 0.000001
+        edit_catalog("three")
+        self.choices = {providers.GEMINI: "answer"}
+        for _ in range(2):
+            self.assertIn("[conflict", router.route(prompt, session="A").message)
+
+    def test_disagreeing_review_does_not_resolve_a_request(self):
+        self.settings["intervention_guard"]["cooldown_seconds"] = 0.000001
+        self.confidence, self.choices = 0.4, {providers.GEMINI: "answer"}
+        for _ in range(2):
+            self.assertIn("[conflict", router.route("사과 메일 초안 써 줘", session="A").message)
+        self.assertEqual(len(self.calls), 4)
+
+    def test_only_a_tiebreaker_consensus_resolves_a_request(self):
+        self.settings["conflict_tiebreaker"] = True
+        self.settings["intervention_guard"]["cooldown_seconds"] = 0.000001
+        self.confidence = 0.4
+        for third, silent in (("write", False), ("code", True)):
+            with self.subTest(third=third):
+                self.choices = {providers.GEMINI: "answer", PPLX: third}
+                self.assertFalse(router.route("사과 메일 초안 써 줘", session=third).silent)
+                self.assertEqual(self.calls[-1], PPLX)
+                self.assertIs(router.route("사과 메일 초안 써 줘", session=third).silent, silent)
+
     def test_every_host_gets_an_empty_result_for_a_repeat(self):
         def payload(name, session, turn):
             if name == "agy":
@@ -230,11 +285,13 @@ class InterventionRouterTests(_RouterHarness):
         router.route("Fix the failing parser test", session="A")
         self.assertEqual(len(self.calls), 2)
 
-    def test_explicit_precision_request_bypasses_guard(self):
-        for _ in range(2):
-            outcome = router.route("정밀 재평가: Fix the failing parser test", session="A")
-            self.assertFalse(outcome.silent)
-        self.assertEqual(len(self.calls), 2)
+    def test_explicit_request_bypasses_guard(self):
+        for request in ("정밀 재평가", "저비용 태깅", "pplx-decider"):
+            with self.subTest(request=request):
+                self.calls.clear()
+                for _ in range(2):
+                    self.assertFalse(router.route(request + ": Fix the failing parser test", session="A").silent)
+                self.assertEqual(len(self.calls), 2)
 
 
 class ProfileFreshnessTests(unittest.TestCase):
