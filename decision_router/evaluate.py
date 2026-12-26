@@ -978,7 +978,7 @@ def _eval_intervention_guard() -> dict:
     replay = intervention.simulate(events, config)
     with tempfile.TemporaryDirectory() as tmp:
         with patch.dict(os.environ, {"DR_STATE_DIR": tmp}, clear=False):
-            digest = intervention.issue_digest("Local intent descriptors: code or tests", "task")
+            digest = intervention.issue_digest("session", "request", "Local intent descriptors: code or tests", "task")
             intervention.record_intervention(digest, now=1000.0)
             cooldown_hit = intervention.check(digest, config, now=1100.0)
             intervention.mark_resolved(digest, config, now=1200.0)

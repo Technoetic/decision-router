@@ -4,19 +4,22 @@ Pattern source: proactive-agent design discussion (intervene neither too
 early, too late, nor too often; stay silent once an issue is resolved). The
 router judges one submission at a time, so the same issue can re-trigger a
 remote decision every turn. With `intervention_guard` enabled, a keyed
-digest of the prepared state and question kind is kept in a local ledger:
-a repeat inside the cooldown window, or after the issue was marked
-resolved (review agreement or verified feedback) and before that mark
-expires, is answered locally with no remote call. Prompt text is never
-stored; only the HMAC digest, timestamps and counters are. Explicit user
-requests (precision review, budget tagging, named model) bypass the guard
-in the router, so suppression can only silence unrequested repeats.
+digest of the host session, the exact request and the question asked is kept
+in a local ledger: the same request again in the same session, inside the
+cooldown window or after the issue was marked resolved (review agreement or
+tiebreaker consensus) and before that mark expires, stays silent with no
+remote call. A different request, another session or an unknown session is
+never a repeat. Neither the request text nor the session ID is stored; only
+the HMAC digest, timestamps and counters are. Explicit user requests
+(precision review, budget tagging, named model) bypass the guard in the
+router, so suppression can only silence unrequested repeats.
 """
 
 from contextlib import closing
 from dataclasses import dataclass
 import hashlib
 import hmac
+import json
 import math
 import sqlite3
 import time
@@ -64,15 +67,24 @@ def load_config(settings: dict) -> InterventionConfig | None:
     return InterventionConfig(**values)
 
 
-def issue_digest(state: str, qid: str) -> str | None:
-    """Keyed digest of one issue: prepared state and question kind only."""
-    if not isinstance(state, str) or not isinstance(qid, str) or not state or not qid:
+def issue_digest(session: str, request: str, state: str, qid: str) -> str | None:
+    """Keyed digest of one request in one session, or None when any part is unknown.
+
+    In default mode the prepared state holds only intent markers, which
+    unrelated requests share, so the request itself is part of the digest.
+    Without a session the guard cannot tell a repeat from someone else's
+    request, so there is no digest and nothing is suppressed.
+    """
+    parts = (session, request, state, qid)
+    if not all(isinstance(part, str) and part for part in parts):
         return None
     try:
         salt = _group_salt()
     except (OSError, ValueError):
         return None
-    payload = ("intervention\x00" + qid + "\x00" + state).encode("utf-8")
+    # ASCII JSON keeps the parts apart and accepts lone surrogates from a host.
+    # Digests of earlier releases never match, so their rows suppress nothing.
+    payload = json.dumps(("intervention/2", *parts), ensure_ascii=True).encode("ascii")
     return hmac.new(salt, payload, hashlib.sha256).hexdigest()[:32]
 
 

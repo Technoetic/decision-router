@@ -6,6 +6,8 @@ outputs stay identical to v0.17.0; locked SPEC_LOCK.sha256 is untouched.
 """
 
 from contextlib import closing
+import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -14,8 +16,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from decision_router import (calibration, catalog, doctor, evaluate, fit_profile,
-                             intervention, providers, router)
+from decision_router import (bandit, calibration, catalog, doctor, evaluate, fit_profile, host,
+                             inputs, intervention, providers, router)
 from decision_router.calibration import SettingError
 from decision_router.providers import JEV
 
@@ -62,7 +64,7 @@ class InterventionLedgerTests(_Isolated):
     def test_cooldown_resolved_and_expiry(self):
         config = intervention.InterventionConfig(cooldown_seconds=900.0,
                                                  resolved_ttl_seconds=3600.0)
-        digest = intervention.issue_digest("descriptors: code or tests", "task")
+        digest = intervention.issue_digest("session", "request", "descriptors: code or tests", "task")
         self.assertIsNone(intervention.check(digest, config, now=1000.0))
         intervention.record_intervention(digest, now=1000.0)
         self.assertEqual(intervention.check(digest, config, now=1100.0), "cooldown")
@@ -73,7 +75,8 @@ class InterventionLedgerTests(_Isolated):
         self.assertIsNone(intervention.check(digest, config, now=2000.0 + 3601.0))
 
     def test_digest_stores_no_state_text(self):
-        digest = intervention.issue_digest("secret-shaped descriptor text", "task")
+        digest = intervention.issue_digest("secret-shaped session", "secret-shaped request",
+                                           "secret-shaped descriptor text", "task")
         intervention.record_intervention(digest, now=1000.0)
         db_path = self.state / "intervention.sqlite3"
         raw = db_path.read_bytes()
@@ -81,6 +84,19 @@ class InterventionLedgerTests(_Isolated):
         with closing(sqlite3.connect(db_path)) as db:
             rows = db.execute("SELECT digest FROM interventions").fetchall()
         self.assertEqual(rows, [(digest,)])
+
+    def test_digest_needs_every_part_and_differs_by_each(self):
+        parts = ("session", "request", "state", "task")
+        digest = intervention.issue_digest(*parts)
+        for index in range(len(parts)):
+            other, missing = list(parts), list(parts)
+            other[index] += " 2"
+            missing[index] = ""
+            self.assertNotEqual(intervention.issue_digest(*other), digest)
+            self.assertIsNone(intervention.issue_digest(*missing))
+        # Moving text across a boundary makes another request, and a lone surrogate is still text.
+        self.assertNotEqual(intervention.issue_digest("sessionr", "equest", "state", "task"), digest)
+        self.assertIsNotNone(intervention.issue_digest("session", "\ud83d", "state", "task"))
 
     def test_simulate_reports_suppression_and_missed(self):
         config = intervention.InterventionConfig(cooldown_seconds=900.0,
@@ -99,6 +115,7 @@ class _RouterHarness(_Isolated):
         self.settings = {"intervention_guard": {"enabled": True, "cooldown_seconds": 900,
                                                 "resolved_ttl_seconds": 3600}}
         self.calls = []
+        self.confidence = 0.95
         for mock in (patch.object(catalog, "config", side_effect=lambda: self.settings),
                      patch.object(providers, "_exchange", side_effect=self._exchange)):
             mock.start()
@@ -109,29 +126,98 @@ class _RouterHarness(_Isolated):
         self.calls.append(payload["model"])
         qid, question = next(iter(payload["questions"].items()))
         return {"model": payload["model"],
-                "answers": {qid: _choice_answer(question, "code", 0.95)},
+                "answers": {qid: _choice_answer(question, "code", self.confidence)},
                 "usage": {"input_tokens": 200, "output_tokens": 0}}
 
 
 class InterventionRouterTests(_RouterHarness):
     def test_repeat_submission_suppressed_without_remote_call(self):
-        first = router.route("Fix the failing parser test")
+        first = router.route("Fix the failing parser test", session="A")
         self.assertIn(JEV, first.message)
         self.assertEqual(len(self.calls), 1)
-        second = router.route("Fix the failing parser test")
-        self.assertIn("suppressed a repeat intervention (cooldown)", second.message)
+        # Opted-in report lines must not break the silence either.
+        self.settings.update(report_egress=True, report_verification=True, telemetry=True)
+        second = router.route("Fix the failing parser test", session="A")
+        self.assertEqual(second, router.Outcome("", silent=True))
         self.assertEqual(len(self.calls), 1, "suppressed repeat must not call remotely")
+        row = json.loads((self.state / "telemetry.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+        self.assertEqual(row["intervention_suppressed"], "cooldown")
+        self.assertEqual(row["stages"]["jev"]["status"], "skipped:intervention_cooldown")
+
+    def test_only_the_same_request_in_the_same_session_is_a_repeat(self):
+        # All of these share the markers "draft or rewrite", so the prepared state is equal.
+        for session, prompt in (("A", "사과 메일 초안 써 줘"), ("A", "블로그 글 다듬어 줘"),
+                                ("A", "사과 메일 초안을 써 줘"), ("B", "사과 메일 초안 써 줘")):
+            with self.subTest(session=session, prompt=prompt):
+                before = len(self.calls)
+                self.assertIn(JEV, router.route(prompt, session=session).message)
+                self.assertEqual(len(self.calls), before + 1)
+        self.assertTrue(router.route("사과 메일 초안 써 줘", session="A").silent)
+        self.assertEqual(len(self.calls), 4)
+
+    def test_unknown_session_never_suppresses(self):
+        for _ in range(2):
+            self.assertIn(JEV, router.route("Fix the failing parser test").message)
+        self.assertEqual(len(self.calls), 2)
+        self.assertFalse((self.state / "intervention.sqlite3").exists())
+
+    def test_row_of_an_earlier_release_suppresses_nothing(self):
+        text = "Fix the failing parser test"
+        old = hmac.new(bandit._group_salt(), ("intervention\x00task\x00" + inputs.prepare(text).state).encode(),
+                       hashlib.sha256).hexdigest()[:32]
+        config = intervention.InterventionConfig()
+        intervention.record_intervention(old)
+        intervention.mark_resolved(old, config)
+        self.assertEqual(intervention.check(old, config), "resolved")
+        self.assertIn(JEV, router.route(text, session="A").message)
+        self.assertTrue(router.route(text, session="A").silent)
+
+    def test_review_agreement_silences_only_that_request(self):
+        self.settings["intervention_guard"]["cooldown_seconds"] = 0.000001
+        self.confidence = 0.4
+        self.assertIn("[agreed]", router.route("사과 메일 초안 써 줘", session="A").message)
+        self.assertEqual(len(self.calls), 2)
+        self.assertTrue(router.route("사과 메일 초안 써 줘", session="A").silent)
+        self.assertIn("[agreed]", router.route("블로그 글 다듬어 줘", session="A").message)
+        self.assertEqual(len(self.calls), 4)
+
+    def test_changed_catalog_notice_is_not_lost_to_a_repeat(self):
+        self.settings["catalog_digest"] = True
+        router.route("Fix the failing parser test", session="A")
+        self.assertTrue(router.route("Fix the failing parser test", session="A").silent)
+        self.settings["catalog"] = [{"name": "demo", "description": "A demo tool"}]
+        self.assertIn("Catalog digest changed", router.route("Fix the failing parser test", session="A").message)
+        self.assertTrue(router.route("Fix the failing parser test", session="A").silent)
+
+    def test_every_host_gets_an_empty_result_for_a_repeat(self):
+        def payload(name, session, turn):
+            if name == "agy":
+                return {"hookEventName": "PreInvocation", "conversationId": session, "submissionId": turn,
+                        "invocationNum": 0, "initialNumSteps": 1, "lastUserInput": "사과 메일 초안 써 줘"}
+            return {"hook_event_name": "UserPromptSubmit", "session_id": session, "prompt": "사과 메일 초안 써 줘",
+                    "prompt_id" if name == "claude" else "turn_id": turn}
+        for name in ("claude", "codex", "agy"):
+            with self.subTest(host=name):
+                self.calls.clear()
+                self.assertTrue(host.handle(name, payload(name, "PRIVATE-A", "1"), router.route))
+                self.assertEqual(host.handle(name, payload(name, "PRIVATE-A", "2"), router.route), {})
+                self.assertEqual(len(self.calls), 1)
+                self.assertTrue(host.handle(name, payload(name, "PRIVATE-B", "3"), router.route))
+                self.assertEqual(len(self.calls), 2)
+        for file in self.state.iterdir():
+            for private in ("PRIVATE-A", "사과 메일"):
+                self.assertNotIn(private.encode(), file.read_bytes())
 
     def test_guard_off_by_default_repeats_normally(self):
         self.settings = {}
-        router.route("Fix the failing parser test")
-        router.route("Fix the failing parser test")
+        router.route("Fix the failing parser test", session="A")
+        router.route("Fix the failing parser test", session="A")
         self.assertEqual(len(self.calls), 2)
 
     def test_explicit_precision_request_bypasses_guard(self):
-        router.route("Fix the failing parser test")
-        outcome = router.route("정밀 재평가: Fix the failing parser test")
-        self.assertNotIn("suppressed", outcome.message)
+        for _ in range(2):
+            outcome = router.route("정밀 재평가: Fix the failing parser test", session="A")
+            self.assertFalse(outcome.silent)
         self.assertEqual(len(self.calls), 2)
 
 

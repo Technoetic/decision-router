@@ -46,7 +46,7 @@ class HostHooks(unittest.TestCase):
         self.addCleanup(env.stop)
         self.calls = []
 
-    def route(self, prompt):
+    def route(self, prompt, session=""):
         self.calls.append(prompt)
         return SimpleNamespace(message="RESULT-PRIVATE", failed=False)
 
@@ -160,7 +160,7 @@ class HostHooks(unittest.TestCase):
         self.assertEqual(self.calls, [])
 
     def test_visible_failures_preserve_original_host_turn(self):
-        def failed(_prompt):
+        def failed(_prompt, session=""):
             return SimpleNamespace(message="Provider request timed out", failed=True)
         for host in ("claude", "codex", "agy"):
             with self.subTest(host=host):
@@ -178,14 +178,14 @@ class HostHooks(unittest.TestCase):
                 self.assertIn("timed out", notice)
 
     def test_unexpected_error_does_not_echo_exception_details(self):
-        def unexpected(_prompt):
+        def unexpected(_prompt, session=""):
             raise RuntimeError("KEY-FIXTURE")
         result = handle("codex", submit("codex"), unexpected)
         self.assertTrue(result["systemMessage"])
         self.assertNotIn("KEY-FIXTURE", repr(result))
 
     def test_recovered_router_notice_is_visible_and_keeps_the_successful_result(self):
-        def recovered(_prompt):
+        def recovered(_prompt, session=""):
             return SimpleNamespace(message="Recovered decision", failed=False, notice="Fallback used")
         for host in ("claude", "codex", "agy"):
             payload = invocation(0, 1) if host == "agy" else submit(host)

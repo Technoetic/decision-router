@@ -33,6 +33,7 @@ class Outcome:
     message: str
     failed: bool = False
     notice: str = ""
+    silent: bool = False  # Suppressed repeat: the host gets no text at all.
 
 
 @dataclass(frozen=True)
@@ -1210,19 +1211,20 @@ def _route(item, settings, policy, client, records, labels, examples, meta, aux=
         state = _label_state(item)
     cal_tag = _cal_fingerprint(policy.calibration)
 
-    # Opt-in intervention guard: an unrequested repeat of the same issue
-    # inside the cooldown, or after it was marked resolved, stays silent
-    # with no remote call. Explicit requests always bypass it.
+    # Opt-in intervention guard: the same request again in the same session,
+    # inside the cooldown or after it was marked resolved, stays silent with
+    # no remote call. Explicit requests always bypass it, and so does a
+    # changed catalog digest, whose one-time notice must reach the host.
     guard_digest = None
     if policy.intervention_guard is not None and not (precise or cheap or wants_pplx):
-        guard_digest = intervention_module.issue_digest(state, qid)
-        suppressed = intervention_module.check(guard_digest, policy.intervention_guard)
+        guard_digest = intervention_module.issue_digest(*aux.get("issue", ("", "")), state, qid)
+        suppressed = (None if meta.get("catalog_digest_changed")
+                      else intervention_module.check(guard_digest, policy.intervention_guard))
         if suppressed:
             meta["intervention_suppressed"] = suppressed
             meta["abstained"] = True
             meta.setdefault("_skipped", {})[model] = "intervention_" + suppressed
-            return Outcome("Decision Router suppressed a repeat intervention (" + suppressed
-                           + "); continuing without remote call.")
+            return Outcome("", silent=True)
 
     # A cached result may stand in for a fresh call only with explicit opt-out.
     can_cache = (not policy.require_model_attempt and policy.decision_cache_ttl > 0
@@ -1783,8 +1785,12 @@ def _verification_line(policy, client, meta):
             f"Arbitration: {arbitration}. Execution proof: not checked. Task completion: not assessed.")
 
 
-def route(prompt):
-    """One new authorized submission; hook adapters own event deduplication."""
+def route(prompt, session=""):
+    """One new authorized submission; hook adapters own event deduplication.
+
+    `session` is an opaque key of the host session. Only the opt-in
+    intervention guard reads it, and without one the guard suppresses nothing.
+    """
     started = time.monotonic()
     warning = ""
     policy = Policy()
@@ -1849,7 +1855,10 @@ def route(prompt):
                 allow_excerpt=policy.allow_selected_text,
                 sanitize_excerpt=policy.sanitize_selected_text,
             )
+            aux["issue"] = (session, prompt)
             result = _route(item, settings, policy, client, records, labels, examples, meta, aux)
+            if result.silent:
+                return result
             meta["failed"] = bool(warning) or result.failed
             if policy.circuit_failure_threshold > 0:
                 if result.failed and meta.get("error_code"):
