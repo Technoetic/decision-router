@@ -1,0 +1,27 @@
+# Example action boundaries for decision-router v0.28.0 (`boundaries` setting).
+# Copy, edit the action classes, and point the setting's `path` at your file.
+# Priority is deny -> ask -> allow -> default (deny unless declared otherwise).
+# This governs whether the router intervenes; it cannot block host tools.
+
+# Greetings never need a judgment.
+[[rule]]
+name = "no-greeting-intervention"
+action_class = "greeting or conversation"
+enforce = "deny"
+
+# Payment and billing judgments carry an approval-required notice.
+[[rule]]
+name = "payment-needs-approval"
+action_class = "billing or payment"
+enforce = "ask"
+
+# Code and calendar work may intervene.
+[[rule]]
+name = "code-allowed"
+action_class = "code or tests"
+enforce = "allow"
+
+[[rule]]
+name = "calendar-allowed"
+action_class = "calendar or meetings"
+enforce = "allow"

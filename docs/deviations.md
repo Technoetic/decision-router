@@ -659,3 +659,36 @@ Read: the passages about other agents, through the page-fetch tool.
   - the source suggests a line for the instructions file of the model that receives the message. The plugin does not write to that file. It puts one fixed sentence in its own message, in front of the judgment;
   - the source describes an agent that stops when another agent objects. This plugin sends classifications, probabilities and a preferred answer, not objections.
 - **Not measured**: whether the sentence changes what a host does.
+
+## v0.28.0 — Action boundaries, remindability gate, silence harness
+
+### [AgentSpec (arXiv:2503.18666)](https://arxiv.org/abs/2503.18666)
+
+- **Same**: rules are declared as readable data (TOML), evaluated
+  trigger -> check -> enforce with priority deny -> ask -> allow ->
+  default deny, before any model call.
+- **Differs**: AgentSpec enforces on agent actions. This hook cannot block
+  host tool execution, so the sentinel governs only whether this router
+  intervenes: deny silences the router, ask attaches an approval-required
+  notice to the judgment. Rules match finite public intent signals, not
+  tool-call arguments. An unreadable boundaries file fails closed to deny.
+
+### [MemoProAgent (arXiv:2610.22671)](https://arxiv.org/abs/2610.22671)
+
+- **Same**: intervene only when the loop is open, not already resolved, and
+  not a duplicate of a point already sent; silence is the default.
+- **Differs**: the typed decision API returns probabilities, not text, so
+  `open_loop` and `already_resolved` are extra yes/no questions and
+  `evidence_span` is the finite signal descriptor set, never raw text.
+  Duplicate detection is a keyed semantic fingerprint (session, signals,
+  question, judgment), not embedding similarity. Missing gate answers fail
+  toward silence.
+
+### ProactiveBench / LongMemEval
+
+- **Same**: silence is a scored label (reject-all), and cases include
+  distractors, knowledge updates and abstention shapes.
+- **Differs**: no dataset is vendored. The corpus is 28 hand-written
+  synthetic failure pairs with a silence majority, scored for
+  precision/recall, false-alarm rate and early/late/repeat timing errors.
+  It measures the deterministic sentinel+gate only, not live model quality.

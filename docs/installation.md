@@ -50,6 +50,8 @@ v0.26.0은 모델의 판단이 들어간 결과에서 판단 바로 앞에 `Thes
 
 v0.27.0은 `intervention_guard`를 켠 경우에만 달라집니다. 같은 세션에서 같은 문장을 다시 보냈을 때만 억제하고, 억제한 반복에는 안내 문장을 넣지 않습니다. 전에 잘못 억제하던 요청이 모델로 가므로 호출 수와 비용이 늘 수 있습니다. [릴리스 노트](releases/v0.27.0.md)
 
+v0.28.0은 설정을 그대로 두면 달라지지 않습니다. 행동 경계 선언(`boundaries`)과 remindability 게이트(`remindability`)는 기본값이 꺼짐이며, `evaluate`의 `silence_harness` 블록은 실행할 때만 동작합니다. [릴리스 노트](releases/v0.28.0.md)
+
 ## Claude Code
 
 ```sh
