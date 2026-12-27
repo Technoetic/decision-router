@@ -24,6 +24,8 @@ from dataclasses import dataclass
 import hashlib
 import hmac
 import json
+import os
+import stat
 import re
 import sqlite3
 import time
@@ -36,6 +38,7 @@ from .inputs import SIGNALS
 
 ENFORCE_VALUES = ("allow", "ask", "deny")
 _PRIORITY = {"deny": 0, "ask": 1, "allow": 2}
+MAX_POLICY_BYTES = 262144
 MAX_RULES = 64
 MAX_ENTRIES = 1024
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
@@ -65,53 +68,92 @@ class BoundariesConfig:
 
 
 def _parse_toml_subset(text: str) -> dict:
-    """Parse the small TOML subset boundaries files use, for Python 3.10.
+    """Portable, bounded, single-line TOML subset used on every Python.
 
-    Supports [[rule]] tables with string, boolean and string-array values.
-    Anything else raises ValueError, which the caller treats as unreadable.
+    Accept [[rule]] tables, bare keys, unescaped basic/literal strings,
+    arrays of those strings (including a trailing comma), full-line and
+    trailing comments, and CRLF/LF. Reject unsupported syntax consistently
+    rather than interpreting a policy differently on Python 3.10 vs 3.12.
     """
+    # TOML 1.0 allows tab, LF, and CRLF, not other raw control characters.
+    if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|\r(?!\n)", text):
+        raise ValueError("unsupported boundaries TOML")
     rules = []
     current = None
-    for raw_line in text.splitlines():
-        line = raw_line.strip()
+    def string_at(line, pos):
+        if pos >= len(line) or line[pos] not in ('"', "'"):
+            raise ValueError("unsupported boundaries TOML")
+        quote = line[pos]
+        end = line.find(quote, pos + 1)
+        if end < 0:
+            raise ValueError("unsupported boundaries TOML")
+        content = line[pos + 1:end]
+        if quote == '"' and "\\" in content:
+            raise ValueError("unsupported boundaries TOML")
+        return content, end + 1
+
+    def skip_space(line, pos):
+        while pos < len(line) and line[pos] in " \t":
+            pos += 1
+        return pos
+
+    def read_value(line):
+        pos = 0
+        if line.startswith("["):
+            pos = skip_space(line, 1)
+            values = []
+            while pos < len(line) and line[pos] != "]":
+                item, pos = string_at(line, pos)
+                values.append(item)
+                if len(values) > len(SIGNALS):
+                    raise ValueError("too many boundary signals")
+                pos = skip_space(line, pos)
+                if pos < len(line) and line[pos] == ",":
+                    pos = skip_space(line, pos + 1)
+                elif pos < len(line) and line[pos] == "]":
+                    break
+                else:
+                    raise ValueError("unsupported boundaries TOML")
+            if pos >= len(line) or line[pos] != "]":
+                raise ValueError("unsupported boundaries TOML")
+            value, pos = values, pos + 1
+        elif line.startswith(('"', "'")):
+            value, pos = string_at(line, 0)
+        elif line.startswith("true"):
+            value, pos = True, 4
+        elif line.startswith("false"):
+            value, pos = False, 5
+        else:
+            raise ValueError("unsupported boundaries TOML")
+        pos = skip_space(line, pos)
+        if pos < len(line) and line[pos] != "#":
+            raise ValueError("unsupported boundaries TOML")
+        return value
+
+    for raw_line in text.split("\n"):
+        line = raw_line.strip(" \t\r")
         if not line or line.startswith("#"):
             continue
-        if line == "[[rule]]":
+        if re.fullmatch(r"\[\[rule\]\][ \t]*(?:#.*)?", line):
             current = {}
             rules.append(current)
+            if len(rules) > MAX_RULES:
+                raise ValueError("too many boundary rules")
             continue
         if current is None or "=" not in line:
             raise ValueError("unsupported boundaries TOML")
         key, _, value = line.partition("=")
-        key, value = key.strip(), value.strip()
+        key, value = key.strip(" \t"), value.strip(" \t")
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key) or key in current:
             raise ValueError("unsupported boundaries TOML")
-        if value.startswith("["):
-            if not value.endswith("]"):
-                raise ValueError("unsupported boundaries TOML")
-            inner = value[1:-1].strip()
-            items = [] if not inner else [item.strip() for item in inner.split(",")]
-            parsed = []
-            for item in items:
-                if len(item) < 2 or item[0] != '"' or item[-1] != '"':
-                    raise ValueError("unsupported boundaries TOML")
-                parsed.append(json.loads(item))
-            current[key] = parsed
-        elif value.startswith('"'):
-            current[key] = json.loads(value)
-        elif value in ("true", "false"):
-            current[key] = value == "true"
-        else:
-            raise ValueError("unsupported boundaries TOML")
+        current[key] = read_value(value)
     return {"rule": rules}
 
 
 def _parse_toml(text: str) -> dict:
-    try:
-        import tomllib
-    except ModuleNotFoundError:  # Python 3.10
-        return _parse_toml_subset(text)
-    return tomllib.loads(text)
+    # Use the same grammar on every supported Python rather than selecting a
+    # broader grammar depending on tomllib availability.
+    return _parse_toml_subset(text)
 
 
 def _signal_list(value) -> tuple | None:
@@ -142,7 +184,8 @@ def parse_rules(data) -> tuple | None:
         if (not isinstance(name, str) or not _NAME.fullmatch(name) or name in names
                 or not isinstance(action_class, str)
                 or (action_class != "*" and action_class not in SIGNALS)
-                or enforce not in ENFORCE_VALUES or signals is None or exclude is None):
+                or not isinstance(enforce, str) or enforce not in ENFORCE_VALUES
+                or signals is None or exclude is None):
             return None
         names.add(name)
         rules.append(Rule(name, action_class, enforce, signals, exclude))
@@ -172,10 +215,21 @@ def load_config(settings: dict) -> BoundariesConfig | None:
     if not isinstance(path, str) or not 0 < len(path) <= 1024:
         raise SettingError("boundaries.path", _RANGE)
     try:
-        with open(path, encoding="utf-8") as handle:
-            text = handle.read(262144)
-        rules = parse_rules(_parse_toml(text))
-    except (OSError, ValueError, UnicodeDecodeError):
+        # Non-regular files (especially FIFOs) must not block the hook.
+        # The descriptor is also checked after open; O_NONBLOCK protects
+        # against a pathname switched to a FIFO between stat and open.
+        if not stat.S_ISREG(os.stat(path).st_mode):
+            raise ValueError("boundaries file not regular")
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0))
+        with os.fdopen(fd, "rb") as handle:
+            info = os.fstat(handle.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_POLICY_BYTES:
+                raise ValueError("boundaries file size or type")
+            data = handle.read(MAX_POLICY_BYTES + 1)
+        if len(data) > MAX_POLICY_BYTES:
+            raise ValueError("boundaries file too large")
+        rules = parse_rules(_parse_toml(data.decode("utf-8")))
+    except (OSError, ValueError, UnicodeDecodeError, RecursionError, OverflowError):
         rules = None
     if rules is None:
         return BoundariesConfig((), "deny", unreadable=True)

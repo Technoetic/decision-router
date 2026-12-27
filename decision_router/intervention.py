@@ -277,30 +277,34 @@ def remindability_questions() -> dict:
     }
 
 
-def semantic_fingerprint(session: str, signals, qid: str, choice: str) -> str | None:
-    """Keyed fingerprint of an intervention's meaning, not its wording.
+def request_fingerprint(session: str, request: str, qid: str, choice: str,
+                        *, revision: str = "") -> str | None:
+    """Exact local request identity, not semantic intent similarity.
 
-    A paraphrase that keeps the same session, intent signals, question and
-    judgment choice shares the fingerprint, so the sent ledger can suppress
-    the same point made again in different words. No text is stored.
+    Only a keyed digest of the exact request within a known host session can
+    identify a repeated recommendation. A changed request or revision is
+    distinct. The caller supplies no independently trusted task identifier,
+    so paraphrases and different tasks with the same intent are not merged.
     """
-    if not all(isinstance(part, str) and part for part in (session, qid, choice)):
+    if not all(isinstance(part, str) and part for part in (session, request, qid, choice)):
+        return None
+    if not isinstance(revision, str):
         return None
     try:
         salt = _group_salt()
     except (OSError, ValueError):
         return None
-    payload = json.dumps(("sent/1", session, sorted(signals), qid, choice),
+    payload = json.dumps(("returned-recommendation/2", session, request, qid, choice, revision),
                          ensure_ascii=True).encode("ascii")
     return hmac.new(salt, payload, hashlib.sha256).hexdigest()[:32]
 
 
-def _open_sent_db():
+def _open_returned_db():
     db = sqlite3.connect(state_db_path("sent.sqlite3"), timeout=0.15)
     try:
         db.execute(
-            "CREATE TABLE IF NOT EXISTS sent_interventions ("
-            "fingerprint TEXT PRIMARY KEY, last_sent REAL NOT NULL,"
+            "CREATE TABLE IF NOT EXISTS returned_recommendations ("
+            "fingerprint TEXT PRIMARY KEY, last_returned REAL NOT NULL,"
             " suppressions INTEGER NOT NULL DEFAULT 0)")
     except sqlite3.Error:
         db.close()
@@ -308,45 +312,56 @@ def _open_sent_db():
     return db
 
 
-def check_sent(fingerprint: str | None, config: RemindabilityConfig, *,
+def check_returned(fingerprint: str | None, config: RemindabilityConfig, *,
                now: float | None = None) -> str | None:
-    """Return the fingerprint when the same point was already sent inside the TTL."""
+    """Return a digest only for a recommendation previously returned by this router."""
     if not fingerprint:
         return None
     ts = time.time() if now is None else now
     try:
-        with closing(_open_sent_db()) as db:
+        with closing(_open_returned_db()) as db:
             row = db.execute(
-                "SELECT last_sent FROM sent_interventions WHERE fingerprint=?",
+                "SELECT last_returned FROM returned_recommendations WHERE fingerprint=?",
                 (fingerprint,)).fetchone()
-            if not row or ts - row[0] >= config.sent_ttl_seconds:
+            if not row or ts < row[0] or ts - row[0] >= config.sent_ttl_seconds:
                 return None
             with db:
                 db.execute(
-                    "UPDATE sent_interventions SET suppressions=suppressions+1 WHERE fingerprint=?",
+                    "UPDATE returned_recommendations SET suppressions=suppressions+1 WHERE fingerprint=?",
                     (fingerprint,))
             return fingerprint
     except (sqlite3.Error, OSError, ValueError, TypeError):
         return None
 
 
-def record_sent(fingerprint: str | None, *, now: float | None = None) -> None:
-    """Note that this intervention point was sent just now."""
+def forget_returned(fingerprint: str | None) -> None:
+    """A closed-loop assessment retires the previous local recommendation."""
+    if not fingerprint:
+        return
+    try:
+        with closing(_open_returned_db()) as db, db:
+            db.execute("DELETE FROM returned_recommendations WHERE fingerprint=?", (fingerprint,))
+    except (sqlite3.Error, OSError, ValueError, TypeError):
+        pass
+
+
+def record_returned(fingerprint: str | None, *, now: float | None = None) -> None:
+    """Record recommendation returned, not host delivery, acknowledgement or task completion."""
     if not fingerprint:
         return
     ts = time.time() if now is None else now
     try:
-        with closing(_open_sent_db()) as db, db:
+        with closing(_open_returned_db()) as db, db:
             db.execute("BEGIN IMMEDIATE")
             db.execute(
-                "INSERT INTO sent_interventions(fingerprint, last_sent) VALUES (?, ?) "
-                "ON CONFLICT(fingerprint) DO UPDATE SET last_sent=excluded.last_sent",
+                "INSERT INTO returned_recommendations(fingerprint, last_returned) VALUES (?, ?) "
+                "ON CONFLICT(fingerprint) DO UPDATE SET last_returned=excluded.last_returned",
                 (fingerprint, ts))
-            count = db.execute("SELECT COUNT(*) FROM sent_interventions").fetchone()[0]
+            count = db.execute("SELECT COUNT(*) FROM returned_recommendations").fetchone()[0]
             if count > MAX_ENTRIES:
                 db.execute(
-                    "DELETE FROM sent_interventions WHERE fingerprint IN ("
-                    "SELECT fingerprint FROM sent_interventions ORDER BY last_sent ASC LIMIT ?)",
+                    "DELETE FROM returned_recommendations WHERE fingerprint IN ("
+                    "SELECT fingerprint FROM returned_recommendations ORDER BY last_returned ASC LIMIT ?)",
                     (count - MAX_ENTRIES,))
     except (sqlite3.Error, OSError, ValueError, TypeError):
         pass
@@ -356,7 +371,7 @@ def remindability_verdict(answers: dict, signals, *, duplicate_of: str | None = 
     """Gate verdict from the extra answers; silence unless clearly remindable.
 
     Intervene only when the loop looks open (P >= 0.5), not already resolved
-    (P < 0.5) and not a duplicate of a point already sent. Missing or
+    (P < 0.5) and not a duplicate of a recommendation returned locally. Missing or
     malformed answers fail toward silence only when the gate was asked for;
     the caller decides whether a missing answer means no gate at all.
     """
@@ -381,5 +396,6 @@ def remindability_verdict(answers: dict, signals, *, duplicate_of: str | None = 
         "open_loop": open_loop,
         "already_resolved": resolved,
         "duplicate_of": duplicate_of,
+        "delivery_basis": "router_returned_recommendation_not_host_delivery",
         "evidence_span": sorted(signals),
     }

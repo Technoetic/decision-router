@@ -1,6 +1,6 @@
 # References
 
-This document records the research papers, standards, and open-source projects referenced by `decision-router` (v0.28.0, formerly `agentic-vault-decision-router` and `agentic-vault-prompt-router`). All runtime code uses Python 3.10+ standard library only; entries below represent algorithmic inspirations, evaluation baselines, and security standards rather than runtime dependencies or copied code. Reported metrics from cited works are not claimed for this plugin. A role of "design background", "threat model", "caveat" or "documented limitation" means the source shaped a decision or a warning and that its method is not implemented here. For every row marked "Adopted" or "Partial adoption", [deviations.md](deviations.md) records where the code differs from the source.
+This document records the research papers, standards, and open-source projects referenced by `decision-router` (v0.29.0, formerly `agentic-vault-decision-router` and `agentic-vault-prompt-router`). All runtime code uses Python 3.10+ standard library only; entries below represent algorithmic inspirations, evaluation baselines, and security standards rather than runtime dependencies or copied code. Reported metrics from cited works are not claimed for this plugin. A role of "design background", "threat model", "caveat" or "documented limitation" means the source shaped a decision or a warning and that its method is not implemented here. For every row marked "Adopted" or "Partial adoption", [deviations.md](deviations.md) records where the code differs from the source.
 
 ## Calibration, Cascading, and Escalation Verification
 
@@ -199,3 +199,13 @@ This document records the research papers, standards, and open-source projects r
 | [ProactiveBench (arXiv:2410.12361)](https://arxiv.org/abs/2410.12361) | Design background (accept / reject / reject-all labels so silence is scored, not only intervention) | `decision_router/silence_eval.py` |
 | [LongMemEval](https://github.com/xiaowu0162/LongMemEval) | Design background (distractor, knowledge-update and abstention case shapes. MIT, but its distractor corpus is not redistributed; every corpus case here is hand-written synthetic data) | `decision_router/silence_eval.py` |
 | Proactive-agent design discussion (티타임즈TV, 강수진 박사, 2026-12-25, https://www.youtube.com/watch?v=E-gf_s1dJ-c) | Design background (action-boundary declarations, silence-by-default two-stage gate, sent-notification ledger, failure-case corpus. Figures in the discussion are attributed on screen to the sources above; no code used) | `decision_router/boundaries.py`, `decision_router/intervention.py`, `decision_router/silence_eval.py` |
+
+
+## v0.29.0 — Complete intervention checks, scoped receipts, score shift
+
+| Source | Role | Repository mapping |
+|---|---|---|
+| [Open Policy Agent (Apache-2.0)](https://github.com/open-policy-agent/opa) · [Policy Testing](https://www.openpolicyagent.org/docs/policy-testing) | Design and test background (explicit decision branch coverage and fail-closed policy loading; no Rego code or dependency) | `decision_router/boundaries.py`, `decision_router/router.py` |
+| [AgentDojo (MIT)](https://github.com/ethz-spylab/agentdojo) | Evaluation background (test actual entry points with mocked tool/provider behavior and distinguish suggestion from execution; synthetic local cases only, no dataset copied) | `tests/test_v0290_boundaries.py` |
+| [PASTABench (arXiv:2609.28197)](https://arxiv.org/abs/2609.28197) and [MEME (arXiv:2605.12477v3)](https://arxiv.org/abs/2605.12477v3) | Evaluation background (separate intervention timing and changed issue state; exact scoped request sequences rather than task identity inferred from coarse markers; neither full benchmark reproduced) | `decision_router/intervention.py`, `tests/test_v0280_boundaries.py` |
+| [Score-Stratified Risk Control (arXiv:2612.33482)](https://arxiv.org/abs/2612.33482) | Partial methodological adoption: caller-fixed strength bins and labeled source/unlabeled target distribution weighting, explicit unsupported strata and separate target labels; no transfer guarantee, finite-sample bound or automatic threshold selection | `decision_router/score_shift.py`, `docs/score-shift.md` |

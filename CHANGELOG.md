@@ -4,6 +4,13 @@ Release notes for each version live in [`docs/releases/`](docs/releases/).
 This file is an index; the linked note is the record of what changed, what
 was verified, and what the limits are.
 
+## v0.29.0
+
+- Apply enabled boundary checks before every routing branch, including search/rerank/exact-name; reject invalid and oversized policy files.
+- Replace coarse remindability deduplication with exact, scoped local recommendation receipts; explicit repeat requests and changed issue state are distinguished. Previously suppressed requests may be routed again.
+- Add standalone offline `decision_router.score_shift` diagnostic (point estimates only, not risk certification).
+- [Release notes](docs/releases/v0.29.0.md)
+
 ## v0.28.0
 
 - Added `boundaries` (off by default): action-class approval boundaries

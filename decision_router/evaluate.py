@@ -998,7 +998,7 @@ def _eval_intervention_guard() -> dict:
 def _eval_silence_harness() -> dict:
     """Boundary sentinel + remindability gate over the failure-pair corpus (v0.28.0).
 
-    Also exercises the sent ledger: the same semantic fingerprint is a
+    Also exercises the sent ledger: the same exact request fingerprint is a
     duplicate inside the TTL and free again after it, and an unreadable
     boundaries file fails closed to deny.
     """
@@ -1006,13 +1006,13 @@ def _eval_silence_harness() -> dict:
     config = intervention.RemindabilityConfig(sent_ttl_seconds=3600.0)
     with tempfile.TemporaryDirectory() as tmp:
         with patch.dict(os.environ, {"DR_STATE_DIR": tmp}, clear=False):
-            fingerprint = intervention.semantic_fingerprint(
-                "session", {"code or tests"}, "task", "code")
-            paraphrase = intervention.semantic_fingerprint(
-                "session", {"code or tests"}, "task", "code")
-            intervention.record_sent(fingerprint, now=1000.0)
-            duplicate = intervention.check_sent(paraphrase, config, now=1100.0)
-            after_ttl = intervention.check_sent(paraphrase, config, now=1000.0 + 3601.0)
+            fingerprint = intervention.request_fingerprint(
+                "session", "fix issue A", "task", "code")
+            repeated_request = intervention.request_fingerprint(
+                "session", "fix issue A", "task", "code")
+            intervention.record_returned(fingerprint, now=1000.0)
+            duplicate = intervention.check_returned(repeated_request, config, now=1100.0)
+            after_ttl = intervention.check_returned(repeated_request, config, now=1000.0 + 3601.0)
             unreadable = boundaries.load_config(
                 {"boundaries": {"enabled": True, "path": str(Path(tmp) / "missing.toml")}})
             fail_closed = boundaries.evaluate(unreadable, {"code or tests"})

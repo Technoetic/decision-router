@@ -1,0 +1,11 @@
+{
+  "bin_edges": [0, 0.5, 1],
+  "source": [
+    {"score": 0.9, "count": 900, "labeled": 900, "errors": 18},
+    {"score": 0.1, "count": 100, "labeled": 100, "errors": 30}
+  ],
+  "target": [
+    {"score": 0.9, "count": 100, "labeled": 0, "errors": 0},
+    {"score": 0.1, "count": 900, "labeled": 0, "errors": 0}
+  ]
+}
