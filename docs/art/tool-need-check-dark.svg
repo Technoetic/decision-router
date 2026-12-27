@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="692" viewBox="0 0 640 692" role="img" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif">
+<!-- md-viz bar dark -->
+<title>tool_need_check: 노출 절반, 응답 94 ms 증가</title>
+<desc>tool_need_check: 노출 절반, 응답 94 ms 증가. 맞는 도구 적중률 (길수록 높음): 비율은 각 표본 수 기준 · 숫자는 실제 건수. 맞는 도구 적중률 (길수록 높음), 결과 포함: 25/30; 맞는 도구 적중률 (길수록 높음), 전체 1위: 20/30; 맞는 도구 적중률 (길수록 높음), 한국어 1위: 7/15; 맞는 도구 적중률 (길수록 높음), 영어 1위: 13/15; 보여 준 도구 수 평균 (짧을수록 간결), 재정렬 (기본): 5개; 보여 준 도구 수 평균 (짧을수록 간결), tool_need_check: 2.4개; 요청 1건 응답 시간 중앙값 (짧을수록 빠름), 재정렬 (기본): 297 ms; 요청 1건 응답 시간 중앙값 (짧을수록 빠름), tool_need_check: 391 ms</desc>
+<rect x="0.75" y="0.75" width="638.5" height="690.5" rx="12" fill="#0d1117"/>
+<text x="20" y="39.52" font-size="24" fill="#f0f6fc" font-weight="600">tool_need_check: 노출 절반, 응답 94 ms 증가</text>
+<text x="20" y="79.6" font-size="20" fill="#f0f6fc" font-weight="600">맞는 도구 적중률 (길수록 높음)</text>
+<text x="20" y="103.64" font-size="18" fill="#9198a1">비율은 각 표본 수 기준 · 숫자는 실제 건수</text>
+<rect x="20" y="119" width="14" height="14" fill="#767e89" rx="3"/>
+<text x="41" y="133" font-size="18" fill="#9198a1">재정렬 (기본)</text>
+<rect x="175.2" y="119" width="14" height="14" fill="#4493f8" rx="3"/>
+<text x="196.2" y="133" font-size="18" fill="#9198a1">tool_need_check</text>
+<text x="182.03" y="182" font-size="20" fill="#f0f6fc" text-anchor="end">결과 포함</text>
+<rect x="196.03" y="152" width="341.17" height="20" fill="#262c36" rx="4"/>
+<path data-from="196.03" data-to="480.22" d="M196.03 152H476.22Q480.22 152 480.22 156V168Q480.22 172 476.22 172H196.03Z" fill="#767e89"/>
+<text x="545.2" y="169" font-size="20" fill="#f0f6fc" font-weight="600">25/30</text>
+<rect x="196.03" y="178" width="341.17" height="20" fill="#262c36" rx="4"/>
+<path data-from="196.03" data-to="503.08" d="M196.03 178H499.08Q503.08 178 503.08 182V194Q503.08 198 499.08 198H196.03Z" fill="#4493f8"/>
+<text x="545.2" y="195" font-size="20" fill="#f0f6fc" font-weight="600">27/30</text>
+<text x="182.03" y="245" font-size="20" fill="#f0f6fc" text-anchor="end">전체 1위</text>
+<rect x="196.03" y="215" width="341.17" height="20" fill="#262c36" rx="4"/>
+<path data-from="196.03" data-to="423.59" d="M196.03 215H419.59Q423.59 215 423.59 219V231Q423.59 235 419.59 235H196.03Z" fill="#767e89"/>
+<text x="545.2" y="232" font-size="20" fill="#f0f6fc" font-weight="600">20/30</text>
+<rect x="196.03" y="241" width="341.17" height="20" fill="#262c36" rx="4"/>
+<path data-from="196.03" data-to="457.71" d="M196.03 241H453.71Q457.71 241 457.71 245V257Q457.71 261 453.71 261H196.03Z" fill="#4493f8"/>
+<text x="545.2" y="258" font-size="20" fill="#f0f6fc" font-weight="600">23/30</text>
+<text x="182.03" y="308" font-size="20" fill="#f0f6fc" text-anchor="end">한국어 1위</text>
+<rect x="196.03" y="278" width="341.17" height="20" fill="#262c36" rx="4"/>
+<path data-from="196.03" data-to="355.36" d="M196.03 278H351.36Q355.36 278 355.36 282V294Q355.36 298 351.36 298H196.03Z" fill="#767e89"/>
+<text x="545.2" y="295" font-size="20" fill="#f0f6fc" font-weight="600">7/15</text>
+<rect x="196.03" y="304" width="341.17" height="20" fill="#262c36" rx="4"/>
+<path data-from="196.03" data-to="446.11" d="M196.03 304H442.11Q446.11 304 446.11 308V320Q446.11 324 442.11 324H196.03Z" fill="#4493f8"/>
+<text x="545.2" y="321" font-size="20" fill="#f0f6fc" font-weight="600">11/15</text>
+<text x="182.03" y="371" font-size="20" fill="#f0f6fc" text-anchor="end">영어 1위</text>
+<rect x="196.03" y="341" width="341.17" height="20" fill="#262c36" rx="4"/>
+<path data-from="196.03" data-to="491.82" d="M196.03 341H487.82Q491.82 341 491.82 345V357Q491.82 361 487.82 361H196.03Z" fill="#767e89"/>
+<text x="545.2" y="358" font-size="20" fill="#f0f6fc" font-weight="600">13/15</text>
+<rect x="196.03" y="367" width="341.17" height="20" fill="#262c36" rx="4"/>
+<path data-from="196.03" data-to="468.97" d="M196.03 367H464.97Q468.97 367 468.97 371V383Q468.97 387 464.97 387H196.03Z" fill="#4493f8"/>
+<text x="545.2" y="384" font-size="20" fill="#f0f6fc" font-weight="600">12/15</text>
+<line x1="196.03" y1="148" x2="196.03" y2="395" stroke="#767e89" stroke-width="1.5"/>
+<line x1="20" y1="406" x2="620" y2="406" stroke="#3d444d" stroke-width="1"/>
+<text x="20" y="439.6" font-size="20" fill="#f0f6fc" font-weight="600">보여 준 도구 수 평균 (짧을수록 간결)</text>
+<text x="182.03" y="471" font-size="20" fill="#f0f6fc" text-anchor="end">재정렬 (기본)</text>
+<path data-from="196.03" data-to="537.2" d="M196.03 454H533.2Q537.2 454 537.2 458V470Q537.2 474 533.2 474H196.03Z" fill="#767e89"/>
+<text x="545.2" y="471" font-size="20" fill="#f0f6fc" font-weight="600">5개</text>
+<text x="182.03" y="508" font-size="20" fill="#f0f6fc" text-anchor="end">tool_need_check</text>
+<path data-from="196.03" data-to="359.79" d="M196.03 491H355.79Q359.79 491 359.79 495V507Q359.79 511 355.79 511H196.03Z" fill="#4493f8"/>
+<text x="367.79" y="508" font-size="20" fill="#f0f6fc" font-weight="600">2.4개</text>
+<line x1="196.03" y1="450" x2="196.03" y2="519" stroke="#767e89" stroke-width="1.5"/>
+<line x1="20" y1="530" x2="620" y2="530" stroke="#3d444d" stroke-width="1"/>
+<text x="20" y="563.6" font-size="20" fill="#f0f6fc" font-weight="600">요청 1건 응답 시간 중앙값 (짧을수록 빠름)</text>
+<text x="182.03" y="595" font-size="20" fill="#f0f6fc" text-anchor="end">재정렬 (기본)</text>
+<path data-from="196.03" data-to="455.18" d="M196.03 578H451.18Q455.18 578 455.18 582V594Q455.18 598 451.18 598H196.03Z" fill="#4493f8"/>
+<text x="463.18" y="595" font-size="20" fill="#f0f6fc" font-weight="600">297 ms</text>
+<text x="182.03" y="632" font-size="20" fill="#f0f6fc" text-anchor="end">tool_need_check</text>
+<path data-from="196.03" data-to="537.2" d="M196.03 615H533.2Q537.2 615 537.2 619V631Q537.2 635 533.2 635H196.03Z" fill="#767e89"/>
+<text x="545.2" y="632" font-size="20" fill="#f0f6fc" font-weight="600">391 ms</text>
+<line x1="196.03" y1="574" x2="196.03" y2="643" stroke="#767e89" stroke-width="1.5"/>
+<text x="20" y="671.64" font-size="18" fill="#9198a1">공개 MCP 105개·생성 요청 30건 1회 실측 — 정확도 향상은 단정 불가</text>
+</svg>
