@@ -232,6 +232,28 @@ def limit_may_be_set() -> bool:
     return len(data) > MAX_LIMIT_SEARCH_BYTES or bool(_LIMIT_NAME.search(data.replace(b"\0", b"")))
 
 
+def boundaries_may_be_set() -> bool:
+    """Fail closed when malformed settings may declare action boundaries.
+
+    No file unreadability is treated as evidence that a boundary is absent.
+    For readable malformed JSON, detect the boundary key even with common
+    ASCII unicode escapes; explicit null/false is off.
+    """
+    try:
+        path = _resolve_config_path()
+        if path is None or not path.is_absolute() or not stat.S_ISREG(path.stat().st_mode):
+            return True
+        with path.open("rb") as fp:
+            data = fp.read(MAX_LIMIT_SEARCH_BYTES + 1)
+    except (OSError, ValueError, RuntimeError):
+        return True
+    if len(data) > MAX_LIMIT_SEARCH_BYTES:
+        return True
+    decoded = re.sub(rb"\\u00([0-9a-fA-F]{2})",
+                     lambda match: bytes([int(match[1], 16)]), data.replace(b"\0", b""))
+    return bool(re.search(rb"(?<![A-Za-z0-9_])boundaries(?![A-Za-z0-9_])(?![\"']?\s*:\s*(?:null|false)\b)", decoded))
+
+
 def _parse_examples(item):
     examples = item.get("examples")
     if examples is None:

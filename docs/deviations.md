@@ -680,9 +680,11 @@ Read: the passages about other agents, through the page-fetch tool.
 - **Differs**: the typed decision API returns probabilities, not text, so
   `open_loop` and `already_resolved` are extra yes/no questions and
   `evidence_span` is the finite signal descriptor set, never raw text.
-  Duplicate detection is a keyed semantic fingerprint (session, signals,
-  question, judgment), not embedding similarity. Missing gate answers fail
-  toward silence.
+  In v0.28.0 duplicate detection used a keyed coarse signal fingerprint.
+  Since v0.29.0 the key binds the exact request, known session, question,
+  judgment, responding model and reported catalog digest. Different wording
+  is not merged; the ledger tracks local recommendation return, not
+  host delivery. Missing gate answers fail toward silence.
 
 ### ProactiveBench / LongMemEval
 
@@ -692,3 +694,10 @@ Read: the passages about other agents, through the page-fetch tool.
   synthetic failure pairs with a silence majority, scored for
   precision/recall, false-alarm rate and early/late/repeat timing errors.
   It measures the deterministic sentinel+gate only, not live model quality.
+
+
+## v0.29.0 — Boundary branch coverage, scoped recommendation receipts, score shift
+
+- OPA policy testing and AgentDojo motivate deterministic branch checks with a local mock provider. The router does not run OPA, validate host tool arguments, or enforce host actions.
+- PASTABench and MEME motivate testing distinct requests and changed issue state through the real routing function and temporary SQLite receipt ledger. No external trajectories or data are imported; identical text is only evidence of an identical local request, not proof of identical real-world tasks; returned recommendation is not delivery.
+- Score-Stratified Risk Control motivates reweighting fixed bins and testing the support and conditional-risk assumptions. The diagnostic reports point estimates only, withholding the full target estimate when support is incomplete. It does not use the paper's adjacent-bin bounds, certify transfer, select or apply a threshold, or measure actual models.

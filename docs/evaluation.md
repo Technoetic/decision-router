@@ -97,3 +97,7 @@ python -B -m decision_router.evaluate --task-costs eval/task-costs.example.json
 ## 5. 검증 문구 읽기
 
 `report_verification`의 기본값은 `false`입니다. 켜면 응답 형식과 모델 식별자가 검사를 통과한 건수, 판단 중재 기준 충족 여부, 추론 실행 증명 확인 여부, 업무 완료 여부를 구분합니다. 캐시 적중으로 호출을 건너뛴 결과는 새로 확인한 응답에 포함되지 않습니다. 실제 모델 가중치와 실행 증명은 확인하지 않으며, 업무 결과는 호스트가 별도로 채점합니다.
+
+## 분포 변화와 판단 위험 (v0.29.0)
+
+키 없이 `python -B -m decision_router.score_shift eval/score-shift.example.json`을 실행합니다. 고정 점수 구간별 소스 오류율과 대상 분포, 지지 부족을 보고하는 별도 진단입니다. [입력, 대조군 및 한계](score-shift.md)를 읽으세요. 보정·인증·자동 승격은 하지 않습니다.

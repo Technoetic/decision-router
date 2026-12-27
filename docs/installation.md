@@ -52,6 +52,8 @@ v0.27.0은 `intervention_guard`를 켠 경우에만 달라집니다. 같은 세�
 
 v0.28.0은 설정을 그대로 두면 달라지지 않습니다. 행동 경계 선언(`boundaries`)과 remindability 게이트(`remindability`)는 기본값이 꺼짐이며, `evaluate`의 `silence_harness` 블록은 실행할 때만 동작합니다. [릴리스 노트](releases/v0.28.0.md)
 
+v0.29.0은 `boundaries` 및 `remindability`를 사용한 경우 경계·중복 검사 결과를 바로잡습니다. 서로 다른 문장을 자동 중복 처리하지 않아 호출 또는 추천이 늘 수 있습니다. 새 분포 진단은 오프라인에서 명시적으로 실행할 때만 동작합니다. [릴리스 노트](releases/v0.29.0.md)
+
 ## Claude Code
 
 ```sh

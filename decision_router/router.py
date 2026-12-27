@@ -351,18 +351,29 @@ def _limits_only(settings) -> Policy:
     """
     cost_prices = _cost_prices(settings) if settings.get("daily_cost_cap_usd") is not None else {}
     call_cap, cost_cap, bucket_caps = _daily_limits(settings, cost_prices, BASE_PRICED_MODELS)
+    # Never disable a declared boundary when an unrelated setting falls
+    # back to defaults. Invalid boundary declarations themselves fail closed.
+    try:
+        boundary_config = boundaries_module.load_config(settings)
+    except SettingError:
+        boundary_config = boundaries_module.BoundariesConfig(unreadable=True)
     return Policy(daily_call_cap=call_cap, daily_cost_cap_usd=cost_cap, daily_bucket_caps=bucket_caps,
-                  cost_prices=cost_prices)
+                  cost_prices=cost_prices, boundaries=boundary_config)
 
 
 def after_settings_error(settings, error) -> tuple:
     """What applies once the settings were rejected: (policy, error to report, whether sending must stop).
 
     `settings` is None when the file could not be read as JSON settings. Sending stops when a daily limit was
-    set, or cannot be ruled out, and cannot be applied. Otherwise default routing goes on under the limits.
+    set, or cannot be ruled out, and cannot be applied. A declared boundary must survive fallback or deny
+    when invalid. Otherwise default routing goes on under the limits.
     """
     if settings is None:
-        return Policy(), error, catalog.limit_may_be_set()
+        if catalog.limit_may_be_set():
+            return Policy(), error, True
+        if catalog.boundaries_may_be_set():
+            return Policy(boundaries=boundaries_module.BoundariesConfig(unreadable=True)), error, False
+        return Policy(), error, False
     try:
         return _limits_only(settings), error, False
     except (ValueError, OverflowError) as limit_error:
@@ -1135,7 +1146,42 @@ def _label_state(item):
     return "The request concerns " + ", ".join(sorted(topics)) + "." if topics else "unspecified user request"
 
 
+def _boundary_preflight(item, policy, meta):
+    """Evaluate exactly once, before selecting any branch or client."""
+    if policy.boundaries is None:
+        return None
+    verdict = boundaries_module.evaluate(policy.boundaries, item.signals)
+    boundaries_module.record_verdict(item.signals, verdict)
+    meta["boundary"] = verdict
+    if verdict["enforce"] == "deny":
+        meta["boundary_suppressed"] = verdict["rule"]
+        meta["abstained"] = True
+    return verdict
+
+
+def _boundary_denied(verdict):
+    return verdict is not None and verdict["enforce"] == "deny"
+
+
+def _boundary_notice(result, verdict):
+    if result.silent or verdict is None or verdict["enforce"] != "ask":
+        return result
+    return Outcome(result.message + f" | [boundary: ask ({verdict['rule']}) — approval required before acting]",
+                   result.failed, result.notice, result.silent)
+
+
 def _route(item, settings, policy, client, records, labels, examples, meta, aux=None):
+    # Also protect direct local/evaluator entry points. The public route()
+    # performs the same preflight even earlier, before constructing a client.
+    verdict = _boundary_preflight(item, policy, meta)
+    if _boundary_denied(verdict):
+        return Outcome("", silent=True)
+    return _boundary_notice(
+        _route_allowed(item, settings, policy, client, records, labels, examples, meta, aux),
+        verdict)
+
+
+def _route_allowed(item, settings, policy, client, records, labels, examples, meta, aux=None):
     precise = requested(item.command, r"정밀\s*(재평가|검토)|gemini-decision-1|\b(second opinion|precision review)\b")
     cheap = requested(item.command, r"저비용\s*(태깅|분류)|bizrouter/wiz|\b(budget tagging|low.cost (tagging|classification))\b")
     can_use_pplx = policy.daily_cost_cap_usd is None or PPLX in policy.cost_prices
@@ -1216,23 +1262,6 @@ def _route(item, settings, policy, client, records, labels, examples, meta, aux=
         state = _label_state(item)
     cal_tag = _cal_fingerprint(policy.calibration)
 
-    # Opt-in boundary sentinel (v0.28.0): declared action boundaries are
-    # evaluated deterministically before any remote call. Deny silences this
-    # router; ask proceeds with an approval notice. The hook cannot block
-    # host tool execution, so this governs intervention only.
-    boundary_ask = None
-    if policy.boundaries is not None:
-        verdict = boundaries_module.evaluate(policy.boundaries, item.signals)
-        boundaries_module.record_verdict(item.signals, verdict)
-        meta["boundary"] = verdict
-        if verdict["enforce"] == "deny":
-            meta["boundary_suppressed"] = verdict["rule"]
-            meta["abstained"] = True
-            meta.setdefault("_skipped", {})[model] = "boundary_deny"
-            return Outcome("", silent=True)
-        if verdict["enforce"] == "ask":
-            boundary_ask = verdict["rule"]
-
     # Opt-in remindability gate (v0.28.0): extra typed questions beside the
     # main judgment; the gate verdict is applied after the first answer.
     if policy.remindability is not None:
@@ -1243,7 +1272,9 @@ def _route(item, settings, policy, client, records, labels, examples, meta, aux=
     # no remote call. Explicit requests always bypass it, and so does a
     # changed catalog digest, whose one-time notice must reach the host.
     guard_digest = None
-    if policy.intervention_guard is not None and not (precise or cheap or wants_pplx):
+    explicitly_repeated = requested(
+        item.command, r"다시|재요청|새로|\b(?:again|retry|redo|re-request)\b")
+    if policy.intervention_guard is not None and not (precise or cheap or wants_pplx or explicitly_repeated):
         guard_digest = intervention_module.issue_digest(*aux.get("issue", ("", "")), state, qid)
         if meta.get("catalog_digest_changed"):
             # The new outcome replaces the old one, even when it fails and is not recorded.
@@ -1280,17 +1311,30 @@ def _route(item, settings, policy, client, records, labels, examples, meta, aux=
         # a closed loop, an already-resolved issue or a point already sent
         # stays silent and spends no further calls.
         choice = first.get("choice") if isinstance(first, dict) else None
-        fingerprint = intervention_module.semantic_fingerprint(
-            aux.get("issue", ("", ""))[0], item.signals, qid, choice or _render(first))
-        duplicate_of = intervention_module.check_sent(fingerprint, policy.remindability)
+        session, exact_request = aux.get("issue", ("", ""))
+        # Bind the actual typed question configuration as well; a label or
+        # rubric edit can change what the same text is asking the model to do.
+        question_digest = hashlib.sha256(json.dumps(
+            questions, sort_keys=True, ensure_ascii=True, separators=(",", ":")
+        ).encode("ascii")).hexdigest()
+        revision = "|".join((meta.get("catalog_digest", ""), model, question_digest))
+        fingerprint = intervention_module.request_fingerprint(
+            session, exact_request, qid, choice or _render(first), revision=revision)
+        bypass_repeat = precise or cheap or wants_pplx or explicitly_repeated or meta.get("catalog_digest_changed")
+        duplicate_of = None if bypass_repeat else intervention_module.check_returned(
+            fingerprint, policy.remindability)
         gate = intervention_module.remindability_verdict(
             answers, item.signals, duplicate_of=duplicate_of)
         meta["remindability"] = gate
+        # A resolved assessment supersedes this recommendation receipt.
+        # A subsequent open assessment must not be suppressed by the old receipt.
+        if "already_resolved" in gate["reasons"]:
+            intervention_module.forget_returned(fingerprint)
         if not gate["intervene"]:
             meta["remindability_suppressed"] = gate["reasons"]
             meta["abstained"] = True
             return Outcome("", silent=True)
-        meta["_sent_fingerprint"] = fingerprint
+        meta["_returned_fingerprint"] = fingerprint
 
     # From here on, model is the actual responder. Preserve the requested arm
     # separately for fallback notices. Never let it stand in for a reviewer.
@@ -1320,8 +1364,6 @@ def _route(item, settings, policy, client, records, labels, examples, meta, aux=
             eff_threshold = base_threshold
             eff_source = base_source
     detail = f"{ADVICE}{model} | {qid}: {_render(first)}"
-    if boundary_ask:
-        detail += f" | [boundary: ask ({boundary_ask}) — approval required before acting]"
     if policy.report_detail:
         rule = ((eff_threshold, eff_source) if reviewable else None)
         detail += _strength_note(first, model, cal, rule, _no_review_reason(model, fell_back))
@@ -1838,7 +1880,7 @@ def route(prompt, session=""):
     """One new authorized submission; hook adapters own event deduplication.
 
     `session` is an opaque key of the host session. Only the opt-in
-    intervention guard reads it, and without one the guard suppresses nothing.
+    intervention and remindability guards read it, and without one neither suppresses repeats.
     """
     started = time.monotonic()
     warning = ""
@@ -1850,7 +1892,8 @@ def route(prompt, session=""):
         aux = {}
         settings = None
         try:
-            settings, skipped = catalog.without_bad_entries(catalog.config())
+            settings = catalog.config()
+            settings, skipped = catalog.without_bad_entries(settings)
             records, examples = catalog.entries_with_examples(settings)
             labels = _labels(settings)
             policy = _policy(settings)
@@ -1882,13 +1925,26 @@ def route(prompt, session=""):
         if policy.telemetry:
             meta["script"] = script_class(prompt) if isinstance(prompt, str) else "other"
 
+        boundary_verdict = None
+        item = None
+        if policy.boundaries is not None:
+            item = prepare(
+                prompt, allow_excerpt=policy.allow_selected_text,
+                sanitize_excerpt=policy.sanitize_selected_text,
+            )
+            boundary_verdict = _boundary_preflight(item, policy, meta)
+            if _boundary_denied(boundary_verdict):
+                return Outcome("", silent=True)
+
         if not policy.require_model_attempt and policy.circuit_failure_threshold > 0 and cache.circuit_is_open():
             meta["circuit_open"] = True
             meta["failed"] = True
             meta["error_code"] = "circuit_open"
             egress = _egress_line(None, None, prompt, records, examples, meta) if policy.report_egress else ""
-            return Outcome(warning + "Decision Router circuit open (cooldown active); continuing without remote call."
-                           + egress + _verification_line(policy, None, meta), True, skip_note)
+            return _boundary_notice(
+                Outcome(warning + "Decision Router circuit open (cooldown active); continuing without remote call."
+                        + egress + _verification_line(policy, None, meta), True, skip_note),
+                boundary_verdict)
 
         client = Client(started + 6.0, keep_alive=True) if Client is _REAL_CLIENT else Client(started + 6.0)
         guard = _daily_cap(policy)
@@ -1897,19 +1953,21 @@ def route(prompt, session=""):
         log = None
         if policy.report_egress:
             client = log = _SendLog(client)
-        item = None
         try:
-            item = prepare(
-                prompt,
-                allow_excerpt=policy.allow_selected_text,
-                sanitize_excerpt=policy.sanitize_selected_text,
-            )
+            if item is None:
+                item = prepare(
+                    prompt,
+                    allow_excerpt=policy.allow_selected_text,
+                    sanitize_excerpt=policy.sanitize_selected_text,
+                )
             aux["issue"] = (session, prompt)
-            result = _route(item, settings, policy, client, records, labels, examples, meta, aux)
+            # Already preflighted above when enabled; do not record twice.
+            route_impl = _route_allowed if boundary_verdict is not None else _route
+            result = _boundary_notice(
+                route_impl(item, settings, policy, client, records, labels, examples, meta, aux),
+                boundary_verdict)
             if result.silent:
                 return result
-            if meta.get("_sent_fingerprint") and not result.failed:
-                intervention_module.record_sent(meta["_sent_fingerprint"])
             if meta.get("_issue") and not result.failed:
                 # A failed review or tool search is not recorded, so sending the request again retries it.
                 intervention_module.record_intervention(meta["_issue"])
@@ -1936,8 +1994,13 @@ def route(prompt, session=""):
             notice = " ".join(filter(None, (skip_note, notice, result.notice)))
             egress = _egress_line(log, item, prompt, records, examples, meta) if policy.report_egress else ""
             digest_tail = " | Catalog digest changed since last run." if digest_changed else ""
-            return Outcome(warning + result.message + egress + digest_tail + _verification_line(policy, client, meta),
-                           bool(warning) or result.failed, notice)
+            outcome = Outcome(warning + result.message + egress + digest_tail + _verification_line(policy, client, meta),
+                              bool(warning) or result.failed, notice)
+            if meta.get("_returned_fingerprint") and not outcome.failed and result.message:
+                # This is a recommendation constructed and returned locally.
+                # The host's display/delivery is not observed by this hook.
+                intervention_module.record_returned(meta["_returned_fingerprint"])
+            return outcome
         except ProviderError as error:
             meta["failed"] = True
             meta["error_code"] = error.code
@@ -1952,14 +2015,16 @@ def route(prompt, session=""):
                 earlier = meta.get("_failures") or []
                 lead = ("Decision Router request failed: " + ", ".join(earlier) + ". ") if earlier else ""
                 egress = _egress_line(log, item, prompt, records, examples, meta) if policy.report_egress else ""
-                return Outcome(warning + lead + guard.notice(policy.require_model_attempt) + egress
-                               + _verification_line(policy, client, meta), True, skip_note)
+                return _boundary_notice(
+                    Outcome(warning + lead + guard.notice(policy.require_model_attempt) + egress
+                            + _verification_line(policy, client, meta), True, skip_note), boundary_verdict)
             failures = meta.get("_failures") or [
                 _failure(getattr(client, "requested_model", None) or "provider", error)]
             reason = " Retry skipped (budget: unknown cost)." if meta.get("budget_stop") else ""
             egress = _egress_line(log, item, prompt, records, examples, meta) if policy.report_egress else ""
-            return Outcome(warning + "Decision Router request failed: " + ", ".join(failures) + reason + egress
-                           + _verification_line(policy, client, meta), True, skip_note)
+            return _boundary_notice(
+                Outcome(warning + "Decision Router request failed: " + ", ".join(failures) + reason + egress
+                        + _verification_line(policy, client, meta), True, skip_note), boundary_verdict)
         finally:
             if meta.get("_bandit_receipt") and policy.bandit is not None and policy.bandit.relative:
                 cost_usd, tool_cost_usd, latency_ms, stage_ms = _bandit_receipt_metrics(

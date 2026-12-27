@@ -145,16 +145,16 @@ class RemindabilityTests(unittest.TestCase):
 
     def test_sent_ledger_duplicate_and_expiry(self):
         config = intervention.RemindabilityConfig(sent_ttl_seconds=3600.0)
-        fingerprint = intervention.semantic_fingerprint(
-            "session", {"code or tests"}, "task", "code")
-        self.assertIsNone(intervention.check_sent(fingerprint, config, now=1000.0))
-        intervention.record_sent(fingerprint, now=1000.0)
-        self.assertEqual(intervention.check_sent(fingerprint, config, now=1100.0), fingerprint)
-        self.assertIsNone(intervention.check_sent(fingerprint, config, now=4601.0))
-        other = intervention.semantic_fingerprint(
-            "session", {"calendar or meetings"}, "task", "code")
-        self.assertIsNone(intervention.check_sent(other, config, now=1100.0))
-        self.assertIsNone(intervention.semantic_fingerprint("", {"code or tests"}, "task", "code"))
+        fingerprint = intervention.request_fingerprint(
+            "session", "fix issue A", "task", "code")
+        self.assertIsNone(intervention.check_returned(fingerprint, config, now=1000.0))
+        intervention.record_returned(fingerprint, now=1000.0)
+        self.assertEqual(intervention.check_returned(fingerprint, config, now=1100.0), fingerprint)
+        self.assertIsNone(intervention.check_returned(fingerprint, config, now=4601.0))
+        other = intervention.request_fingerprint(
+            "session", "fix issue B", "task", "code")
+        self.assertIsNone(intervention.check_returned(other, config, now=1100.0))
+        self.assertIsNone(intervention.request_fingerprint("", "fix issue A", "task", "code"))
 
 
 class SilenceHarnessTests(unittest.TestCase):
@@ -243,9 +243,54 @@ class RouterIntegrationTests(unittest.TestCase):
         self.assertIn("boundary: ask (payment-approval)", outcome.message)
         self.assertGreaterEqual(_CountingClient.calls, 1)
 
-    def test_remindability_duplicate_silences_second_send(self):
+    def test_remindability_exact_repeat_and_distinct_task_sequences(self):
+        import sqlite3
+        settings = {"remindability": {"enabled": True, "sent_ttl_seconds": 100}}
+        issue_a = "코드에서 결함 A 고쳐줘"
+        issue_b = "코드에서 결함 B 고쳐줘"
+        paraphrase = "코드 A 오류 수정해줘"
+        explicit = "코드에서 결함 A 다시 고쳐줘"
+        # The same finite intent/decision is intentionally returned by the mock.
+        # Every step traverses the actual route and real temporary SQLite ledger.
+        turns = [
+            (1000, "s1", issue_a, False),
+            (1001, "s1", issue_b, False),
+            (1002, "s1", issue_a, True),
+            (1003, "s1", paraphrase, False),
+            (1004, "s1", explicit, False),
+            (1005, "s1", explicit, False),
+            (1006, "s2", issue_a, False),
+            (1007, "", issue_a, False),
+            (1008, "", issue_a, False),
+            (1101, "s1", issue_a, False), # expired original
+        ]
+        for now, session, prompt, expected_silent in turns:
+            with self.subTest(now=now, session=session), patch.object(intervention.time, "time", return_value=now):
+                outcome = self.route(prompt, settings, session=session)
+                self.assertFalse(outcome.failed, outcome.message)
+                self.assertEqual(outcome.silent, expected_silent)
+        ledger = self.root / "state" / "sent.sqlite3"
+        self.assertTrue(ledger.exists())
+        raw = ledger.read_bytes()
+        for text in (issue_a, issue_b, paraphrase, explicit):
+            self.assertNotIn(text.encode(), raw)
+        with sqlite3.connect(ledger) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM returned_recommendations").fetchone()[0], 5)
+
+    def test_resolved_does_not_record_or_block_new_open_loop(self):
         settings = {"remindability": {"enabled": True}}
-        first = self.route("코드 버그 고쳐줘", settings)
-        self.assertFalse(first.silent, first.message)
-        second = self.route("코드 테스트 버그 수정해줘", settings)
-        self.assertTrue(second.silent)
+        from decision_router import catalog
+
+        class ResolvedClient(_CountingClient):
+            def decide(self, model, state, questions):
+                answers = super().decide(model, state, questions)
+                answers["already_resolved"]["noul"] = 0.9
+                return answers
+
+        prompt = "코드에서 결함 A 고쳐줘"
+        self.assertFalse(self.route(prompt, settings).silent)
+        self.assertTrue(self.route(prompt, settings).silent)
+        with patch.object(catalog, "config", return_value=settings), patch.object(router, "Client", ResolvedClient):
+            self.assertTrue(router.route(prompt, session="s1").silent)
+        self.assertFalse(self.route(prompt, settings).silent)
+        self.assertTrue(self.route(prompt, settings).silent)
