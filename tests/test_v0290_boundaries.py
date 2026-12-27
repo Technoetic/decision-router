@@ -1,4 +1,5 @@
 """Boundary preflight coverage through public route, portable policy parsing and fail-closed files."""
+from contextlib import closing
 import importlib.util
 import os
 from pathlib import Path
@@ -55,7 +56,7 @@ class BoundaryPreflightTests(unittest.TestCase):
                 patch.object(router, "Client", side_effect=AssertionError("client constructed")):
             result = router.route("find tools")
         self.assertEqual(result, router.Outcome("", silent=True))
-        with sqlite3.connect(self.state / "boundaries.sqlite3") as db:
+        with closing(sqlite3.connect(self.state / "boundaries.sqlite3")) as db:
             self.assertEqual(db.execute("SELECT enforce,rule,verdicts FROM boundary_verdicts").fetchall(),
                              [("deny", "test-boundary", 1)])
 

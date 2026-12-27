@@ -244,6 +244,7 @@ class RouterIntegrationTests(unittest.TestCase):
         self.assertGreaterEqual(_CountingClient.calls, 1)
 
     def test_remindability_exact_repeat_and_distinct_task_sequences(self):
+        from contextlib import closing
         import sqlite3
         settings = {"remindability": {"enabled": True, "sent_ttl_seconds": 100}}
         issue_a = "코드에서 결함 A 고쳐줘"
@@ -274,7 +275,7 @@ class RouterIntegrationTests(unittest.TestCase):
         raw = ledger.read_bytes()
         for text in (issue_a, issue_b, paraphrase, explicit):
             self.assertNotIn(text.encode(), raw)
-        with sqlite3.connect(ledger) as db:
+        with closing(sqlite3.connect(ledger)) as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM returned_recommendations").fetchone()[0], 5)
 
     def test_resolved_does_not_record_or_block_new_open_loop(self):
