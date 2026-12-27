@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="549" viewBox="0 0 640 549" role="img" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif">
 <!-- md-viz layers light -->
 <title>호스트 3종을 로컬 훅이 여섯 모델에 연결한다</title>
-<desc>호스트 3종을 로컬 훅이 여섯 모델에 연결한다. API 키는 BIZROUTER_API_KEY 하나 · Python 3.10+ 표준 라이브러리. Claude Code: UserPromptSubmit; Codex CLI: UserPromptSubmit; Antigravity (agy): PreInvocation; 입력 최소화: 의도 표지 17종 비밀·경계 차단, → 판단 모델 4종, → 검색 모델 2종; 판단 · 예산: 강도 0.8 재평가 일일 상한·폴백, → 판단 모델 4종; 도구 검색: RRF·BM25·캐시 catalog_lint, → 검색 모델 2종; 판단 모델 4종: Jev · Gemini · Wiz · PPLX /v1/decisions; 검색 모델 2종: Embed · Rerank OpenToolSearch</desc>
+<desc>호스트 3종을 로컬 훅이 여섯 모델에 연결한다. API 키는 BIZROUTER_API_KEY 하나 · Python 3.10+ 표준 라이브러리. Claude Code: UserPromptSubmit; Codex CLI: UserPromptSubmit; Antigravity (agy): PreInvocation; 판단 · 예산: 강도 0.8 재평가 일일 상한·폴백, → 판단 모델 4종; 입력 최소화: 의도 표지 17종 비밀·경계 차단, → 판단 모델 4종, → 검색 모델 2종; 도구 검색: RRF·BM25·캐시 catalog_lint, → 검색 모델 2종; 판단 모델 4종: Jev · Gemini · Wiz · PPLX /v1/decisions; 검색 모델 2종: Embed · Rerank OpenToolSearch</desc>
 <rect x="0.75" y="0.75" width="638.5" height="547.5" rx="12" fill="#ffffff"/>
 <text x="20" y="39.52" font-size="24" fill="#1f2328" font-weight="600">호스트 3종을 로컬 훅이 여섯 모델에 연결한다</text>
 <text x="20" y="64.64" font-size="18" fill="#59636e">API 키는 BIZROUTER_API_KEY 하나 · Python 3.10+ 표준 라이브러리</text>
@@ -20,21 +20,21 @@
 <rect x="20" y="191" width="600" height="151" fill="#ddf4ff" rx="12" stroke="#0969da" stroke-width="1.5"/>
 <text x="320" y="220.6" font-size="20" fill="#1f2328" text-anchor="middle" font-weight="600">로컬 라우터 (hook.py · 6초 제한)</text>
 <rect x="34" y="232" width="181.33" height="96" fill="#ffffff" rx="10" stroke="#d1d9e0" stroke-width="1.5"/>
-<text x="124.67" y="261.6" font-size="20" fill="#1f2328" text-anchor="middle" font-weight="600">입력 최소화</text>
-<text x="124.67" y="285.64" font-size="18" fill="#59636e" text-anchor="middle">의도 표지 17종</text>
-<text x="124.67" y="309.64" font-size="18" fill="#59636e" text-anchor="middle">비밀·경계 차단</text>
+<text x="124.67" y="261.6" font-size="20" fill="#1f2328" text-anchor="middle" font-weight="600">판단 · 예산</text>
+<text x="124.67" y="285.64" font-size="18" fill="#59636e" text-anchor="middle">강도 0.8 재평가</text>
+<text x="124.67" y="309.64" font-size="18" fill="#59636e" text-anchor="middle">일일 상한·폴백</text>
 <rect x="229.33" y="232" width="181.33" height="96" fill="#ffffff" rx="10" stroke="#d1d9e0" stroke-width="1.5"/>
-<text x="320" y="261.6" font-size="20" fill="#1f2328" text-anchor="middle" font-weight="600">판단 · 예산</text>
-<text x="320" y="285.64" font-size="18" fill="#59636e" text-anchor="middle">강도 0.8 재평가</text>
-<text x="320" y="309.64" font-size="18" fill="#59636e" text-anchor="middle">일일 상한·폴백</text>
+<text x="320" y="261.6" font-size="20" fill="#1f2328" text-anchor="middle" font-weight="600">입력 최소화</text>
+<text x="320" y="285.64" font-size="18" fill="#59636e" text-anchor="middle">의도 표지 17종</text>
+<text x="320" y="309.64" font-size="18" fill="#59636e" text-anchor="middle">비밀·경계 차단</text>
 <rect x="424.67" y="232" width="181.33" height="96" fill="#ffffff" rx="10" stroke="#d1d9e0" stroke-width="1.5"/>
 <text x="515.33" y="261.6" font-size="20" fill="#1f2328" text-anchor="middle" font-weight="600">도구 검색</text>
 <text x="515.33" y="285.64" font-size="18" fill="#59636e" text-anchor="middle">RRF·BM25·캐시</text>
 <text x="515.33" y="309.64" font-size="18" fill="#59636e" text-anchor="middle">catalog_lint</text>
-<path d="M112.67 345L112.67 370" fill="none" stroke="#59636e" stroke-width="2" stroke-linejoin="round"/><path d="M106.67 364H118.67L112.67 372Z" fill="#59636e"/>
-<path d="M320 345L320 370" fill="none" stroke="#59636e" stroke-width="2" stroke-linejoin="round"/><path d="M314 364H326L320 372Z" fill="#59636e"/>
+<path d="M124.67 345L124.67 370" fill="none" stroke="#59636e" stroke-width="2" stroke-linejoin="round"/><path d="M118.67 364H130.67L124.67 372Z" fill="#59636e"/>
+<path d="M308 345L308 370" fill="none" stroke="#59636e" stroke-width="2" stroke-linejoin="round"/><path d="M302 364H314L308 372Z" fill="#59636e"/>
 <path d="M515.33 345L515.33 370" fill="none" stroke="#59636e" stroke-width="2" stroke-linejoin="round"/><path d="M509.33 364H521.33L515.33 372Z" fill="#59636e"/>
-<path d="M136.67 345L136.67 354L440.67 354L440.67 370" fill="none" stroke="#59636e" stroke-width="2" stroke-linejoin="round"/><path d="M434.67 364H446.67L440.67 372Z" fill="#59636e"/>
+<path d="M332 345L332 354L440.67 354L440.67 370" fill="none" stroke="#59636e" stroke-width="2" stroke-linejoin="round"/><path d="M434.67 364H446.67L440.67 372Z" fill="#59636e"/>
 <rect x="20" y="376" width="600" height="151" fill="#ffffff" rx="12" stroke="#d1d9e0" stroke-width="1.5" stroke-dasharray="7 5"/>
 <text x="320" y="405.6" font-size="20" fill="#1f2328" text-anchor="middle" font-weight="600">BizRouter API (api.bizrouter.ai)</text>
 <rect x="34" y="417" width="376.67" height="96" fill="#ffffff" rx="10" stroke="#d1d9e0" stroke-width="1.5" stroke-dasharray="7 5"/>

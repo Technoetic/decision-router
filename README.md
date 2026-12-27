@@ -5,12 +5,12 @@
 평소처럼 프롬프트를 입력하면 로컬 훅이 원문은 남기고 의도 표지만 추출해 **문서 작성에는 Jev가 작업 유형을 판단하고, 일정 조회에는 OpenToolSearch가 쓸 만한 도구를 찾습니다.** 결과를 받은 Claude Code, Codex 또는 Antigravity CLI(`agy`)가 원래 작업을 이어갑니다. 단독으로 설치하거나 [Agentic Vault](https://github.com/Technoetic/agentic-vault)와 함께 설치해 쓸 수 있으며, 별도 슬래시 명령 없이 작동합니다.
 
 > [!IMPORTANT]
-> v0.2.0부터 여섯 모델에 필요한 키는 **`BIZROUTER_API_KEY` 하나**입니다. Python 3.10 이상과 표준 라이브러리를 사용하며, 플러그인을 활성화하면 새 제출마다 외부 요청을 시도해 과금될 수 있으므로 상한이 필요하면 `daily_call_cap` 또는 `daily_cost_cap_usd`를 설정하세요. 호스트를 시작할 환경에 키를 설정하고, Codex는 <kbd>/hooks</kbd>에서 설치한 훅을 확인하세요. [설치 및 활성화 안내](docs/installation.md)
+> v0.2.0부터 여섯 모델에 필요한 키는 **`BIZROUTER_API_KEY` 하나**입니다. Python 3.10 이상과 표준 라이브러리를 사용하며, 플러그인을 활성화하면 새 제출마다 외부 요청을 시도해 과금될 수 있습니다. 검색 뒤 재정렬이나 Jev 뒤 재평가가 이어지면 한 제출에서 모델을 여러 번 호출합니다. 하루 호출 수나 예상 비용에 상한이 필요하면 `daily_call_cap` 또는 `daily_cost_cap_usd`를 설정하세요. 호스트를 시작할 환경에 키를 설정하고, Codex는 <kbd>/hooks</kbd>에서 설치한 훅을 확인하세요. [설치 및 활성화 안내](docs/installation.md)
 
 <!-- md-viz:start:main-example -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/art/routing-example-dark.svg">
-  <img src="docs/art/routing-example.svg" width="640" alt="Decision Router가 세 가지 실제 프롬프트를 로컬에서 최소화해 모델로 연결하는 예시. 회의 공지문 작성 요청은 원문 대신 draft or rewrite 표지만 Jev에 보내 task: write를 받습니다. 회의 일정 검색은 find tools와 calendar 표지로 Embed와 Rerank를 거쳐 calendar.list를 제안합니다. sk-live 비밀키가 든 선택 구간은 로컬에서 차단되어 의도 표지 classification으로만 판정합니다">
+  <img src="docs/art/routing-example.svg" width="640" alt="Decision Router가 세 가지 실제 프롬프트를 로컬에서 최소화해 모델로 연결하는 예시. 회의 공지문 작성 요청은 원문 대신 calendar or meetings, draft or rewrite 표지 2종만 Jev에 보내 task: write를 받습니다. 내일 오전 회의 일정 검색은 calendar or meetings, find tools or information, morning, tomorrow 표지 4종으로 Embed와 Rerank를 거쳐 calendar.list를 제안합니다. sk-live 비밀키가 든 선택 구간은 로컬에서 차단되어 classification or tagging 표지로만 판정합니다">
 </picture>
 <!-- md-viz:end:main-example -->
 
@@ -56,7 +56,7 @@ python -B -m decision_router.index
 <!-- md-viz:start:architecture -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/art/architecture-dark.svg">
-  <img src="docs/art/architecture.svg" width="640" alt="호스트 3종을 로컬 훅이 여섯 모델에 연결한다. API 키는 BIZROUTER_API_KEY 하나 · Python 3.10+ 표준 라이브러리. Claude Code, Codex CLI, Antigravity (agy) → 로컬 라우터 (hook.py · 6초 제한): 입력 최소화, 판단 · 예산, 도구 검색 → BizRouter API (api.bizrouter.ai): 판단 모델 4종, 검색 모델 2종">
+  <img src="docs/art/architecture.svg" width="640" alt="호스트 3종을 로컬 훅이 여섯 모델에 연결한다. API 키는 BIZROUTER_API_KEY 하나 · Python 3.10+ 표준 라이브러리. Claude Code, Codex CLI, Antigravity (agy) → 로컬 라우터 (hook.py · 6초 제한): 판단 · 예산, 입력 최소화, 도구 검색 → BizRouter API (api.bizrouter.ai): 판단 모델 4종, 검색 모델 2종">
 </picture>
 <!-- md-viz:end:architecture -->
 
@@ -73,15 +73,15 @@ python -B -m decision_router.index
 
 ```mermaid
 sequenceDiagram
-    participant H as 호스트 CLI
-    participant L as 로컬 라우터 (6초 제한)
-    participant P as 1차 판단 (Jev / PPLX)
-    participant G as 재평가 (Gemini)
-    participant S as OpenToolSearch (Embed / Rerank)
+    participant H as 호스트
+    participant L as 로컬 라우터
+    participant P as 1차 판단
+    participant G as Gemini
+    participant S as 도구 검색
 
-    H->>L: 프롬프트 제출
+    H->>L: 프롬프트 제출 (총 6초 제한)
     alt 일반 작업 판단 경로
-        L->>P: 의도 표지 전송
+        L->>P: 의도 표지 전송 (Jev / PPLX)
         P-->>L: 판정 + 강도 s
         alt s < 0.8 (기본 재검토 기준)
             L->>G: 같은 문항 1회 재평가
@@ -89,7 +89,7 @@ sequenceDiagram
         end
         L-->>H: 참고 의견 고정 문구 + 판정 반환
     else 도구 검색 경로
-        L->>S: 질의 임베딩 + 후보 재정렬 (최대 25개)
+        L->>S: Embed + Rerank (최대 25개 후보)
         S-->>L: 관련도 순 도구 후보
         L-->>H: 카탈로그 제안 JSON 반환 (실행 여부는 호스트 확인)
     end
@@ -117,7 +117,7 @@ $$
 <!-- md-viz:start:privacy-flow -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/art/privacy-flow-dark.svg">
-  <img src="docs/art/privacy-flow.svg" width="640" alt="원문은 로컬에 두고 의도 표지만 보낸다. 수신지는 api.bizrouter.ai 하나 · 닫힌 선택지만 호스트에 반환. 1. 호스트 프롬프트 수신: 대화 이력·파일 본문·이름은 로컬 유지, 최대 32,768자; 2. 숨은 문자 · 민감 패턴 차단: 유니코드 18.0·부정어·토큰·비밀번호 검사, 4,174자 판정, 차단 회귀 56/56; 3. 최소 전송 상태 생성: 기본 의도 표지 또는 &lt;route-input&gt; 1구간, 표지 17종, 선택 1~1,600자; 4. 닫힌 응답 검증 후 호스트 반환: 자유 텍스트 무시 · 참고 의견 고정 문구 부착">
+  <img src="docs/art/privacy-flow.svg" width="640" alt="원문은 로컬에 두고 의도 표지만 보낸다. 수신지는 api.bizrouter.ai 하나 · 닫힌 선택지만 호스트에 반환. 1. 호스트 프롬프트 수신: 대화 이력·파일 본문·이름은 로컬 유지, 최대 32,768자; 2. 숨은 문자 · 민감 패턴 차단: 유니코드 18.0·부정어·토큰·비밀번호 검사, 4,174자 판정, 보호 회귀 56/56; 3. 최소 전송 상태 생성: 기본 의도 표지 또는 &lt;route-input&gt; 1구간, 표지 17종, 선택 1~1,600자; 4. 닫힌 응답 검증 후 호스트 반환: 자유 텍스트 무시 · 참고 의견 고정 문구 부착">
 </picture>
 <!-- md-viz:end:privacy-flow -->
 
@@ -348,7 +348,7 @@ $$
 <!-- md-viz:start:tool-need-check -->
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/art/tool-need-check-dark.svg">
-  <img src="docs/art/tool-need-check.svg" width="640" alt="tool_need_check: 노출 절반, 응답 94 ms 증가. 맞는 도구 적중률 (길수록 높음): 비율은 각 표본 수 기준 · 숫자는 실제 건수. 맞는 도구 적중률 (길수록 높음), 결과 포함: 25/30; 맞는 도구 적중률 (길수록 높음), 전체 1위: 20/30; 맞는 도구 적중률 (길수록 높음), 한국어 1위: 7/15; 맞는 도구 적중률 (길수록 높음), 영어 1위: 13/15; 보여 준 도구 수 평균 (짧을수록 간결), 재정렬 (기본): 5개; 보여 준 도구 수 평균 (짧을수록 간결), tool_need_check: 2.4개; 요청 1건 응답 시간 중앙값 (짧을수록 빠름), 재정렬 (기본): 297 ms; …">
+  <img src="docs/art/tool-need-check.svg" width="640" alt="tool_need_check 1회 실측 비교(재정렬 기본 vs tool_need_check): 결과 포함 25/30 vs 27/30, 전체 1위 20/30 vs 23/30, 한국어 1위 7/15 vs 11/15, 영어 1위 13/15 vs 12/15, 평균 노출 5개 vs 2.4개, 요청 1건 응답 시간 중앙값 297 ms vs 391 ms">
 </picture>
 <!-- md-viz:end:tool-need-check -->
 
