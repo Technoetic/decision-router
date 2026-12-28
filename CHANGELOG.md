@@ -4,6 +4,11 @@ Release notes for each version live in [`docs/releases/`](docs/releases/).
 This file is an index; the linked note is the record of what changed, what
 was verified, and what the limits are.
 
+## v0.30.0
+
+- Add opt-in offline joint-risk certificate audit, scoped receipts and optional case separation check; legacy checker and routing unchanged.
+- [Release notes](docs/releases/v0.30.0.md)
+
 ## v0.29.0
 
 - Apply enabled boundary checks before every routing branch, including search/rerank/exact-name; reject invalid and oversized policy files.

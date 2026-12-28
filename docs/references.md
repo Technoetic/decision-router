@@ -1,6 +1,6 @@
 # References
 
-This document records the research papers, standards, and open-source projects referenced by `decision-router` (v0.29.0, formerly `agentic-vault-decision-router` and `agentic-vault-prompt-router`). All runtime code uses Python 3.10+ standard library only; entries below represent algorithmic inspirations, evaluation baselines, and security standards rather than runtime dependencies or copied code. Reported metrics from cited works are not claimed for this plugin. A role of "design background", "threat model", "caveat" or "documented limitation" means the source shaped a decision or a warning and that its method is not implemented here. For every row marked "Adopted" or "Partial adoption", [deviations.md](deviations.md) records where the code differs from the source.
+This document records the research papers, standards, and open-source projects referenced by `decision-router` (v0.30.0, formerly `agentic-vault-decision-router` and `agentic-vault-prompt-router`). All runtime code uses Python 3.10+ standard library only; entries below represent algorithmic inspirations, evaluation baselines, and security standards rather than runtime dependencies or copied code. Reported metrics from cited works are not claimed for this plugin. A role of "design background", "threat model", "caveat" or "documented limitation" means the source shaped a decision or a warning and that its method is not implemented here. For every row marked "Adopted" or "Partial adoption", [deviations.md](deviations.md) records where the code differs from the source.
 
 ## Calibration, Cascading, and Escalation Verification
 
@@ -209,3 +209,9 @@ This document records the research papers, standards, and open-source projects r
 | [AgentDojo (MIT)](https://github.com/ethz-spylab/agentdojo) | Evaluation background (test actual entry points with mocked tool/provider behavior and distinguish suggestion from execution; synthetic local cases only, no dataset copied) | `tests/test_v0290_boundaries.py` |
 | [PASTABench (arXiv:2609.28197)](https://arxiv.org/abs/2609.28197) and [MEME (arXiv:2605.12477v3)](https://arxiv.org/abs/2605.12477v3) | Evaluation background (separate intervention timing and changed issue state; exact scoped request sequences rather than task identity inferred from coarse markers; neither full benchmark reproduced) | `decision_router/intervention.py`, `tests/test_v0280_boundaries.py` |
 | [Score-Stratified Risk Control (arXiv:2612.33482)](https://arxiv.org/abs/2612.33482) | Partial methodological adoption: caller-fixed strength bins and labeled source/unlabeled target distribution weighting, explicit unsupported strata and separate target labels; no transfer guarantee, finite-sample bound or automatic threshold selection | `decision_router/score_shift.py`, `docs/score-shift.md` |
+
+## v0.30.0 — Joint certificate audit
+
+| Source | Role | Repository mapping |
+|---|---|---|
+| [OpenAI Math PR #11](https://github.com/openai/math/pull/11), [family 387 Lean guide](https://github.com/openai/math/blob/5fb5af031f96140e0879663415a68e2969072960/lean/docs/387.md), [Comparator configuration](https://github.com/openai/math/blob/5fb5af031f96140e0879663415a68e2969072960/lean/ComparatorChallenges/NumberFieldBSD.json) | Adopted pattern (separate expected claim, independent check, declared scope; no Lean or mathematics copied) | `decision_router/certificate_audit.py`, `docs/certificate-audit.md` |

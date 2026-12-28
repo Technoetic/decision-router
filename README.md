@@ -1,6 +1,6 @@
 # Decision Router
 
-<a href="https://github.com/Technoetic/decision-router/releases/tag/v0.29.0"><img src="docs/art/release.svg" alt="v0.29.0 릴리스"></a> <a href="docs/installation.md"><img src="docs/art/python.svg" alt="Python 3.10 이상 설치 안내"></a> <a href="https://github.com/Technoetic/decision-router/actions/workflows/test.yml"><img src="docs/art/checks.svg" alt="GitHub Actions 테스트 결과"></a>
+<a href="https://github.com/Technoetic/decision-router/releases/tag/v0.30.0"><img src="docs/art/release.svg" alt="v0.30.0 릴리스"></a> <a href="docs/installation.md"><img src="docs/art/python.svg" alt="Python 3.10 이상 설치 안내"></a> <a href="https://github.com/Technoetic/decision-router/actions/workflows/test.yml"><img src="docs/art/checks.svg" alt="GitHub Actions 테스트 결과"></a>
 
 평소처럼 프롬프트를 입력하면 로컬 훅이 원문은 남기고 의도 표지만 추출해 **문서 작성에는 Jev가 작업 유형을 판단하고, 일정 조회에는 OpenToolSearch가 쓸 만한 도구를 찾습니다.** 결과를 받은 Claude Code, Codex 또는 Antigravity CLI(`agy`)가 원래 작업을 이어갑니다. 단독으로 설치하거나 [Agentic Vault](https://github.com/Technoetic/agentic-vault)와 함께 설치해 쓸 수 있으며, 별도 슬래시 명령 없이 작동합니다.
 
@@ -470,7 +470,9 @@ python -B -m decision_router.gate
 
 </details>
 
-[GitHub Actions 실행 기록](https://github.com/Technoetic/decision-router/actions/workflows/test.yml) · [v0.29.0 릴리스 노트](docs/releases/v0.29.0.md) · [참고 문헌](docs/references.md) · [참고 문헌과 다른 점](docs/deviations.md)
+복합 인증의 두 위험 주장과 증거를 따로 재검증하려면 [오프라인 인증 검증](docs/certificate-audit.md)을 사용하세요. 기존 `certify --check`와 기본 라우팅은 그대로입니다.
+
+[GitHub Actions 실행 기록](https://github.com/Technoetic/decision-router/actions/workflows/test.yml) · [v0.30.0 릴리스 노트](docs/releases/v0.30.0.md) · [참고 문헌](docs/references.md) · [참고 문헌과 다른 점](docs/deviations.md)
 
 <!-- md-viz:start:repo-tree -->
 <details><summary>라우터 소스와 파일별 역할 (25개 모듈 + 주요 디렉터리)</summary>
