@@ -701,3 +701,9 @@ Read: the passages about other agents, through the page-fetch tool.
 - OPA policy testing and AgentDojo motivate deterministic branch checks with a local mock provider. The router does not run OPA, validate host tool arguments, or enforce host actions.
 - PASTABench and MEME motivate testing distinct requests and changed issue state through the real routing function and temporary SQLite receipt ledger. No external trajectories or data are imported; identical text is only evidence of an identical local request, not proof of identical real-world tasks; returned recommendation is not delivery.
 - Score-Stratified Risk Control motivates reweighting fixed bins and testing the support and conditional-risk assumptions. The diagnostic reports point estimates only, withholding the full target estimate when support is incomplete. It does not use the paper's adjacent-bin bounds, certify transfer, select or apply a threshold, or measure actual models.
+
+## v0.30.0 verification scope
+
+### [OpenAI Math PR #11](https://github.com/openai/math/pull/11)
+
+Read the PR, family 387 scope guide, NumberFieldBSD challenge, solution and Comparator configuration, and the December 25 manuscript correction. The challenge and solution are separate and the configuration names allowed axioms; the guide distinguishes formally addressed claims from comparison results outside Lean. **Differs**: Router instead checks two exact fixed-sequence risk walks against explicit expected input and plan, and reports checked versus unverified conditions. Digests bind the supplied artifacts, not their authenticity or statistical independence; optional case IDs show supplied overlap only. No Lean execution, paper theorem, proof-kernel guarantee, or runtime enforcement is imported. Existing locked Python spec and legacy checker remain unchanged.
