@@ -1,6 +1,6 @@
 # Decision Router
 
-<a href="https://github.com/Technoetic/decision-router/releases/tag/v0.30.0"><img src="docs/art/release.svg" alt="v0.30.0 릴리스"></a> <a href="docs/installation.md"><img src="docs/art/python.svg" alt="Python 3.10 이상 설치 안내"></a> <a href="https://github.com/Technoetic/decision-router/actions/workflows/test.yml"><img src="docs/art/checks.svg" alt="GitHub Actions 테스트 결과"></a>
+<a href="https://github.com/Technoetic/decision-router/releases/tag/v0.31.0"><img src="docs/art/release.svg" alt="v0.31.0 릴리스"></a> <a href="docs/installation.md"><img src="docs/art/python.svg" alt="Python 3.10 이상 설치 안내"></a> <a href="https://github.com/Technoetic/decision-router/actions/workflows/test.yml"><img src="docs/art/checks.svg" alt="GitHub Actions 테스트 결과"></a>
 
 평소처럼 프롬프트를 입력하면 로컬 훅이 원문은 남기고 의도 표지만 추출해 **문서 작성에는 Jev가 작업 유형을 판단하고, 일정 조회에는 OpenToolSearch가 쓸 만한 도구를 찾습니다.** 결과를 받은 Claude Code, Codex 또는 Antigravity CLI(`agy`)가 원래 작업을 이어갑니다. 단독으로 설치하거나 [Agentic Vault](https://github.com/Technoetic/agentic-vault)와 함께 설치해 쓸 수 있으며, 별도 슬래시 명령 없이 작동합니다.
 
@@ -470,26 +470,28 @@ python -B -m decision_router.gate
 
 </details>
 
-복합 인증의 두 위험 주장과 증거를 따로 재검증하려면 [오프라인 인증 검증](docs/certificate-audit.md)을 사용하세요. 기존 `certify --check`와 기본 라우팅은 그대로입니다.
+복합 인증의 두 위험 주장과 증거를 따로 재검증하려면 [오프라인 인증 검증](docs/certificate-audit.md)을 사용하세요. 다중 모델 상관 실패·유효 투표 감사(`panel_audit`), 가중·비교환 콘포멀 위험 제어(`weighted_crc`), 능동 검수 표본 선별·LURE 추정(`active_eval`)도 오프라인 명령으로 제공되며, 기존 `certify --check`와 기본 라우팅은 그대로입니다.
 
-[GitHub Actions 실행 기록](https://github.com/Technoetic/decision-router/actions/workflows/test.yml) · [v0.30.0 릴리스 노트](docs/releases/v0.30.0.md) · [참고 문헌](docs/references.md) · [참고 문헌과 다른 점](docs/deviations.md)
+[GitHub Actions 실행 기록](https://github.com/Technoetic/decision-router/actions/workflows/test.yml) · [v0.31.0 릴리스 노트](docs/releases/v0.31.0.md) · [참고 문헌](docs/references.md) · [참고 문헌과 다른 점](docs/deviations.md)
 
 <!-- md-viz:start:repo-tree -->
-<details><summary>라우터 소스와 파일별 역할 (25개 모듈 + 주요 디렉터리)</summary>
+<details><summary>라우터 소스와 파일별 역할 (30개 모듈 + 주요 디렉터리)</summary>
 
 ```text
 decision-router/
-├── decision_router/     ← 라우터 패키지 (Python 3.10+ 표준 라이브러리 전용, 25개 모듈)
+├── decision_router/     ← 라우터 패키지 (Python 3.10+ 표준 라이브러리 전용, 30개 모듈)
 │   ├── __init__.py      ← 파이썬 패키지 선언
-│   ├── bandit.py        ← 첫 모델 선택, 검증된 피드백 집계, 선택적 감쇠·그룹 상대 비용·지연 보상
+│   ├── active_eval.py   ← 불확실성 기반 능동 검수 표본 선별과 비편향 LURE 위험 추정
+│   ├── bandit.py        ← 첫 모델 선택, 검증된 피드백 집계, 감쇠·그룹 상대 보상·BaRP 분리형 밴딧·ExAUL 온라인 기권
 │   ├── boundaries.py    ← 행동 클래스별 TOML 경계 선언과 원격 호출 전 결정적 센티널 (deny → ask → allow)
 │   ├── cache.py         ← 검증형 결정 캐시, 서킷브레이커, 비민감 원격계측, 하루/3-버킷 상한·Dual Mirror Descent 페이싱
-│   ├── calibration.py   ← 마진·엔트로피, PAVA 등단조 보정, 캐스케이드 합의 중재, 재평가 기준 인증
-│   ├── catalog.py       ← 도구 카탈로그, TDWA·BM25 융합, CSLS/QB-Norm 허브니스 완화·진단, 설명 점검, BLOB 캐시
+│   ├── calibration.py   ← 마진·엔트로피, PAVA 등단조 보정, 계층(Mondrian)·실패 의존성 설정, 캐스케이드 합의 중재
+│   ├── catalog.py       ← 도구 카탈로그, TDWA·BM25 융합, CSLS/QB-Norm, 콘포멀 컷오프·다양성 선택, 러그풀 핀닝·확장 보안 린트
+│   ├── certificate_audit.py ← 복합 인증(오류율·재평가율) 오프라인 재검증과 증거 결속 영수증
 │   ├── certify.py       ← 라벨링한 판단 기록에서 재평가 기준 인증(단일·2D Learn-then-Test 다중 리스크)과 인증서 재확인
 │   ├── code_search.py   ← 명시적으로 등록한 코드 탐색 도구와 로컬 목적 연결
 │   ├── cross_domain.py  ← 고정 합성 크로스 도메인 도구 라우팅 오프라인 비교
-│   ├── doctor.py        ← 오프라인 사전 준비 상태 진단(선언 facts vs 실측 measured, 벡터 색인·인증서 점검)
+│   ├── doctor.py        ← 오프라인 사전 준비 상태 진단(선언 facts vs 실측 measured, diagnostics_checked·인증서 점검)
 │   ├── evaluate.py      ← 오프라인 회귀 검사, 원격계측·드리프트·허브니스 진단, 융합 비교, OPE·모니터링, 실모델 평가
 │   ├── evidence.py      ← 오프라인 호출 예산, 설정 변경, 실제 작업 완료당 비용 비교
 │   ├── feedback.py      ← 일회용 확인 코드로 첫 판단의 정오·장애 유형 기록
@@ -500,11 +502,14 @@ decision-router/
 │   ├── inputs.py        ← NFKC/UTS #39 정규화, 부정어 가드, 3단 최소화·의도 표지 17종 추출
 │   ├── intervention.py  ← 반복 개입 억제 가드(intervention_guard)와 remindability 게이트 원장
 │   ├── monitor.py       ← betting confidence sequence, Shiryaev-Roberts/CUSUM E-detector, 경보 트리아지, 피처 드리프트
+│   ├── panel_audit.py   ← Dawid-Skene EM, 유효 독립 투표 수(n_eff), CopRoute 보완 에스컬레이션, 판정 근거 등급
 │   ├── providers.py     ← BizRouter Keep-Alive 요청, 점수 보존 리랭크, 응답 검증, 단계별 시간 배분
-│   ├── router.py        ← 모델 선택, 보정·페이싱 기반 재평가, 합의 표기, 판단 근거·전송 내역 표시, 상한·섀도 정책
-│   ├── shadow.py        ← 섀도 정책 로깅, 경계 ε-탐색, IPS·SNIPS·DR·SWITCH-DR·PSIS k-hat·OPE CS·승격 게이트·공변량 균형
+│   ├── router.py        ← 모델 선택, 보정·페이싱·보완 모델 기반 재평가, 합의 표기, 전송 내역·상한·섀도 정책
+│   ├── score_shift.py   ← 고정 구간 점수 분포 이동 오프라인 진단 및 선택적 가중 CRC 진단
+│   ├── shadow.py        ← 섀도 정책 로깅, 경계 ε-탐색, IPS·SNIPS·DR·SWITCH-DR·PSIS·OPE CS·슬레이트/캐스케이드-DR OPE
 │   ├── silence_eval.py  ← 침묵이 정답인 실패 쌍 28건 오프라인 평가 하네스
-│   └── spec.py          ← 잠긴 명세: 인증의 정의와 정확 정수 검사기 (fractions.Fraction만 사용)
+│   ├── spec.py          ← 잠긴 명세: 인증의 정의와 정확 정수 검사기 (fractions.Fraction만 사용)
+│   └── weighted_crc.py  ← CRC·비교환/가중 CRC·Monte Carlo 콘포멀·Mondrian 계층 보정·운용 범위 신뢰도 게이트
 ├── docs/                ← 설치·평가·참고 문헌·릴리스 노트와 시각화 자산
 ├── eval/                ← 오프라인 평가용 공개 고정 데이터셋과 설정 예시
 ├── scripts/             ← 호스트 CLI 임시 프로필 설치 검증 스크립트

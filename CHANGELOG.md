@@ -4,6 +4,11 @@ Release notes for each version live in [`docs/releases/`](docs/releases/).
 This file is an index; the linked note is the record of what changed, what
 was verified, and what the limits are.
 
+## v0.31.0
+
+- Add opt-in offline panel audit (`panel_audit`: Dawid-Skene EM, effective votes, CopRoute failure-dependence routing, decision basis), weighted/non-exchangeable/Mondrian/Monte Carlo CRC (`weighted_crc`, optional `score_shift --wcrc-alpha`, `calibration.group_thresholds` / `failure_dependence`), BaRP decoupled bandit & ExAUL online conformal abstainer (`bandit`), Active Testing LURE (`active_eval`), conformal tool cutoff / PC-SubMax diversity / per-tool rug-pull pinning & extended MCP security lint (`catalog`), Pseudoinverse / Cascade-DR / distributional slate OPE (`shadow`), and structured `diagnostics_checked` (`doctor`). Default routing and locked spec unchanged.
+- [Release notes](docs/releases/v0.31.0.md)
+
 ## v0.30.0
 
 - Add opt-in offline joint-risk certificate audit, scoped receipts and optional case separation check; legacy checker and routing unchanged.

@@ -707,3 +707,119 @@ Read: the passages about other agents, through the page-fetch tool.
 ### [OpenAI Math PR #11](https://github.com/openai/math/pull/11)
 
 Read the PR, family 387 scope guide, NumberFieldBSD challenge, solution and Comparator configuration, and the December 25 manuscript correction. The challenge and solution are separate and the configuration names allowed axioms; the guide distinguishes formally addressed claims from comparison results outside Lean. **Differs**: Router instead checks two exact fixed-sequence risk walks against explicit expected input and plan, and reports checked versus unverified conditions. Digests bind the supplied artifacts, not their authenticity or statistical independence; optional case IDs show supplied overlap only. No Lean execution, paper theorem, proof-kernel guarantee, or runtime enforcement is imported. Existing locked Python spec and legacy checker remain unchanged.
+
+## v0.31.0 — Correlated panel audit, weighted CRC, BaRP/ExAUL, active testing, slate OPE and catalog hardening
+
+### [CopRoute: Dependence-Aware Conformal Routing for Language Models (arXiv:2610.13276)](https://arxiv.org/abs/2610.13276)
+
+- **Same**: accounts for pairwise failure dependence between first-stage and escalation models instead of assuming independent errors, and ranks complementary escalation candidates by joint/conditional failure risk with cost trade-offs.
+- **Differs**: uses empirical pairwise joint/conditional failure rates with Clopper-Pearson upper bounds and an opt-in `calibration.failure_dependence` lookup table rather than fitting parametric copulas or conformal set routers end to end.
+- **Not measured**: live BizRouter multi-model error correlation or production accuracy lift.
+
+### [Judging Without Gold: Gold-Free Estimation of LLM-Judge Accuracy and Its Failure Modes (arXiv:2612.28080)](https://arxiv.org/abs/2612.28080)
+
+- **Same**: estimates per-model confusion matrices and class prevalence from multi-model disagreement logs via Dawid-Skene EM without gold labels, and explicitly warns about the correlated-judge failure mode.
+- **Differs**: pure Python standard-library reimplementation (`decision_router/panel_audit.py`) with no NumPy or `mohammadi-hadi/judgepanel` dependency; omits bootstrap confidence intervals and relies on separate gold-labeled `effective_votes()` checks for correlation auditing.
+- **Not measured**: real multi-model production panels.
+
+### [Bayesian Calibration of Win Rate Estimation with LLM Evaluators (arXiv:2411.04424)](https://arxiv.org/abs/2411.04424)
+
+- **Same**: applies Dirichlet smoothing (`prior_alpha > 0`) to regularize Dawid-Skene confusion-matrix and prevalence estimates against sparse/zero cells.
+- **Differs**: uses MAP/regularized EM point updates rather than full MCMC Bayesian Win Rate Sampling (BWRS).
+- **Not measured**: posterior credible coverage on real LLM pairwise win-rate logs.
+
+### [Nine Judges, Two Effective Votes: Correlated Errors Undermine LLM Evaluation Panels (arXiv:2605.29800)](https://arxiv.org/abs/2605.29800)
+
+- **Same**: measures pairwise error correlation across a model panel and computes the effective independent vote count `n_eff` to detect correlated-panel reliability collapse.
+- **Differs**: implements a closed-form variance-inflation `n_eff = M / (1 + (M - 1) * max(0, mean_rho))` offline diagnostic alongside unsupervised Cohen's kappa (with `n_eff = null` without gold labels); does not reproduce the paper's full benchmark suite.
+- **Not measured**: empirical `n_eff` across live BizRouter decision models.
+
+### [Conformal Risk Control (arXiv:2208.02814)](https://arxiv.org/abs/2208.02814)
+
+- **Same**: selects the smallest threshold along a fixed grid whose finite-sample upper expected risk `(n * R_hat + B) / (n + 1)` stays at or below `alpha` for bounded monotone losses.
+- **Differs**: lives in standalone offline `decision_router/weighted_crc.py` without altering locked `spec.py` or `gate.py`; checks empirical monotonicity and falls back conservatively if violated, without certifying exchangeability of caller-supplied data.
+- **Not measured**: live empirical risk on deployed routing traffic.
+
+### [Non-Exchangeable Conformal Risk Control (arXiv:2310.01262)](https://arxiv.org/abs/2310.01262)
+
+- **Same**: weights calibration losses by time decay or relevance weights with a worst-case test-point weight and an explicit total-variation drift penalty.
+- **Differs**: reports Kish ESS and drift-penalized upper bounds offline in `decision_router/weighted_crc.py` (`certified: false`); callers supply weights and TVD estimates, and no automatic online weight adaptation is coupled to the hook.
+- **Not measured**: real non-stationary drift trajectories on BizRouter prompts.
+
+### [Conformal Prediction Under Covariate Shift (arXiv:1904.06019)](https://arxiv.org/abs/1904.06019)
+
+- **Same**: reweights calibration strata by target-to-source density ratios with scale-invariant worst-case test-point weight `w_max / (W + w_max)`.
+- **Differs**: operates on caller-fixed score-histogram strata via optional `score_shift --wcrc-alpha`, conservatively bounds clipped target mass at loss `1.0` when `weight_cap` binds, and warns that score-histogram TVD is only a lower bound on joint shift (conditional-error invariance remains unestablished).
+- **Not measured**: actual covariate shift between historical and live router populations.
+
+### [Monte Carlo conformal prediction for quantifying uncertainty in radio galaxy classification under ambiguous ground truth (arXiv:2603.20000)](https://arxiv.org/abs/2603.20000)
+
+- **Same**: resamples ambiguous/soft ground-truth label probabilities across Monte Carlo trials to expose threshold sensitivity (`median`, `p95`, `worst_case`).
+- **Differs**: uses deterministic standard-library Bernoulli draws over scalar `[score, p_correct]` pairs rather than image-classifier Monte Carlo dropout or full class-distribution draws.
+- **Not measured**: real human inter-annotator disagreement on router receipts.
+
+### [Certified Uncertainty via Mondrian Conformal Prediction (arXiv:2602.19363)](https://arxiv.org/abs/2602.19363)
+
+- **Same**: computes separate per-subgroup thresholds so minority subgroups (e.g., `script_class` or familiarity tier) are not drowned out by majority coverage.
+- **Differs**: falls back to the global threshold only for sparse subgroups (`n < min_group_samples`) and refuses to weaken infeasible populated subgroups (`threshold: null`, omitted from `apply.group_thresholds`); opt-in runtime lookup uses `calibration.group_thresholds`.
+- **Not measured**: live Korean-vs-English subgroup coverage on BizRouter models.
+
+### [Operational range bounding of spectroscopy models with anomaly detection (arXiv:2408.02581)](https://arxiv.org/abs/2408.02581)
+
+- **Same**: gates model reliability (`reliable`, `partial`, `unreliable`) before trusting predictions when inputs or telemetry drift outside the operating envelope.
+- **Differs**: uses deterministic threshold checks on feature-drift TVD, k-NN familiarity distance, profile staleness and signal absence (`assess_operational_reliability`), not a learned autoencoder or generative anomaly detector.
+- **Not measured**: false-rejection rate of the gate on live prompts.
+
+### [Learning to Route LLMs from Bandit Feedback: One Policy, Many Trade-offs (arXiv:2510.07429)](https://arxiv.org/abs/2510.07429)
+
+- **Same**: learns arm quality separately from cost/latency under partial bandit feedback so one policy adapts to test-time cost preferences without retraining.
+- **Differs**: opt-in `bandit.reward_model: "barp_decoupled"` stores tabular per-arm Beta quality posteriors and discounted cost/latency means in SQLite (scaling live `cost_preference` with `DailyCap.cost_used` when a cost cap is set), rather than contextual neural/linear preference embeddings.
+- **Not measured**: online regret or cost-accuracy Pareto curves on live API traffic.
+
+### [Online Conformal Abstention Under Adversarial Bandit Feedback (arXiv:2506.14067)](https://arxiv.org/abs/2506.14067)
+
+- **Same**: adjusts an online abstention threshold under partial (accepted-only) feedback to track a target selective risk `alpha`.
+- **Differs**: pure stdlib `OnlineConformalAbstainer` in `decision_router/bandit.py` uses bounded gradient steps on policy-accepted items and separates below-threshold exploration probes from policy selective risk; does not implement the full adversarial regret-to-risk conversion proof or hook persistence.
+- **Not measured**: adversarial shift convergence on live streams.
+
+### [Active Testing: Sample-Efficient Model Evaluation (arXiv:2103.05331)](https://arxiv.org/abs/2103.05331)
+
+- **Same**: samples unlabeled items without replacement using defensive-floor acquisition proposals and estimates finite-pool risk via the exact unbiased Levelled Unbiased Risk Estimator (LURE).
+- **Differs**: pure stdlib offline CLI (`decision_router/active_eval.py`) operating solely on anonymous numeric receipt metadata with closed-form heuristic acquisition strategies (`uncertainty`, `margin`, `boundary`, `expected_error`, `uniform`) rather than surrogate Bayesian neural ensembles; no code from `jlko/active-testing` is used.
+- **Not measured**: human labeling savings on real operator workflows.
+
+### [Two-stage Risk Control with Application to Ranked Retrieval (arXiv:2404.17769)](https://arxiv.org/abs/2404.17769)
+
+- **Same**: applies a calibrated conformal cutoff after two-stage retrieval/reranking to control prefix size and allow abstention when no candidate passes.
+- **Differs**: `catalog.conformal_tool_cutoff` consumes an externally calibrated scalar threshold (`weighted_crc`) on scored candidates and does not perform end-to-end joint two-stage calibration or KV-cache eviction (from TRACE `arXiv:2611.34954`).
+- **Not measured**: live tool-recall vs prompt-token savings on host sessions.
+
+### [PC-SubMax: Efficient Prompt Compression via Regularized Submodular Maximization (arXiv:2609.32474)](https://arxiv.org/abs/2609.32474)
+
+- **Same**: greedily selects a subset balancing query relevance, pairwise redundancy penalty (using cached embeddings), and token/character cost under an optional knapsack cap.
+- **Differs**: `catalog.select_diverse_tools` uses max-cosine MMR redundancy over already-cached tool vectors and strict character-length cap `max_chars` (not log-determinant kernel matrices or prompt-sentence compression).
+- **Not measured**: multi-tool task completion lift on real host sessions.
+
+### [Off-policy evaluation for slate recommendation (arXiv:1605.04812)](https://arxiv.org/abs/1605.04812)
+
+- **Same**: computes the Pseudoinverse (PI) slate estimator with unsupported deterministic-slot guards and Kish ESS.
+- **Differs**: assumes factorized per-slot marginal propensities and additive slot rewards in offline `shadow.pseudoinverse_slate_ope`; does not implement general matrix pseudoinverse over non-factorized joint slate logging distributions or reuse code from `adith387/slates_semisynth_expts`.
+- **Not measured**: empirical variance on logged production tool slates.
+
+### [aiueola/wsdm2022-cascade-dr (Apache-2.0)](https://github.com/aiueola/wsdm2022-cascade-dr)
+
+- **Same**: evaluates top-to-bottom ranked lists via prefix-matched Cascade Doubly-Robust (`cascade_dr`) and Cascade-IPS (`cascade_ips`) estimators with slot-level reward models.
+- **Differs**: pure stdlib reimplementation (`shadow.cascade_dr_ranking_ope`) using caller-supplied per-slot `q_hat` predictions and optional `clip_weight`; does not include automatic user-behavior model selection from `aiueola/kdd2023-aips` or embedding-space GMIPS/MRIPS (`arXiv:2506.00446`).
+- **Not measured**: real host tool-click cascade behavior.
+
+### [Distributional Off-Policy Evaluation for Slate Recommendations (arXiv:2308.14165)](https://arxiv.org/abs/2308.14165)
+
+- **Same**: reports weighted empirical CDF quantiles (`p10`..`p90`) and exact lower-tail `CVaR_alpha` over observed and importance-weighted slate rewards.
+- **Differs**: `shadow.distributional_slate_summary` uses finite-sample weighted empirical CDFs (keeping signed estimator-term dispersion separate under `estimator_term_distribution`) rather than doubly-robust kernel CDF estimation.
+- **Not measured**: tail-risk calibration on live tool slates.
+
+### [snyk/agent-scan (Apache-2.0)](https://github.com/snyk/agent-scan)
+
+- **Same**: pins per-tool SHA-256 digests over name, description, examples and parameter schemas to detect silent post-approval mutations (rug-pulls), and checks statically for cross-tool shadowing and hidden parameter-schema instructions.
+- **Differs**: pure local stdlib helpers (`catalog.tool_pin_digest`, `diff_catalog_pins`, `lint_catalog_security`) and read-only `doctor.py` pin-drift reporting with no external scanner service, proxy, or MCPTox dataset (`arXiv:2508.14925`) bundled; static heuristics cannot stop adaptive or paraphrased attacks.
+- **Not measured**: detection recall against real-world MCP servers.

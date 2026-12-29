@@ -46,7 +46,7 @@ DEFAULT_DISCOUNT = 1.0
 MIN_DISCOUNT = 0.5
 MAX_PENDING = 4096
 RECEIPT_TTL = 30 * 24 * 60 * 60
-REWARD_MODELS = ("legacy", "relative_usd_latency")
+REWARD_MODELS = ("legacy", "relative_usd_latency", "barp_decoupled")
 DEFAULT_LAMBDA_COST = 0.1
 DEFAULT_LAMBDA_LATENCY = 0.1
 DEFAULT_GROUP_WINDOW_SECONDS = 86400.0
@@ -118,7 +118,7 @@ def load_config(settings: dict):
         arms = tuple(arms_raw)
     reward_model = raw.get("reward_model", "legacy")
     if not isinstance(reward_model, str) or reward_model not in REWARD_MODELS:
-        raise SettingError("bandit.reward_model", '"legacy" or "relative_usd_latency"')
+        raise SettingError("bandit.reward_model", '"legacy", "relative_usd_latency" or "barp_decoupled"')
     lambda_cost = raw.get("lambda_cost", DEFAULT_LAMBDA_COST)
     if not _valid_prob(lambda_cost):
         raise SettingError("bandit.lambda_cost", "a number from 0 to 1")
@@ -182,6 +182,11 @@ class BanditConfig:
     @property
     def relative(self) -> bool:
         return self.reward_model == "relative_usd_latency"
+
+    @property
+    def decoupled(self) -> bool:
+        """True when BaRP decoupled quality/cost tracking (arXiv:2510.07429) is active."""
+        return self.reward_model == "barp_decoupled"
 
 
 def bandit_reward(*, agreed: bool, escalated: bool, first_model: str, cost_weight: float) -> float:
@@ -375,6 +380,16 @@ class Bandit:
                     "CREATE TABLE IF NOT EXISTS arm_discounted ("
                     "arm TEXT PRIMARY KEY, reward REAL NOT NULL, weight REAL NOT NULL)"
                 )
+            if self.config.decoupled:
+                # BaRP decoupled sufficient statistics (arXiv:2510.07429): quality
+                # posterior and cost/latency means stay separated so test-time
+                # cost_preference can vary without discarding learned quality.
+                db.execute(
+                    "CREATE TABLE IF NOT EXISTS arm_decoupled ("
+                    "arm TEXT PRIMARY KEY, q_reward REAL NOT NULL, q_weight REAL NOT NULL,"
+                    " cost_sum REAL NOT NULL, cost_weight REAL NOT NULL,"
+                    " lat_sum REAL NOT NULL, lat_weight REAL NOT NULL)"
+                )
         except sqlite3.Error:
             db.close()
             raise
@@ -401,10 +416,76 @@ class Bandit:
             pass
         return state
 
-    def select(self, rng: random.Random | None = None) -> str:
-        """Thompson-sample one arm; ties break toward the cheaper (first) arm."""
-        state = self._load()
+    def _load_decoupled(self) -> dict[str, dict[str, float]]:
+        state = {
+            arm: {
+                "alpha": self.config.prior_alpha,
+                "beta": self.config.prior_beta,
+                "q_weight": 0.0,
+                "mean_cost": None,
+                "mean_latency": None,
+            }
+            for arm in self.config.arms
+        }
+        try:
+            with closing(self._open()) as db:
+                for arm, q_rew, q_w, c_sum, c_w, l_sum, l_w in db.execute(
+                    "SELECT arm, q_reward, q_weight, cost_sum, cost_weight, lat_sum, lat_weight "
+                    "FROM arm_decoupled"
+                ):
+                    if (arm in state and _valid_nonneg(q_rew) and _valid_nonneg(q_w)
+                            and 0.0 <= q_rew <= q_w + 1e-12):
+                        q_rew_clamped = min(float(q_rew), float(q_w))
+                        state[arm]["alpha"] = self.config.prior_alpha + q_rew_clamped
+                        state[arm]["beta"] = self.config.prior_beta + (float(q_w) - q_rew_clamped)
+                        state[arm]["q_weight"] = float(q_w)
+                        if _valid_nonneg(c_sum) and _valid_nonneg(c_w) and float(c_w) > 0.0:
+                            state[arm]["mean_cost"] = float(c_sum) / float(c_w)
+                        if _valid_nonneg(l_sum) and _valid_nonneg(l_w) and float(l_w) > 0.0:
+                            state[arm]["mean_latency"] = float(l_sum) / float(l_w)
+        except _LEDGER_ERRORS:
+            pass
+        return state
+
+    def select(self, rng: random.Random | None = None, *,
+               cost_preference: float | None = None,
+               latency_preference: float | None = None) -> str:
+        """Thompson-sample one arm; ties break toward the cheaper (first) arm.
+
+        In `barp_decoupled` mode (arXiv:2510.07429), draws quality from the
+        decoupled Beta posterior and subtracts live cost/latency preference
+        weights over normalized arm means, allowing one policy to adapt to
+        changing test-time budget preferences without retraining.
+        """
         source = rng or random
+        if self.config.decoupled:
+            dec = self._load_decoupled()
+            lam_c = (float(cost_preference) if cost_preference is not None and _valid_prob(cost_preference)
+                     else self.config.lambda_cost)
+            lam_l = (float(latency_preference) if latency_preference is not None and _valid_prob(latency_preference)
+                     else self.config.lambda_latency)
+            known_costs = [dec[a]["mean_cost"] for a in self.config.arms if dec[a]["mean_cost"] is not None]
+            known_lats = [dec[a]["mean_latency"] for a in self.config.arms if dec[a]["mean_latency"] is not None]
+            max_cost = max(known_costs) if known_costs and max(known_costs) > 0.0 else None
+            max_lat = max(known_lats) if known_lats and max(known_lats) > 0.0 else None
+            best_arm = self.config.arms[0]
+            best_utility = -math.inf
+            for arm in self.config.arms:
+                entry = dec[arm]
+                q_sample = source.betavariate(entry["alpha"], entry["beta"])
+                if entry["mean_cost"] is not None:
+                    c_pen = lam_c * (entry["mean_cost"] / max_cost) if max_cost is not None else 0.0
+                else:
+                    c_pen = lam_c * _arm_cost_penalty(arm, self.config.arms, 1.0)
+                l_pen = (lam_l * (entry["mean_latency"] / max_lat)
+                         if (max_lat is not None and entry["mean_latency"] is not None)
+                         else 0.0)
+                utility = q_sample - c_pen - l_pen
+                if utility > best_utility:
+                    best_utility = utility
+                    best_arm = arm
+            return best_arm
+        state = self._load()
         best_arm = self.config.arms[0]
         best_sample = -1.0
         for arm in self.config.arms:
@@ -474,7 +555,7 @@ class Bandit:
                 db.execute("BEGIN IMMEDIATE")
                 now = int(time.time())
                 db.execute("DELETE FROM pending_feedback WHERE issued <= ?", (now - RECEIPT_TTL,))
-                if self.config.relative:
+                if self.config.relative or self.config.decoupled:
                     db.execute(
                         "INSERT INTO pending_feedback(digest, arm, cost_weight, issued, penalty,"
                         " group_digest, reward_model, lambda_cost, lambda_latency, min_group,"
@@ -533,7 +614,7 @@ class Bandit:
                 if row is None:
                     return False
                 arm, group_key, reward_model = row
-                if (reward_model or "legacy") != "relative_usd_latency":
+                if (reward_model or "legacy") not in ("relative_usd_latency", "barp_decoupled"):
                     return True
                 db.execute(
                     "UPDATE pending_feedback SET cost_usd=?, tool_cost_usd=?, latency_ms=?,"
@@ -542,17 +623,18 @@ class Bandit:
                      None if tool_cost_usd is None else float(tool_cost_usd),
                      None if latency_ms is None else float(latency_ms), stage_json, digest),
                 )
-                now = int(time.time())
-                db.execute("DELETE FROM reward_groups WHERE ts < ?", (now - _GROUP_HISTORY_SECONDS,))
-                db.execute(
-                    "INSERT OR REPLACE INTO reward_groups(digest, group_digest, arm, ts, cost_usd,"
-                    " tool_cost_usd, latency_ms, stage_ms, reward, reward_shaping, shaping_reason)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL)",
-                    (digest, group_key, arm, now,
-                     None if cost_usd is None else float(cost_usd),
-                     None if tool_cost_usd is None else float(tool_cost_usd),
-                     None if latency_ms is None else float(latency_ms), stage_json),
-                )
+                if (reward_model or "legacy") == "relative_usd_latency":
+                    now = int(time.time())
+                    db.execute("DELETE FROM reward_groups WHERE ts < ?", (now - _GROUP_HISTORY_SECONDS,))
+                    db.execute(
+                        "INSERT OR REPLACE INTO reward_groups(digest, group_digest, arm, ts, cost_usd,"
+                        " tool_cost_usd, latency_ms, stage_ms, reward, reward_shaping, shaping_reason)"
+                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL)",
+                        (digest, group_key, arm, now,
+                         None if cost_usd is None else float(cost_usd),
+                         None if tool_cost_usd is None else float(tool_cost_usd),
+                         None if latency_ms is None else float(latency_ms), stage_json),
+                    )
         except _LEDGER_ERRORS:
             return False
         return True
@@ -679,6 +761,40 @@ class Bandit:
                             " WHERE digest=?",
                             (reward, shaping, reason, digest),
                         )
+                if (reward_model or "legacy") == "barp_decoupled":
+                    # BaRP (arXiv:2510.07429): quality feedback stays unmixed (0/1)
+                    # while observed cost/latency update their own discounted means.
+                    q_obs = 0.0 if (failure_kind == "policy" or not correct) else 1.0
+                    c_obs = float(cost_usd) if _valid_nonneg(cost_usd) else None
+                    l_obs = float(latency_ms) if _valid_nonneg(latency_ms) else None
+                    db.execute(
+                        "CREATE TABLE IF NOT EXISTS arm_decoupled ("
+                        "arm TEXT PRIMARY KEY, q_reward REAL NOT NULL, q_weight REAL NOT NULL,"
+                        " cost_sum REAL NOT NULL, cost_weight REAL NOT NULL,"
+                        " lat_sum REAL NOT NULL, lat_weight REAL NOT NULL)"
+                    )
+                    if self._forgetting:
+                        d = self.config.discount
+                        db.execute(
+                            "UPDATE arm_decoupled SET q_reward=q_reward*?, q_weight=q_weight*?,"
+                            " cost_sum=cost_sum*?, cost_weight=cost_weight*?,"
+                            " lat_sum=lat_sum*?, lat_weight=lat_weight*?",
+                            (d, d, d, d, d, d),
+                        )
+                    db.execute(
+                        "INSERT INTO arm_decoupled(arm, q_reward, q_weight, cost_sum, cost_weight, lat_sum, lat_weight)"
+                        " VALUES (?, ?, 1.0, ?, ?, ?, ?) "
+                        "ON CONFLICT(arm) DO UPDATE SET "
+                        "q_reward=q_reward+excluded.q_reward, q_weight=q_weight+1.0,"
+                        "cost_sum=cost_sum+excluded.cost_sum, cost_weight=cost_weight+excluded.cost_weight,"
+                        "lat_sum=lat_sum+excluded.lat_sum, lat_weight=lat_weight+excluded.lat_weight",
+                        (arm, q_obs,
+                         c_obs if c_obs is not None else 0.0, 1.0 if c_obs is not None else 0.0,
+                         l_obs if l_obs is not None else 0.0, 1.0 if l_obs is not None else 0.0),
+                    )
+                    shaping = "decoupled"
+                    reason = None
+                    reward = q_obs
                 self.last_feedback = {"reward": reward, "base_reward": base_reward,
                                       "reward_shaping": shaping, "shaping_reason": reason}
                 self._apply(db, arm, reward)
@@ -700,12 +816,135 @@ class Bandit:
 
         With forgetting on, `mean` reflects the discounted evidence and
         `effective_pulls` is its remaining weight; `pulls` stays the plain count.
+        In `barp_decoupled` mode, also exposes decoupled quality mean, mean_cost
+        and mean_latency per arm.
         """
         state = self._load()
+        dec = self._load_decoupled() if self.config.decoupled else None
         result = {}
         for arm, (alpha, beta, pulls) in state.items():
             result[arm] = {"mean": round(alpha / (alpha + beta), 4), "pulls": pulls}
             if self._forgetting:
                 weight = (alpha - self.config.prior_alpha) + (beta - self.config.prior_beta)
                 result[arm]["effective_pulls"] = round(max(0.0, weight), 4)
+            if dec is not None and arm in dec:
+                d_entry = dec[arm]
+                q_mean = d_entry["alpha"] / (d_entry["alpha"] + d_entry["beta"])
+                result[arm]["quality_mean"] = round(q_mean, 4)
+                result[arm]["mean_cost_usd"] = (
+                    round(d_entry["mean_cost"], 8) if d_entry["mean_cost"] is not None else None
+                )
+                result[arm]["mean_latency_ms"] = (
+                    round(d_entry["mean_latency"], 3) if d_entry["mean_latency"] is not None else None
+                )
         return result
+
+
+class OnlineConformalAbstainer:
+    """Online conformal abstention under partial/bandit feedback (ExAUL, arXiv:2506.14067).
+
+    Maintains a dynamic acceptance threshold tau in [0, 1] updated from
+    accepted-item feedback. Policy-accepted items update empirical selective
+    risk and move tau toward target `alpha`; optional below-threshold
+    exploration probes (`explore_prob > 0`) are tracked separately so clean
+    probes relax an overly conservative threshold without polluting policy
+    selective risk or pushing tau upward on already-rejected items.
+    """
+
+    def __init__(self, *, alpha: float = 0.1, initial_threshold: float = 0.8,
+                 step_size: float = 0.05, min_threshold: float = 0.0,
+                 max_threshold: float = 1.0, ipw_clip: float = 10.0):
+        if not _valid_prob(alpha) or not 0.0 < float(alpha) < 1.0:
+            raise ValueError("alpha must be in (0, 1)")
+        if not _valid_prob(initial_threshold):
+            raise ValueError("initial_threshold must be in [0, 1]")
+        if not _valid_prob(step_size) or float(step_size) <= 0.0:
+            raise ValueError("step_size must be in (0, 1]")
+        if not _valid_prob(min_threshold) or not _valid_prob(max_threshold) or min_threshold > max_threshold:
+            raise ValueError("threshold bounds must satisfy 0 <= min_threshold <= max_threshold <= 1")
+        if type(ipw_clip) not in (int, float) or not math.isfinite(ipw_clip) or float(ipw_clip) < 1.0:
+            raise ValueError("ipw_clip must be >= 1")
+        self.alpha = float(alpha)
+        self.threshold = max(float(min_threshold), min(float(max_threshold), float(initial_threshold)))
+        self.step_size = float(step_size)
+        self.min_threshold = float(min_threshold)
+        self.max_threshold = float(max_threshold)
+        self.ipw_clip = float(ipw_clip)
+        self.total = 0
+        self.accepted = 0
+        self.abstained = 0
+        self.explored_probes = 0
+        self.cumulative_error = 0.0
+
+    def decide(self, score: float, *, explore_prob: float = 0.0,
+               rng: random.Random | None = None) -> dict:
+        """Decide whether to abstain or accept at the current threshold."""
+        if not _valid_prob(score):
+            raise ValueError("score must be in [0, 1]")
+        if not _valid_prob(explore_prob) or float(explore_prob) >= 1.0:
+            raise ValueError("explore_prob must be in [0, 1)")
+        s = float(score)
+        if s >= self.threshold:
+            return {"abstain": False, "threshold": round(self.threshold, 6),
+                    "propensity": 1.0, "explored": False}
+        eps = float(explore_prob)
+        if eps > 0.0 and (rng or random).random() < eps:
+            return {"abstain": False, "threshold": round(self.threshold, 6),
+                    "propensity": eps, "explored": True}
+        return {"abstain": True, "threshold": round(self.threshold, 6),
+                "propensity": 1.0 - eps, "explored": False}
+
+    def update(self, *, accepted: bool, error: float | None = None,
+               propensity: float = 1.0, explored: bool = False) -> dict:
+        """Update the online threshold from partial/bandit feedback.
+
+        - Policy-accepted items (`accepted=True, explored=False`) update
+          selective risk directly and step `tau <- clip(tau + step * (e - alpha))`.
+        - Explored below-threshold probes (`accepted=True, explored=True`) are
+          tracked separately from policy `selective_risk`: when an explored probe
+          reveals low error (`e < alpha`), `tau` relaxes downward so over-abstention
+          can recover; when `e >= alpha`, abstaining at `tau` was already right so
+          `tau` is not pushed upward above clean high-score items.
+        """
+        if type(accepted) is not bool:
+            raise ValueError("accepted must be boolean")
+        if type(explored) is not bool:
+            raise ValueError("explored must be boolean")
+        if type(propensity) not in (int, float) or not math.isfinite(propensity) or not 0.0 < float(propensity) <= 1.0:
+            raise ValueError("propensity must be in (0, 1]")
+        self.total += 1
+        if not accepted:
+            self.abstained += 1
+            return self.summary()
+        if error is None or not _valid_prob(error):
+            raise ValueError("accepted items require finite error in [0, 1]")
+        e = float(error)
+        if explored:
+            self.explored_probes += 1
+            if e < self.alpha:
+                # Below-threshold probe succeeded: gently relax over-conservative threshold.
+                self.threshold = max(
+                    self.min_threshold,
+                    min(self.max_threshold, self.threshold + self.step_size * (e - self.alpha)),
+                )
+            return self.summary()
+        self.accepted += 1
+        self.cumulative_error += e
+        w = min(self.ipw_clip, 1.0 / float(propensity))
+        grad = w * (e - self.alpha)
+        self.threshold = max(self.min_threshold, min(self.max_threshold, self.threshold + self.step_size * grad))
+        return self.summary()
+
+    def summary(self) -> dict:
+        sel_risk = (self.cumulative_error / self.accepted) if self.accepted else None
+        abst_rate = (self.abstained / self.total) if self.total else 0.0
+        return {
+            "threshold": round(self.threshold, 6),
+            "alpha": self.alpha,
+            "total": self.total,
+            "accepted": self.accepted,
+            "abstained": self.abstained,
+            "explored_probes": self.explored_probes,
+            "abstention_rate": round(abst_rate, 6),
+            "selective_risk": round(sel_risk, 6) if sel_risk is not None else None,
+        }

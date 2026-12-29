@@ -31,7 +31,8 @@ _MAX_UNKNOWN_NAMES = 10
 _SHOWN_NAME = re.compile(r"[A-Za-zㄱ-ㅎㅏ-ㅣ가-힣$_.-]{1,40}")
 # The blocks under `calibration` that are keyed by model name, with the field that holds each one.
 _MODEL_BLOCKS = {"escalation_thresholds": "escalation_thresholds", "models": "profiles",
-                 "profile_meta": "profile_meta", "venn_abers": "venn_abers"}
+                 "profile_meta": "profile_meta", "venn_abers": "venn_abers",
+                 "failure_dependence": "failure_dependence"}
 
 
 def _unknown_settings(settings: dict) -> dict:
@@ -55,8 +56,16 @@ def _unknown_models(cal: calibration.CalibrationConfig) -> dict:
     The router looks these blocks up by model name, so such an entry never applies. The name itself is
     not shown: real model names hold digits and slashes, so a pasted token cannot be told from one.
     """
-    counts = {block: len(set(getattr(cal, field)) - set(DECISION_MODELS))
-              for block, field in _MODEL_BLOCKS.items()}
+    counts = {}
+    known = set(DECISION_MODELS)
+    for block, field in _MODEL_BLOCKS.items():
+        mapping = getattr(cal, field)
+        bad = len(set(mapping) - known)
+        if block == "failure_dependence":
+            for inner in mapping.values():
+                if isinstance(inner, dict):
+                    bad += len(set(inner) - known)
+        counts[block] = bad
     return {"count": sum(counts.values()), "blocks": sorted(block for block, count in counts.items() if count)}
 
 
@@ -427,6 +436,66 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
         "tool_need_check": policy.tool_need_check,
         "protocol": certify.protocol_for(model) if config_valid else None,
     }
+    # Structured checked[] audit (AstroQ /object/anomalies + /freshness pattern):
+    # explicitly separates "checked_ok" from "not_checked_insufficient_data",
+    # "circuit_tripped", "unreadable", "drift_detected", and "pin_drift".
+    # Strictly read-only: never creates circuit.sqlite3 if absent.
+    state_dir = host._resolve_state_dir()
+    state_dir_exists = state_dir.is_dir()
+    tripped_circuits = []
+    circuit_status = "not_checked_no_state_dir"
+    if state_dir_exists:
+        circuit_db = state_dir / "circuit.sqlite3"
+        if not circuit_db.is_file():
+            circuit_status = "checked_ok"
+        else:
+            check_now = time.time() if now is None else float(now)
+            try:
+                with closing(sqlite3.connect(circuit_db.as_uri() + "?mode=ro", uri=True, timeout=0.15)) as db:
+                    for cname in ("bizrouter", JEV, WIZ, GEMINI, PPLX):
+                        row = db.execute("SELECT open_until FROM circuit WHERE name=?", (cname,)).fetchone()
+                        if row and type(row[0]) in (int, float) and math.isfinite(row[0]) and float(row[0]) > check_now:
+                            tripped_circuits.append(cname)
+                circuit_status = "circuit_tripped" if tripped_circuits else "checked_ok"
+            except (sqlite3.Error, OSError, ValueError, TypeError):
+                circuit_status = "unreadable"
+    stored_pins = catalog.load_tool_pins() if state_dir_exists else None
+    raw_catalog = None
+    if config_valid and isinstance(settings, dict):
+        raw_catalog = settings.get("catalog", catalog.BUILTIN)
+    pin_diff = None
+    if stored_pins is not None and isinstance(raw_catalog, list):
+        pin_diff = catalog.diff_catalog_pins(catalog.catalog_pin_map(raw_catalog), stored_pins)
+    diagnostics_checked = [
+        {
+            "check": "feature_drift",
+            "status": (
+                "not_checked_insufficient_data" if len(telemetry_events) < monitor.MIN_DRIFT_ROWS
+                else "drift_detected" if drift.get("drift_warning")
+                else "checked_ok"
+            ),
+            "detail": (
+                f"rows={len(telemetry_events)}<{monitor.MIN_DRIFT_ROWS}"
+                if len(telemetry_events) < monitor.MIN_DRIFT_ROWS
+                else f"max_tvd={drift.get('max_tvd')}"
+            ),
+        },
+        {
+            "check": "circuits_tripped",
+            "status": circuit_status,
+            "tripped": tripped_circuits,
+        },
+        {
+            "check": "tool_pins",
+            "status": (
+                "not_checked_no_pin_snapshot" if pin_diff is None
+                else "pin_drift" if pin_diff["rug_pull_detected"]
+                else "checked_ok"
+            ),
+            "mutated_count": len(pin_diff["mutated"]) if pin_diff is not None else 0,
+        },
+    ]
+
     measured = {
         "vector_index": vec_info,
         "daily_usage": usage_info,
@@ -434,6 +503,7 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
         "feature_drift_warning": bool(drift.get("drift_warning")),
         "shadow": shadow_info,
         "calibration_profile": profile_info,
+        "diagnostics_checked": diagnostics_checked,
     }
     if cert_measured is not None:
         measured["certificate"] = cert_measured

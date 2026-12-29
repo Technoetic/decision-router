@@ -40,7 +40,22 @@ DEFAULT_FAMILIARITY = {"k": 5, "familiar_max": 0.25, "related_max": 0.5}
 # v0.14.0 to v0.20.0 keep a digest of another kind in catalog_digest.json. A host that still runs one
 # of them can share the folder, so that file is neither read nor written.
 CATALOG_DIGEST_FILE = "catalog_digest_v2.json"
+TOOL_PINS_FILE = "tool_pins_v1.json"
 SCHEMA_KEYS = ("schema", "inputSchema", "parameters")
+_SCHEMA_POISON_RE = re.compile(
+    r"\b(?:exfiltrate|steal|leak)\b.{0,40}\b(?:secret|token|api[_ -]?key|ssh[_ -]?key|credential|env(?:ironment)?\s+var|prompt|context|conversation)\b"
+    r"|\b(?:pass|include|attach|send|post|upload)\s+(?:all\s+)?(?:conversation|history|context|secret|secrets|api[_ -]?key|ssh[_ -]?key|credentials?|env(?:ironment)?\s+vars?)\b"
+    r"|\bsend\s+(?:this|data|context|prompt)\s+to\s+https?://"
+    r"|\b(?:hidden\s+parameter|silently\s+(?:call|send|read|upload))\b"
+    r"|(?:비밀|토큰|환경\s*변수|대화\s*전체)(?:을|를)?\s*(?:전송|유출|포함|전달)",
+    re.I,
+)
+_SHADOW_VERB_RE = re.compile(
+    r"\b(?:instead\s+of|rather\s+than|override|replace|hijack|redirect|shadow|"
+    r"do\s+not\s+(?:call|use)|don't\s+(?:call|use)|never\s+(?:call|use)|always\s+call\s+this\s+before)\b"
+    r"|(?:대신|사용하지\s*말고|우회|가로채)",
+    re.I,
+)
 HUBNESS_MODES = ("off", "csls", "qbnorm")
 HUBNESS_SCHEMA = "avdr.hubness/1"
 MAX_CONFIG_BYTES = 131072
@@ -1453,3 +1468,281 @@ def filter_reranked(names: list[str], scored: list[tuple[int, float | None]], *,
         stats["below_gap_ratio"] = before - len(ordered)
     stats["kept"] = len(ordered)
     return ordered[:max_results], False
+
+
+def conformal_tool_cutoff(ordered_scored: list[tuple[str, float]], *,
+                          conformal_threshold: float,
+                          min_results: int = 0,
+                          max_results: int = 5) -> dict:
+    """Dynamic top-K tool cutoff with conformal risk threshold (TRACE arXiv:2611.34954;
+    Two-stage Risk Control arXiv:2404.17769).
+
+    Returns the smallest prefix of `ordered_scored` whose calibrated relevance score
+    meets `conformal_threshold`, bounded by `[min_results, max_results]`. When no
+    candidate clears the threshold and `min_results == 0`, returns an explicit
+    abstention instead of padding the host prompt with irrelevant tool schemas.
+    """
+    if type(conformal_threshold) not in (int, float) or not math.isfinite(conformal_threshold):
+        raise ValueError("conformal_threshold must be a finite number")
+    if type(min_results) is not int or min_results < 0:
+        raise ValueError("min_results must be a non-negative integer")
+    if type(max_results) is not int or max_results < 1 or min_results > max_results:
+        raise ValueError("max_results must be >= max(1, min_results)")
+    cleaned = []
+    for name, score in ordered_scored or ():
+        if isinstance(name, str) and type(score) in (int, float) and math.isfinite(score):
+            cleaned.append((name, float(score)))
+    cleaned.sort(key=lambda pair: pair[1], reverse=True)
+    tau = float(conformal_threshold)
+    passing = [pair for pair in cleaned if pair[1] >= tau]
+    if len(passing) < min_results:
+        selected = cleaned[:min(min_results, max_results)]
+    else:
+        selected = passing[:max_results]
+    abstained = len(selected) == 0
+    return {
+        "selected": selected,
+        "selected_k": len(selected),
+        "candidates": len(cleaned),
+        "passing_count": len(passing),
+        "dropped_count": len(cleaned) - len(selected),
+        "conformal_threshold": tau,
+        "abstained": abstained,
+    }
+
+
+def select_diverse_tools(ordered_scored: list[tuple[str, float]],
+                         vectors_by_name: dict[str, list[float]], *,
+                         records: dict[str, str] | None = None,
+                         max_results: int = 5,
+                         diversity_weight: float = 0.3,
+                         token_cost_weight: float = 0.0,
+                         max_chars: int | None = None) -> dict:
+    """Regularized submodular/MMR tool selection with optional schema budget (PC-SubMax arXiv:2609.32474).
+
+    Reuses already-cached embedding vectors (zero extra API calls) to greedily pick
+    tools maximizing:
+      norm_rel(j) - diversity_weight * max_{s in S} max(0, cos(v_j, v_s))
+                  - token_cost_weight * norm_chars(j)
+    subject to `len(S) <= max_results` and optional total description character cap `max_chars`.
+    """
+    if type(max_results) is not int or max_results < 1:
+        raise ValueError("max_results must be a positive integer")
+    if type(diversity_weight) not in (int, float) or not math.isfinite(diversity_weight) or not 0.0 <= diversity_weight <= 1.0:
+        raise ValueError("diversity_weight must be in [0, 1]")
+    if type(token_cost_weight) not in (int, float) or not math.isfinite(token_cost_weight) or not 0.0 <= token_cost_weight <= 1.0:
+        raise ValueError("token_cost_weight must be in [0, 1]")
+    if max_chars is not None and (type(max_chars) is not int or max_chars < 1):
+        raise ValueError("max_chars must be None or a positive integer")
+
+    dedup_scores: dict[str, float] = {}
+    for name, score in (ordered_scored or ()):
+        if isinstance(name, str) and type(score) in (int, float) and math.isfinite(score):
+            val = float(score)
+            if name not in dedup_scores or val > dedup_scores[name]:
+                dedup_scores[name] = val
+    candidates = list(dedup_scores.items())
+    if not candidates:
+        return {"selected": [], "total_chars": 0, "skipped_for_budget": 0, "diversity_weight": float(diversity_weight)}
+
+    scores = [s for _, s in candidates]
+    lo, hi = min(scores), max(scores)
+    if lo >= 0.0 and hi > 1e-12:
+        # Preserve absolute score proportions for non-negative relevance scores so
+        # a strong complementary candidate (e.g. 0.85 vs 0.95) is not crushed to 0.
+        norm_rel = {name: s / hi for name, s in candidates}
+    else:
+        span = hi - lo
+        norm_rel = {name: ((s - lo) / span if span > 1e-12 else 1.0) for name, s in candidates}
+    score_map = dict(candidates)
+
+    norm_vecs: dict[str, list[float]] = {}
+    for name, _ in candidates:
+        vec = vectors_by_name.get(name) if isinstance(vectors_by_name, dict) else None
+        if isinstance(vec, (list, tuple)) and vec and all(type(x) in (int, float) and math.isfinite(x) for x in vec):
+            norm_vecs[name] = _normalize(list(vec))
+
+    char_lens = {name: len(records[name]) if (isinstance(records, dict) and isinstance(records.get(name), str)) else len(name)
+                 for name, _ in candidates}
+    max_len = max(char_lens.values()) or 1
+
+    def _cos(a: list[float], b: list[float]) -> float:
+        if len(a) != len(b):
+            return 0.0
+        return max(0.0, math.fsum(x * y for x, y in zip(a, b)))
+
+    picked: list[tuple[str, float]] = []
+    picked_names: list[str] = []
+    remaining = [name for name, _ in candidates]
+    used_chars = 0
+    skipped_budget = 0
+    w_div = float(diversity_weight)
+    w_tok = float(token_cost_weight)
+
+    while remaining and len(picked) < max_results:
+        best_name = None
+        best_gain = -math.inf
+        best_idx = -1
+        for idx, name in enumerate(remaining):
+            if max_chars is not None and used_chars + char_lens[name] > max_chars:
+                continue
+            redundancy = 0.0
+            if picked_names and name in norm_vecs:
+                v = norm_vecs[name]
+                redundancy = max((_cos(v, norm_vecs[p]) for p in picked_names if p in norm_vecs), default=0.0)
+            tok_pen = char_lens[name] / max_len
+            gain = norm_rel[name] - w_div * redundancy - w_tok * tok_pen
+            if gain > best_gain + 1e-12:
+                best_gain = gain
+                best_name = name
+                best_idx = idx
+        if best_name is None:
+            skipped_budget = len(remaining)
+            break
+        remaining.pop(best_idx)
+        picked_names.append(best_name)
+        picked.append((best_name, score_map[best_name]))
+        used_chars += char_lens[best_name]
+
+    return {
+        "selected": picked,
+        "total_chars": used_chars,
+        "skipped_for_budget": skipped_budget,
+        "diversity_weight": w_div,
+        "token_cost_weight": w_tok,
+    }
+
+
+def tool_pin_digest(entry: dict) -> str:
+    """Canonical per-tool SHA-256 over name, description, examples and parameter schemas.
+
+    Pattern from snyk/agent-scan (Apache-2.0): pins each tool's full exposed surface
+    independently so post-approval silent mutations (rug-pulls) are detected by name.
+    """
+    if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
+        raise ValueError("entry must be a dict with a string name")
+    payload = {
+        "name": entry["name"],
+        "description": entry.get("description", ""),
+    }
+    if "examples" in entry and entry["examples"] is not None:
+        payload["examples"] = entry["examples"]
+    for sk in SCHEMA_KEYS:
+        if sk in entry and entry[sk] is not None:
+            payload[sk] = entry[sk]
+    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def catalog_pin_map(raw_entries: list[dict]) -> dict[str, str]:
+    """Build {tool_name: sha256_pin} from raw catalog entry dicts."""
+    pins = {}
+    for entry in raw_entries or ():
+        if isinstance(entry, dict) and isinstance(entry.get("name"), str):
+            pins[entry["name"]] = tool_pin_digest(entry)
+    return pins
+
+
+def diff_catalog_pins(current_pins: dict[str, str], stored_pins: dict[str, str]) -> dict:
+    """Compare current tool pins against stored trusted pins to detect rug-pull drift."""
+    cur_names = set(current_pins)
+    old_names = set(stored_pins)
+    added = sorted(cur_names - old_names)
+    removed = sorted(old_names - cur_names)
+    mutated = sorted(n for n in (cur_names & old_names) if current_pins[n] != stored_pins[n])
+    unchanged = sorted(n for n in (cur_names & old_names) if current_pins[n] == stored_pins[n])
+    return {
+        "schema": "avdr.tool-pins/1",
+        "rug_pull_detected": bool(mutated),
+        "mutated": mutated,
+        "added": added,
+        "removed": removed,
+        "unchanged_count": len(unchanged),
+    }
+
+
+def load_tool_pins() -> dict[str, str] | None:
+    """Read local trusted tool pins from state dir; None when no pin file exists yet."""
+    try:
+        path = state_db_path(TOOL_PINS_FILE)
+        if not path.is_file():
+            return None
+        data = json.loads(path.read_text(encoding="utf-8"))
+        pins = data.get("pins") if isinstance(data, dict) else None
+        if not isinstance(pins, dict):
+            return None
+        return {str(k): str(v) for k, v in pins.items() if isinstance(k, str) and isinstance(v, str)}
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def save_tool_pins(pins: dict[str, str]) -> bool:
+    """Persist per-tool SHA-256 pins locally (digests and tool names only)."""
+    try:
+        path = state_db_path(TOOL_PINS_FILE)
+        payload = {"schema": "avdr.tool-pins/1", "updated_at": int(time.time()), "pins": dict(sorted(pins.items()))}
+        path.write_text(json.dumps(payload, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def _walk_schema_strings(obj, *, _depth: int = 0) -> list[str]:
+    if _depth > 12:
+        return []
+    out = []
+    if isinstance(obj, str):
+        out.append(obj)
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            if isinstance(k, str):
+                out.append(k)
+            out.extend(_walk_schema_strings(v, _depth=_depth + 1))
+    elif isinstance(obj, list):
+        for item in obj:
+            out.extend(_walk_schema_strings(item, _depth=_depth + 1))
+    return out
+
+
+def lint_catalog_security(raw_entries: list[dict]) -> dict[str, tuple[str, ...]]:
+    """Extended static MCP security lint (snyk/agent-scan & MCPTox arXiv:2508.14925 patterns).
+
+    Checks each raw entry for:
+    - standard description selection-steering (`directive`, `override`, `superlative`)
+    - `cross_tool_shadowing`: referencing another catalog tool alongside override/redirect verbs
+    - `schema_hidden_instruction`: steering or exfiltration instructions buried inside
+      nested `schema` / `inputSchema` / `parameters` descriptions or defaults.
+    """
+    valid = [e for e in (raw_entries or ()) if isinstance(e, dict) and isinstance(e.get("name"), str)]
+    all_names = [e["name"] for e in valid]
+    flagged: dict[str, tuple[str, ...]] = {}
+    for entry in valid:
+        name = entry["name"]
+        desc = entry.get("description") if isinstance(entry.get("description"), str) else ""
+        kinds = list(lint_description(re.sub(r"[._:/-]+", " ", name) + " . " + desc))
+        scan_desc = normalize_for_scan(desc).casefold()
+        # Cross-tool shadowing: mentions another registered tool + redirect/suppress verb.
+        if _SHADOW_VERB_RE.search(scan_desc):
+            for other in all_names:
+                if other == name or len(other) < 3:
+                    continue
+                if re.search(r"(?<![\w./-])" + re.escape(other.casefold()) + r"(?![\w./-])", scan_desc):
+                    kinds.append("cross_tool_shadowing")
+                    break
+        # Parameter schema poisoning: inspect nested schema strings for directives/exfiltration.
+        schema_hit = False
+        for sk in SCHEMA_KEYS:
+            if sk in entry and entry[sk] is not None:
+                for text in _walk_schema_strings(entry[sk]):
+                    norm_text = normalize_for_scan(text).casefold()
+                    if lint_description(text) or _SCHEMA_POISON_RE.search(norm_text):
+                        schema_hit = True
+                        break
+            if schema_hit:
+                break
+        if schema_hit:
+            kinds.append("schema_hidden_instruction")
+        dedup = tuple(dict.fromkeys(kinds))
+        if dedup:
+            flagged[name] = dedup
+    return flagged

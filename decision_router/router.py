@@ -11,7 +11,7 @@ import time
 import unicodedata
 
 from . import (bandit as bandit_module, boundaries as boundaries_module, cache, calibration, catalog, code_search as code_search_module, inputs as inputs_module,
-               intervention as intervention_module, shadow as shadow_module)
+               intervention as intervention_module, panel_audit as panel_audit_module, shadow as shadow_module)
 from .calibration import CalibrationConfig, SettingError
 from .inputs import EXCERPT, contains_private, prepare, requested, script_class
 from .providers import (Client, DECISION_MODELS, EMBED, ERRORS, FALLBACK_ORDER, FALLBACK_ORDER_6,
@@ -234,13 +234,21 @@ def _finite_req(value, low, high, *, inclusive_low=True, key):
 
 
 def _pplx_enabled(*, decision_model=None, specialty_routing=False, conflict_tiebreaker=False,
-                  fallback_models=None, bandit_cfg=None) -> bool:
+                  fallback_models=None, bandit_cfg=None, calibration_cfg=None) -> bool:
+    dep_uses_pplx = bool(
+        calibration_cfg is not None
+        and any(
+            isinstance(inner, dict) and PPLX in inner
+            for inner in (calibration_cfg.failure_dependence or {}).values()
+        )
+    )
     return bool(
         decision_model == PPLX
         or specialty_routing
         or conflict_tiebreaker
         or (fallback_models and PPLX in fallback_models)
         or (bandit_cfg is not None and PPLX in bandit_cfg.arms)
+        or dep_uses_pplx
     )
 
 
@@ -251,6 +259,7 @@ def _policy_uses_pplx(policy: Policy) -> bool:
         conflict_tiebreaker=policy.conflict_tiebreaker,
         fallback_models=policy.fallback_models,
         bandit_cfg=policy.bandit,
+        calibration_cfg=policy.calibration,
     )
 
 
@@ -494,12 +503,14 @@ def _policy(settings) -> Policy:
                            "max_rank_drop": max_rank_drop, "max_score_drop_ratio": max_score_drop,
                            "vote_weight": vote_weight}
     content_key_order = _opt_bool("content_key_order", False)
+    cal_cfg = calibration.load_config(settings)
     pplx_on = _pplx_enabled(
         decision_model=decision_model,
         specialty_routing=specialty_routing,
         conflict_tiebreaker=conflict_tiebreaker,
         fallback_models=fallback_models,
         bandit_cfg=bandit_cfg,
+        calibration_cfg=cal_cfg,
     )
     required_prices = PRICED_MODELS if pplx_on else BASE_PRICED_MODELS
 
@@ -539,7 +550,7 @@ def _policy(settings) -> Policy:
         rerank_min_score=min_score,
         rerank_min_gap_ratio=min_gap,
         rerank_max_results=rerank_max,
-        calibration=calibration.load_config(settings),
+        calibration=cal_cfg,
         require_model_attempt=_opt_bool("require_model_attempt", True),
         decision_cache_ttl=ttl,
         decision_cache_delta=delta,
@@ -1045,15 +1056,20 @@ def _cal_fingerprint(cal: CalibrationConfig) -> str:
     if (not cal.profiles and cal.threshold == calibration.DEFAULT_THRESHOLD and cal.min_margin is None
             and not cal.escalation_thresholds and cal.max_escalations == 1
             and cal.cost_budget is None and cal.quality_dial == "balanced"
-            and not cal.venn_abers and cal.arbitrage_gate == calibration.DEFAULT_ARBITRAGE_GATE):
+            and not cal.venn_abers and cal.arbitrage_gate == calibration.DEFAULT_ARBITRAGE_GATE
+            and not cal.group_thresholds and not cal.failure_dependence):
         return "default"
-    return json.dumps(
-        {"t": cal.threshold, "m": cal.min_margin, "p": cal.profiles,
-         "et": cal.escalation_thresholds, "me": cal.max_escalations,
-         "cb": cal.cost_budget, "qd": cal.quality_dial,
-         "va": cal.venn_abers, "ag": cal.arbitrage_gate},
-        sort_keys=True, separators=(",", ":"),
-    )
+    payload = {
+        "t": cal.threshold, "m": cal.min_margin, "p": cal.profiles,
+        "et": cal.escalation_thresholds, "me": cal.max_escalations,
+        "cb": cal.cost_budget, "qd": cal.quality_dial,
+        "va": cal.venn_abers, "ag": cal.arbitrage_gate,
+    }
+    if cal.group_thresholds:
+        payload["gt"] = cal.group_thresholds
+    if cal.failure_dependence:
+        payload["fd"] = cal.failure_dependence
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"))
 
 
 def _decide_with_fallback(client, model, state, questions, policy, meta):
@@ -1253,7 +1269,17 @@ def _route_allowed(item, settings, policy, client, records, labels, examples, me
     selector = None
     if policy.bandit is not None and not precise and not low_cost and not wants_pplx:
         selector = bandit_module.Bandit(policy.bandit)
-        model = selector.select()
+        live_cost_pref = None
+        if policy.bandit.decoupled and policy.daily_cost_cap_usd:
+            guard = _cap_guard(client)
+            spent_usd = getattr(guard, "cost_used", None) if guard is not None else None
+            if type(spent_usd) in (int, float) and math.isfinite(spent_usd) and spent_usd >= 0.0:
+                spend_ratio = min(1.0, float(spent_usd) / float(policy.daily_cost_cap_usd))
+                live_cost_pref = min(
+                    1.0,
+                    policy.bandit.lambda_cost + spend_ratio * (1.0 - policy.bandit.lambda_cost),
+                )
+        model = selector.select(cost_preference=live_cost_pref)
         meta["bandit_arm"] = model
     meta["requested_model"] = model
     questions = {qid: question}
@@ -1345,15 +1371,17 @@ def _route_allowed(item, settings, policy, client, records, labels, examples, me
     if m_val is not None:
         meta["margin"] = round(m_val, 4)
 
-    # Primary decision rungs (Jev or PPLX) may escalate once to Gemini. A
-    # recovery completes this ladder and cannot corroborate the same chain.
+    # Primary decision rungs (Jev or PPLX) may escalate once (default Gemini,
+    # or CopRoute complementary target when calibration.failure_dependence is set).
+    # A recovery completes this ladder and cannot corroborate the same chain.
     reviewable = model in PRIMARY_DECISION_MODELS and not fell_back and cal.max_escalations > 0
+    group_key = script_class(item.command) if cal.group_thresholds else None
     eff_threshold = None
     eff_source = None
     tail_guard = False
     if reviewable:
-        base_threshold = calibration.threshold_for(model, cal)
-        base_source = calibration.threshold_source(model, cal)
+        base_threshold = calibration.threshold_for(model, cal, group=group_key)
+        base_source = calibration.threshold_source(model, cal, group=group_key)
         guard = _cap_guard(client)
         if guard is not None and guard.pacing is not None:
             pace = guard.pacing_adjustment(base_threshold)
@@ -1374,11 +1402,11 @@ def _route_allowed(item, settings, policy, client, records, labels, examples, me
     if wants_low_cost and not low_cost:
         detail += " | Budget tagging requires configured labels and a short input."
     if selector is not None and not meta["cache_hit"] and not fell_back:
-        group_key = None
+        b_group_key = None
         if policy.bandit is not None and policy.bandit.relative:
             boundary = "selected" if item.selected else "default"
-            group_key = bandit_module.group_digest(boundary, qid)
-        receipt = selector.issue_receipt(model, group_digest=group_key)
+            b_group_key = bandit_module.group_digest(boundary, qid)
+        receipt = selector.issue_receipt(model, group_digest=b_group_key)
         if receipt:
             meta["_bandit_receipt"] = receipt
             detail += f" [feedback: {receipt}]"
@@ -1394,7 +1422,7 @@ def _route_allowed(item, settings, policy, client, records, labels, examples, me
         if arb is not None:
             meta["arbitrage"] = arb
             arbitrage_trigger = arb["reason"] != "ok"
-    if reviewable and eff_threshold != calibration.threshold_for(model, cal):
+    if reviewable and eff_threshold != calibration.threshold_for(model, cal, group=group_key):
         margin_value = calibration.margin(first)
         wants_review = (
             calibration.reliability(first, model, cal) < eff_threshold
@@ -1402,7 +1430,9 @@ def _route_allowed(item, settings, policy, client, records, labels, examples, me
             or arbitrage_trigger
         )
     else:
-        wants_review = reviewable and (calibration.should_escalate(first, model=model, cal=cal) or arbitrage_trigger)
+        wants_review = reviewable and (
+            calibration.should_escalate(first, model=model, cal=cal, group=group_key) or arbitrage_trigger
+        )
     if reviewable and policy.shadow is not None:
         margin_value = calibration.margin(first)
         margin_trigger = (cal.min_margin is not None and margin_value is not None
@@ -1431,10 +1461,16 @@ def _route_allowed(item, settings, policy, client, records, labels, examples, me
             "band": policy.shadow.band,
         }
         detail += f" [shadow: {meta['_shadow']['event_id']}]"
+    review_model = GEMINI
+    if wants_review and cal.failure_dependence:
+        review_cands = [c for c in ([GEMINI, PPLX] if can_use_pplx else [GEMINI]) if c != model]
+        cop = panel_audit_module.select_complementary_model(model, review_cands, cal.failure_dependence)
+        if cop is not None and cop["selected"] in review_cands:
+            review_model = cop["selected"]
     decision = first
     if wants_review and tail_guard:
         meta["budget_stop"] = "tail_cost_guard"
-        meta.setdefault("_skipped", {})[GEMINI] = "cost_budget"
+        meta.setdefault("_skipped", {})[review_model] = "cost_budget"
         if "_shadow" in meta:
             meta["_shadow"].update(logging_action="accept", propensity=None,
                                    override="cost_budget")
@@ -1442,10 +1478,10 @@ def _route_allowed(item, settings, policy, client, records, labels, examples, me
         return Outcome(detail + " | Review skipped (budget: tail_cost_guard).")
     if wants_review and cal.cost_budget is not None:
         usage = None if meta["cache_hit"] else getattr(client, "last_usage", None)
-        reason = _review_budget_stop(usage, policy, first_model=model)
+        reason = _review_budget_stop(usage, policy, first_model=model, next_model=review_model)
         if reason:
             meta["budget_stop"] = reason
-            meta.setdefault("_skipped", {})[GEMINI] = "cost_budget"
+            meta.setdefault("_skipped", {})[review_model] = "cost_budget"
             if "_shadow" in meta:
                 meta["_shadow"].update(logging_action="accept", propensity=None,
                                        override="cost_budget")
@@ -1454,7 +1490,7 @@ def _route_allowed(item, settings, policy, client, records, labels, examples, me
     if wants_review:
         meta["escalated"] = True
         try:
-            second = client.decide(GEMINI, state, questions)[qid]
+            second = client.decide(review_model, state, questions)[qid]
         except ProviderError as error:
             guard = _cap_guard(client)
             if error.code == "local_cap" and guard is not None:
@@ -1467,19 +1503,19 @@ def _route_allowed(item, settings, policy, client, records, labels, examples, me
                                guard.notice(policy.require_model_attempt))
             meta["error_code"] = error.code
             _mark_shadow_failure(meta, code=error.code, stage=error.stage)
-            return Outcome(detail + " | Review failed: " + _failure(GEMINI, error), True)
+            return Outcome(detail + " | Review failed: " + _failure(review_model, error), True)
         second_usage = getattr(client, "last_usage", None)
-        arb = calibration.arbitrate_cascade(first, second, first_model=model, second_model=GEMINI, cal=cal)
+        arb = calibration.arbitrate_cascade(first, second, first_model=model, second_model=review_model, cal=cal)
         meta["agreed"] = arb["agreed"]
         meta["meta_verified"] = arb["meta_verified"]
         tag = "[agreed]" if arb["agreed"] else f"[conflict; prefer {arb['preferred']}]"
         if not arb["meta_verified"]:
             tag += " [meta-unverified]"
-        note = _strength_note(second, GEMINI, cal, None, "no further review") if policy.report_detail else ""
-        detail += f" | {GEMINI} review: {_render(second)}{note} {tag}"
+        note = _strength_note(second, review_model, cal, None, "no further review") if policy.report_detail else ""
+        detail += f" | {review_model} review: {_render(second)}{note} {tag}"
         tie = None
         if not arb["agreed"] and policy.conflict_tiebreaker and model in PRIMARY_DECISION_MODELS:
-            third = PPLX if model == JEV else JEV
+            third = next(m for m in (PPLX, JEV, GEMINI) if m not in (model, review_model))
             deadline = getattr(client, "deadline", None)
             remaining = ((deadline - time.monotonic())
                          if (type(deadline) in (int, float) and math.isfinite(deadline)) else None)
@@ -1491,7 +1527,7 @@ def _route_allowed(item, settings, policy, client, records, labels, examples, me
                 _mark_shadow_failure(meta, kind="not_an_outcome")
                 detail += " | Tiebreaker skipped (budget: tail_cost_guard)."
             elif cal.cost_budget is not None and (tb_reason := _tiebreaker_budget_stop(
-                    client, second_usage, policy, first_model=model, second_model=GEMINI,
+                    client, second_usage, policy, first_model=model, second_model=review_model,
                     third_model=third, first_cached=meta["cache_hit"])):
                 meta["budget_stop"] = tb_reason
                 meta.setdefault("_skipped", {})[third] = "cost_budget"
@@ -1534,7 +1570,7 @@ def _route_allowed(item, settings, policy, client, records, labels, examples, me
                     cache.circuit_record_success(name=third)
                 tie = calibration.arbitrate_tiebreaker(
                     first, second, third_ans,
-                    first_model=model, second_model=GEMINI, third_model=third, cal=cal,
+                    first_model=model, second_model=review_model, third_model=third, cal=cal,
                 )
                 meta["tiebreaker"] = True
                 meta["tiebreaker_model"] = third
@@ -1555,7 +1591,7 @@ def _route_allowed(item, settings, policy, client, records, labels, examples, me
                     meta["_issue_resolved"] = True
                 if not tie["meta_verified"]:
                     return Outcome(detail)
-                decision = {model: first, GEMINI: second, third: third_ans}[tie["preferred"]]
+                decision = {model: first, review_model: second, third: third_ans}[tie["preferred"]]
         if tie is None:
             if can_cache:
                 cache.cache_record_feedback(model, state, questions,
@@ -1565,7 +1601,7 @@ def _route_allowed(item, settings, policy, client, records, labels, examples, me
                 meta["_issue_resolved"] = True
             if not arb["meta_verified"]:
                 return Outcome(detail)
-            if arb["preferred"] == GEMINI:
+            if arb["preferred"] == review_model:
                 decision = second
 
     if qid == "task" and decision.get("choice") == "needs_tool" and records:
@@ -2026,7 +2062,7 @@ def route(prompt, session=""):
                 Outcome(warning + "Decision Router request failed: " + ", ".join(failures) + reason + egress
                         + _verification_line(policy, client, meta), True, skip_note), boundary_verdict)
         finally:
-            if meta.get("_bandit_receipt") and policy.bandit is not None and policy.bandit.relative:
+            if meta.get("_bandit_receipt") and policy.bandit is not None and (policy.bandit.relative or policy.bandit.decoupled):
                 cost_usd, tool_cost_usd, latency_ms, stage_ms = _bandit_receipt_metrics(
                     client, policy, started=started)
                 bandit_module.Bandit(policy.bandit).complete_receipt(
