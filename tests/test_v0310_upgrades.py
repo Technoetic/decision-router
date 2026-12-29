@@ -471,7 +471,6 @@ class CatalogHardeningAndSlateOpeTests(unittest.TestCase):
             root = Path(tmp).resolve()
             cfg_path = root / "config.json"
             state_dir = root / "state"
-            state_dir.mkdir()
             raw_cat = [{"name": "orders.find", "description": "Find customer orders."}]
             cfg_path.write_text(json.dumps({"catalog": raw_cat}), encoding="utf-8")
             with patch.dict(os.environ, {
