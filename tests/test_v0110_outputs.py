@@ -725,7 +725,7 @@ INVALID_SETTINGS = [
     ({"calibration": "zz-cal"}, "calibration", "an object", ["zz-cal"]),
     ({"calibration": {"zzcalkey": 1}}, "calibration", "an object with only threshold, min_margin, models, "
      "escalation_thresholds, max_escalations, cost_budget, quality_dial, venn_abers, arbitrage_gate, "
-     "profile_meta, profile_max_age_days",
+     "profile_meta, profile_max_age_days, group_thresholds, failure_dependence",
      ["zzcalkey"]),
     ({"calibration": {"quality_dial": "zz-dial"}}, "calibration.quality_dial", '"cost", "balanced" or "quality"',
      ["zz-dial"]),
@@ -752,6 +752,8 @@ INVALID_SETTINGS = [
      "a number above 0 and at most 1e100", ["10000000000"]),
     ({"bandit": {"enabled": True, "prior_beta": 0}}, "bandit.prior_beta", "a number above 0 and at most 1e100", []),
     ({"bandit": {"enabled": True, "discount": 987654}}, "bandit.discount", "a number from 0.5 to 1", ["987654"]),
+    ({"bandit": {"enabled": True, "reward_model": "zz-mode"}}, "bandit.reward_model",
+     '"legacy", "relative_usd_latency" or "barp_decoupled"', ["zz-mode"]),
 ]
 
 

@@ -576,6 +576,25 @@ class DailyCap:
         self.sent += 1
         self._day = day
 
+    @property
+    def cost_used(self) -> float | None:
+        """Read today's UTC estimated USD spend read-only (0.0 if none yet, None on DB error)."""
+        db_path = state_db_path("daily_usage.sqlite3")
+        if not db_path.is_file():
+            return 0.0
+        day = _utc_day(self.clock())
+        try:
+            with closing(sqlite3.connect(db_path.as_uri() + "?mode=ro", uri=True, timeout=0.15)) as db:
+                row = db.execute("SELECT cost_usd FROM daily_usage WHERE day=?", (day,)).fetchone()
+            if not row:
+                return 0.0
+            val = row[0]
+            if type(val) in (int, float) and math.isfinite(val) and float(val) >= 0.0:
+                return float(val)
+            return None
+        except (sqlite3.Error, OSError, ValueError, TypeError):
+            return None
+
     def record_usage(self, model: str, usage: dict) -> None:
         """Add the estimated USD of one validated reply to the day its attempt was counted on."""
         cost = estimate_cost(model, usage, self.prices)

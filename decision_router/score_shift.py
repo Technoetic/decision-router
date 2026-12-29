@@ -7,6 +7,8 @@ import json
 import math
 from pathlib import Path
 
+from . import weighted_crc
+
 SCHEMA = "avdr.score-shift/1"
 MAX_INPUT_BYTES = 16 * 1024 * 1024
 MAX_ROWS = 100_000
@@ -90,8 +92,14 @@ def _source_support(counts, minimum):
     return "supported"
 
 
-def report(document, *, min_source_labels=DEFAULT_MIN_SOURCE_LABELS):
-    """Compute descriptive estimates conditional on a caller-fixed score partition."""
+def report(document, *, min_source_labels=DEFAULT_MIN_SOURCE_LABELS,
+           wcrc_alpha=None, wcrc_weight_cap=weighted_crc.DEFAULT_WEIGHT_CAP):
+    """Compute descriptive estimates conditional on a caller-fixed score partition.
+
+    When `wcrc_alpha` is supplied (opt-in v0.31.0), also computes stratum-weighted
+    conformal risk control diagnostics (Kish ESS, capped importance weights, and
+    TVD-penalized upper diagnostic risk bound). Output remains `certified: false`.
+    """
     if not isinstance(document, dict) or set(document) != {"bin_edges", "source", "target"}:
         raise ValueError("input must contain bin_edges, source and target only")
     if not _count(min_source_labels) or min_source_labels < 1:
@@ -138,7 +146,7 @@ def report(document, *, min_source_labels=DEFAULT_MIN_SOURCE_LABELS):
                      for s, t in zip(source, target)) / 2) if source_n and target_n else None)
     comparisons = max(0, len(source_risks) - 1)
     direct = target_pop["direct_error_rate"]
-    return {
+    result = {
         "schema": SCHEMA, "scope": "descriptive_offline_diagnostic",
         "certified": False, "threshold_application": "none",
         "protocol": {
@@ -184,6 +192,11 @@ def report(document, *, min_source_labels=DEFAULT_MIN_SOURCE_LABELS):
             "Target labels, when fully present, provide a separate observed error rate, not a future guarantee."
         ),
     }
+    if wcrc_alpha is not None:
+        result["wcrc"] = weighted_crc.stratum_wcrc_from_score_shift(
+            result, alpha=wcrc_alpha, weight_cap=wcrc_weight_cap
+        )
+    return result
 
 
 def _unique(items):
@@ -204,6 +217,10 @@ def main(argv=None):
     parser.add_argument("input", type=Path, help="JSON score-count input")
     parser.add_argument("--min-source-labels", type=int, default=DEFAULT_MIN_SOURCE_LABELS,
                         help="minimum fully labeled observations per contributing source bin (default: 20)")
+    parser.add_argument("--wcrc-alpha", type=float, default=None,
+                        help="optional target risk alpha in (0, 1) to attach stratum-weighted CRC diagnostics")
+    parser.add_argument("--wcrc-weight-cap", type=float, default=weighted_crc.DEFAULT_WEIGHT_CAP,
+                        help="maximum stratum importance weight ratio for --wcrc-alpha (default: 10.0)")
     args = parser.parse_args(argv)
     try:
         with args.input.open("rb") as stream:
@@ -211,7 +228,8 @@ def main(argv=None):
         if len(raw) > MAX_INPUT_BYTES:
             raise ValueError("input exceeds byte limit")
         doc = json.loads(raw, object_pairs_hook=_unique, parse_constant=_reject_constant)
-        result = report(doc, min_source_labels=args.min_source_labels)
+        result = report(doc, min_source_labels=args.min_source_labels,
+                        wcrc_alpha=args.wcrc_alpha, wcrc_weight_cap=args.wcrc_weight_cap)
     except (ValueError, OSError, UnicodeError, RecursionError) as exc:
         parser.exit(2, f"score-shift: {exc}\n")
     print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False))

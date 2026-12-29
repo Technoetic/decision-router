@@ -43,7 +43,10 @@ class SettingError(ValueError):
 
 _CALIBRATION_KEYS = ("threshold", "min_margin", "models", "escalation_thresholds",
                      "max_escalations", "cost_budget", "quality_dial", "venn_abers", "arbitrage_gate",
-                     "profile_meta", "profile_max_age_days")
+                     "profile_meta", "profile_max_age_days", "group_thresholds", "failure_dependence")
+_GROUP_THRESHOLDS_RANGE = "an object of at most 16 group names (1-64 chars), each a number above 0 and at most 1"
+_FAILURE_DEPENDENCE_RANGE = ("an object of at most 8 model names, each mapping at most 8 candidate model names "
+                             "to a finite number from 0 to 1")
 _PROFILE_META_RANGE = ('an object of at most 8 model names, each an object with only fitted_at '
                        "(epoch seconds above 0) and samples (an integer from 1 to 10000000)")
 _PROFILE_RANGE = ('an object of at most 8 model names, each a list of 1 to 64 bins with only "max_x" and "p" '
@@ -81,6 +84,10 @@ class CalibrationConfig:
     # Metadata only; reliability() never reads it.
     profile_meta: dict = field(default_factory=dict)
     profile_max_age_days: float | None = None
+    # Opt-in v0.31.0: Mondrian group-conditional thresholds (keyed by subgroup
+    # name, not model name) and CopRoute pairwise failure-dependence risks.
+    group_thresholds: dict = field(default_factory=lambda: {})
+    failure_dependence: dict = field(default_factory=dict)
 
 
 def strength(answer: dict) -> float:
@@ -345,6 +352,30 @@ def load_config(settings: dict) -> CalibrationConfig:
             raise SettingError("calibration.profile_max_age_days",
                                "null or a number above 0 and at most 3650")
         max_age = float(max_age)
+    group_raw = raw.get("group_thresholds", {})
+    if not isinstance(group_raw, dict) or len(group_raw) > 16:
+        raise SettingError("calibration.group_thresholds", _GROUP_THRESHOLDS_RANGE)
+    group_thresholds = {}
+    for gname, gval in group_raw.items():
+        if (not isinstance(gname, str) or not 0 < len(gname) <= 64
+                or not _valid_prob(gval) or float(gval) <= 0.0):
+            raise SettingError("calibration.group_thresholds", _GROUP_THRESHOLDS_RANGE)
+        group_thresholds[gname] = float(gval)
+    dep_raw = raw.get("failure_dependence", {})
+    if not isinstance(dep_raw, dict) or len(dep_raw) > 8:
+        raise SettingError("calibration.failure_dependence", _FAILURE_DEPENDENCE_RANGE)
+    failure_dependence = {}
+    for first_name, row_raw in dep_raw.items():
+        if (not isinstance(first_name, str) or not 0 < len(first_name) <= 80
+                or not isinstance(row_raw, dict) or len(row_raw) > 8):
+            raise SettingError("calibration.failure_dependence", _FAILURE_DEPENDENCE_RANGE)
+        parsed_row = {}
+        for cand_name, risk_val in row_raw.items():
+            if (not isinstance(cand_name, str) or not 0 < len(cand_name) <= 80
+                    or not _valid_prob(risk_val)):
+                raise SettingError("calibration.failure_dependence", _FAILURE_DEPENDENCE_RANGE)
+            parsed_row[cand_name] = float(risk_val)
+        failure_dependence[first_name] = parsed_row
     return CalibrationConfig(
         threshold=float(threshold),
         min_margin=float(min_margin) if min_margin is not None else None,
@@ -357,6 +388,8 @@ def load_config(settings: dict) -> CalibrationConfig:
         arbitrage_gate=arbitrage_gate,
         profile_meta=profile_meta,
         profile_max_age_days=max_age,
+        group_thresholds=group_thresholds,
+        failure_dependence=failure_dependence,
     )
 
 
@@ -388,13 +421,17 @@ def reliability(answer: dict, model: str, cal: CalibrationConfig) -> float:
     return calibrate_score(raw, cal.profiles.get(model))
 
 
-def threshold_for(model: str, cal: CalibrationConfig) -> float:
-    """Per-model escalation threshold (FrugalGPT ladder); falls back to the global one."""
+def threshold_for(model: str, cal: CalibrationConfig, *, group: str | None = None) -> float:
+    """Per-group (Mondrian) or per-model escalation threshold; falls back to global."""
+    if group is not None and group in cal.group_thresholds:
+        return cal.group_thresholds[group]
     return cal.escalation_thresholds.get(model, cal.threshold)
 
 
-def threshold_source(model: str, cal: CalibrationConfig) -> str:
+def threshold_source(model: str, cal: CalibrationConfig, *, group: str | None = None) -> str:
     """Name where the applied threshold came from, so a result can carry it with the value."""
+    if group is not None and group in cal.group_thresholds:
+        return "group:" + group
     if model in cal.escalation_thresholds:
         return "per_model"
     if cal.threshold != QUALITY_DIALS[cal.quality_dial]["threshold"]:
@@ -403,7 +440,8 @@ def threshold_source(model: str, cal: CalibrationConfig) -> str:
 
 
 def should_escalate(answer: dict, *, model: str, cal: CalibrationConfig,
-                    spent: float = 0.0, next_cost: float = 0.0) -> bool:
+                    spent: float = 0.0, next_cost: float = 0.0,
+                    group: str | None = None) -> bool:
     """Return True when reliability falls below threshold or margin falls below min_margin.
 
     A FrugalGPT cost budget refuses escalation once the projected spend
@@ -412,7 +450,7 @@ def should_escalate(answer: dict, *, model: str, cal: CalibrationConfig,
     """
     if cal.cost_budget is not None and spent + next_cost > cal.cost_budget:
         return False
-    if reliability(answer, model, cal) < threshold_for(model, cal):
+    if reliability(answer, model, cal) < threshold_for(model, cal, group=group):
         return True
     if cal.min_margin is not None:
         m = margin(answer)

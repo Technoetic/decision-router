@@ -56,6 +56,8 @@ v0.29.0은 `boundaries` 및 `remindability`를 사용한 경우 경계·중복 �
 
 v0.30.0은 기본 라우팅과 기존 인증 명령을 유지합니다. 새 복합 인증 검증과 증거 결속은 [오프라인 명령](certificate-audit.md)을 직접 실행할 때만 동작합니다. [릴리스 노트](releases/v0.30.0.md)
 
+v0.31.0은 기본 라우팅과 잠금 명세를 그대로 유지합니다. 상관 실패 보완 라우팅(`calibration.failure_dependence`), 계층 임계값(`calibration.group_thresholds`), 분리형 밴딧(`bandit.reward_model: "barp_decoupled"`)은 명시 설정 시에만 켜지며, `panel_audit`·`weighted_crc`·`active_eval`·`score_shift --wcrc-alpha`는 오프라인 명령으로 실행합니다. [릴리스 노트](releases/v0.31.0.md)
+
 ## Claude Code
 
 ```sh
