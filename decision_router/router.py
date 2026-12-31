@@ -670,7 +670,8 @@ def _no_review_reason(model, fell_back):
 
 
 def _failure(model, error):
-    return f"{model} ({error.code}, {getattr(error, 'stage', 'unknown')})"
+    extra = getattr(error, "retry_hint", "")
+    return f"{model} ({error.code}, {getattr(error, 'stage', 'unknown')}{extra})"
 
 
 def _mark_shadow_failure(meta, *, code=None, stage="before_send", kind=None):
@@ -874,7 +875,7 @@ def _need_check(client, state, names, records, policy, meta):
     except ProviderError as error:
         if error.code == "local_cap":
             return None, 0, " | Need check skipped (local daily cap).", ""
-        if policy.circuit_failure_threshold > 0 and error.code in TRANSIENT_CODES:
+        if policy.circuit_failure_threshold > 0 and error.code in TRANSIENT_CODES and not error.locally_deferred:
             cache.circuit_record_failure(
                 error.code, threshold=policy.circuit_failure_threshold,
                 cooldown=policy.circuit_cooldown_seconds, name=JEV, allowed_fails=policy.circuit_allowed_fails)
@@ -1115,7 +1116,7 @@ def _decide_with_fallback(client, model, state, questions, policy, meta):
                 meta.setdefault("_failures", []).append(_failure(candidate, error))
             if error.code not in TRANSIENT_CODES:
                 raise
-            if policy.circuit_failure_threshold > 0:
+            if policy.circuit_failure_threshold > 0 and not error.locally_deferred:
                 cache.circuit_record_failure(
                     error.code, threshold=policy.circuit_failure_threshold,
                     cooldown=policy.circuit_cooldown_seconds, name=candidate,
@@ -1126,6 +1127,13 @@ def _decide_with_fallback(client, model, state, questions, policy, meta):
                     meta["budget_stop"] = "unknown_retry_cost"
                     if position + 1 < len(order):
                         meta.setdefault("_skipped", {})[order[position + 1]] = "cost_budget"
+                raise
+            if error.retry_after is not None:
+                # Every model in this loop shares the Decisions endpoint. Do not
+                # sleep, reserve another send, or charge a skipped model a failure.
+                if meta is not None:
+                    for remaining in order[position + 1:]:
+                        meta.setdefault("_skipped", {})[remaining] = "retry_after"
                 raise
             continue
         if policy.circuit_failure_threshold > 0:
@@ -1554,7 +1562,7 @@ def _route_allowed(item, settings, policy, client, records, labels, examples, me
                         _mark_shadow_failure(meta, code="local_cap", stage=error.stage)
                         return Outcome(detail + " | Tiebreaker skipped (local daily cap).", False,
                                        guard.notice(policy.require_model_attempt))
-                    if policy.circuit_failure_threshold > 0:
+                    if policy.circuit_failure_threshold > 0 and not error.locally_deferred:
                         cache.circuit_record_failure(
                             error.code, threshold=policy.circuit_failure_threshold,
                             cooldown=policy.circuit_cooldown_seconds, name=third,
@@ -2040,7 +2048,7 @@ def route(prompt, session=""):
         except ProviderError as error:
             meta["failed"] = True
             meta["error_code"] = error.code
-            if policy.circuit_failure_threshold > 0:
+            if policy.circuit_failure_threshold > 0 and not error.locally_deferred:
                 cache.circuit_record_failure(
                     error.code,
                     threshold=policy.circuit_failure_threshold,

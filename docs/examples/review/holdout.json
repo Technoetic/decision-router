@@ -1,0 +1,9 @@
+{
+  "split":"holdout",
+  "rows":[
+    {"tier":"first","group":"A","confidence":0.75,"correct":1},
+    {"tier":"first","group":"A","confidence":0.75,"correct":1},
+    {"tier":"first","group":"B","confidence":0.75,"correct":1},
+    {"tier":"first","group":"B","confidence":0.75,"correct":0}
+  ]
+}
