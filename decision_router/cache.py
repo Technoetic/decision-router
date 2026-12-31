@@ -27,7 +27,7 @@ TELEMETRY_ALLOWLIST = frozenset({
     "score_axes", "tool_adjust", "intervention_suppressed",
 })
 STAGE_KEYS = ("embed", "rerank", "jev", "gemini", "wiz", "pplx")
-SKIP_REASONS = frozenset({"cache_hit", "circuit_open", "cost_budget", "deadline",
+SKIP_REASONS = frozenset({"cache_hit", "circuit_open", "cost_budget", "deadline", "retry_after",
                          "intervention_cooldown", "intervention_resolved"})
 _STAGE_FAMILIES = ("ok", "failed", "skipped", "unavailable", "not_attempted")
 

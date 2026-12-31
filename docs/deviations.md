@@ -823,3 +823,30 @@ Read the PR, family 387 scope guide, NumberFieldBSD challenge, solution and Comp
 - **Same**: pins per-tool SHA-256 digests over name, description, examples and parameter schemas to detect silent post-approval mutations (rug-pulls), and checks statically for cross-tool shadowing and hidden parameter-schema instructions.
 - **Differs**: pure local stdlib helpers (`catalog.tool_pin_digest`, `diff_catalog_pins`, `lint_catalog_security`) and read-only `doctor.py` pin-drift reporting with no external scanner service, proxy, or MCPTox dataset (`arXiv:2508.14925`) bundled; static heuristics cannot stop adaptive or paraphrased attacks.
 - **Not measured**: detection recall against real-world MCP servers.
+
+## v0.32.0 — Shared rate limits, catalog coverage and review checks
+
+### [RFC 9110 §10.2.3, Retry-After](https://www.rfc-editor.org/rfc/rfc9110)
+
+- **Same** — A valid HTTP date or decimal delay tells the client when it can retry.
+- **Differs** — This hook applies the delay only to 429 on the same key and endpoint for the lifetime of one client. It does not implement a general redirect or 503 retry policy.
+
+### [Completeness and Cost of Retrieval Structures for Multi-Tool Requests in LLM Agents](https://arxiv.org/abs/2610.41905)
+
+- **Same** — A task needing several tools succeeds in the coverage metric only when all of them are present.
+- **Differs** — This is a check of the supplied inventory and ranking. It does not evaluate execution quality, run a retriever or reproduce a retrieval benchmark.
+
+### [Active learning with RESSPECT: Resource allocation for extragalactic astronomical transients](https://arxiv.org/abs/2010.05941)
+
+- **Same** — Different jobs consume different amounts of a limited resource.
+- **Differs** — We schedule one review pool using a weighted random order and a single integer time budget. No telescope allocation model, knapsack optimum or time-saving estimate is claimed.
+
+### [SciPy hypergeometric distribution](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.hypergeom.html)
+
+- **Same** — The probability of a count uses the hypergeometric mass for a simple random sample without replacement.
+- **Differs** — The implementation uses standard-library integer combinations and a recurrence. It reports a one-sided bound on the population error count. No SciPy runtime is required.
+
+### [Multicalibration for Confidence Scoring in LLMs](https://arxiv.org/abs/2404.04689)
+
+- **Same** — Overall confidence can mask opposite errors in subgroups.
+- **Differs** — The diagnostic uses disjoint, predeclared groups on a held-out set. It never changes predictions, searches for subgroups or certifies multicalibration.

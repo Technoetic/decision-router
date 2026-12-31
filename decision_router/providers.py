@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 import contextvars
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+import hashlib
 import http.client
 import json
 import math
@@ -53,13 +56,77 @@ STAGES = {"before_send", "send_unknown", "after_send"}
 STAGE_NAMES = {EMBED: "embed", RERANK: "rerank", JEV: "jev", GEMINI: "gemini", WIZ: "wiz", PPLX: "pplx"}
 
 
-class ProviderError(Exception):
-    """Only these codes and stages may be displayed or recorded by the hook."""
+# Saturation is a stop signal, never a shorter advertised delay. No failed
+# response body or raw server header is read into diagnostics.
+_WAIT_OVERFLOW = 10**12
+_DAY = r"(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)"
+_WEEKDAY = r"(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)"
+_MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)"
+_HMS = r"[0-9]{2}:[0-9]{2}:[0-9]{2}"
+_HTTP_DATE = re.compile(
+    rf"(?:{_DAY}, [0-9]{{2}} {_MONTH} [0-9]{{4}} {_HMS} GMT"
+    rf"|{_WEEKDAY}, [0-9]{{2}}-{_MONTH}-(?P<short_year>[0-9]{{2}}) {_HMS} GMT"
+    rf"|{_DAY} {_MONTH} [ 0-9][0-9] {_HMS} [0-9]{{4}})"
+)
 
-    def __init__(self, code: str, stage: str = "before_send"):
+
+def _retry_seconds(header, *, now=None):
+    """Interpret RFC 9110 delay-seconds or HTTP-date. Never sleep in a hook."""
+    if not isinstance(header, str):
+        return None
+    value = header.strip(" \t")
+    if value.isascii() and value.isdecimal():
+        digits = value.lstrip("0")
+        if not digits:
+            return None
+        return _WAIT_OVERFLOW if len(digits) > 12 else int(digits)
+    match = _HTTP_DATE.fullmatch(value)
+    if not match:
+        return None
+    try:
+        now = time.time() if now is None else now
+        if match["short_year"]:
+            # RFC 9110 section 5.6.7 uses a rolling 50-year window for RFC 850.
+            current = datetime.fromtimestamp(now, timezone.utc)
+            last = current.year + 50
+            year = last - (last - int(match["short_year"])) % 100
+            prefix, suffix = value[:match.start("short_year")], value[match.end("short_year"):]
+            if year == last:
+                candidate = parsedate_to_datetime(prefix + str(year) + suffix)
+                if candidate.timetuple()[1:6] > current.timetuple()[1:6]:
+                    year -= 100
+            value = prefix + str(year) + suffix
+        dt = parsedate_to_datetime(value)
+        if dt.tzinfo is None:  # Obsolete asctime is also UTC.
+            dt = dt.replace(tzinfo=timezone.utc)
+        seconds = math.ceil(dt.timestamp() - now)
+    except (ValueError, TypeError, OSError, OverflowError):
+        return None
+    return seconds if seconds > 0 else None
+
+
+class ProviderError(Exception):
+    """Only bounded codes, stages and validated delay-seconds may be displayed."""
+
+    def __init__(self, code: str, stage: str = "before_send", *, retry_after=None):
+        self.retry_after = (min(retry_after, _WAIT_OVERFLOW)
+                            if code == "rate_limit" and type(retry_after) is int and retry_after > 0
+                            else None)
         self.code = code if code in ERRORS else "transport"
         self.stage = stage if stage in STAGES else "send_unknown"
         super().__init__(self.code)
+
+    @property
+    def retry_hint(self):
+        if self.retry_after is None:
+            return ""
+        if self.retry_after >= _WAIT_OVERFLOW:
+            return ", retry deferred"
+        return f", retry after {self.retry_after}s"
+
+    @property
+    def locally_deferred(self):
+        return self.retry_after is not None and self.stage == "before_send"
 
 
 def _is_socket_stale(sock) -> bool:
@@ -231,7 +298,15 @@ def _exchange(host, path, key, body, deadline):
             reply = conn.getresponse()
             if reply.status != 200:
                 code = {401: "authentication", 403: "authentication", 429: "rate_limit"}
-                raise ProviderError(code.get(reply.status, "http_error"), stage)
+                wait = None
+                if reply.status == 429:
+                    get_header = getattr(reply, "getheader", None)
+                    if callable(get_header):
+                        try:
+                            wait = _retry_seconds(get_header("Retry-After"))
+                        except (http.client.HTTPException, OSError, TypeError, ValueError):
+                            pass  # The status remains a rate limit even with a broken header.
+                raise ProviderError(code.get(reply.status, "http_error"), stage, retry_after=wait)
             while True:
                 timeout = _remaining(deadline, stage)
                 if active_sock is not None:
@@ -444,6 +519,8 @@ class Client:
         # Optional local daily cap (cache.DailyCap). None counts nothing.
         self.send_guard = None
         self._pool = _ConnPool() if keep_alive else None
+        # One fixed origin, scoped to this submission only. Never persist key material.
+        self._limited_until: dict[tuple[str, bytes], float] = {}
 
     def _record_usage(self, usage: dict) -> None:
         # Called only after response shape, model ID and usage validation.
@@ -463,7 +540,8 @@ class Client:
         Status words: "ok", "failed:<code>" (with the send stage of the error),
         "unavailable:budget" when the submission's deadline had passed before
         anything was attempted, and "not_attempted:local_cap" when the local
-        daily cap refused the send. A failure is never overwritten by a later ok.
+        daily cap refused the send. A local wait reports "skipped:retry_after".
+        A failure is never overwritten by a later ok.
         """
         entry = self.stage_stats.setdefault(model, {"status": None, "ms": 0.0, "calls": 0})
         attempts = entry["calls"]
@@ -471,6 +549,10 @@ class Client:
         try:
             yield
         except ProviderError as error:
+            if error.locally_deferred:
+                if entry["status"] is None:
+                    entry["status"] = "skipped:retry_after"
+                raise
             entry.pop("send_stage", None)
             if error.code == "local_cap":
                 entry["status"] = "not_attempted:local_cap"
@@ -481,7 +563,7 @@ class Client:
                 entry["send_stage"] = error.stage
             raise
         else:
-            if entry["status"] is None:
+            if entry["status"] in (None, "skipped:retry_after"):
                 entry["status"] = "ok"
         finally:
             entry["ms"] += (time.monotonic() - started) * 1000.0
@@ -530,6 +612,13 @@ class Client:
             raise ProviderError("invalid_input")
         if json.dumps(key, ensure_ascii=False)[1:-1] in serialized:
             raise ProviderError("sensitive_input")
+        scope = (path, hashlib.sha256(key.encode("ascii")).digest())
+        until = self._limited_until.get(scope)
+        if until is not None:
+            left = math.ceil(until - time.monotonic())
+            if left > 0:
+                raise ProviderError("rate_limit", "before_send", retry_after=left)
+            del self._limited_until[scope]
         if self.send_guard is not None:
             # Counts this attempt before it is sent, or raises local_cap.
             self.send_guard.reserve(model)
@@ -537,6 +626,10 @@ class Client:
         token = _ACTIVE_POOL.set(self._pool)
         try:
             return _exchange("api.bizrouter.ai", path, key, body, self.deadline)
+        except ProviderError as error:
+            if error.retry_after is not None:
+                self._limited_until[scope] = time.monotonic() + error.retry_after
+            raise
         finally:
             _ACTIVE_POOL.reset(token)
 

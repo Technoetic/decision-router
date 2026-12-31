@@ -58,6 +58,8 @@ v0.30.0은 기본 라우팅과 기존 인증 명령을 유지합니다. 새 복�
 
 v0.31.0은 기본 라우팅과 잠금 명세를 그대로 유지합니다. 상관 실패 보완 라우팅(`calibration.failure_dependence`), 계층 임계값(`calibration.group_thresholds`), 분리형 밴딧(`bandit.reward_model: "barp_decoupled"`)은 명시 설정 시에만 켜지며, `panel_audit`·`weighted_crc`·`active_eval`·`score_shift --wcrc-alpha`는 오프라인 명령으로 실행합니다. [릴리스 노트](releases/v0.31.0.md)
 
+v0.32.0부터 429 응답에 유효한 대기 시간이 있으면 같은 제출 안에서 같은 키·경로로 재호출하지 않습니다. 기존 설정은 그대로 사용할 수 있습니다. 도구 목록 점검, 검수 일정, 오류 수 상한과 그룹별 신뢰도 진단은 [오프라인 명령](review-checks.md)으로 실행합니다. [릴리스 노트](releases/v0.32.0.md)
+
 ## Claude Code
 
 ```sh

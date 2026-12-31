@@ -20,6 +20,8 @@ import math
 from pathlib import Path
 import random
 
+from ._offline import read_object
+
 SCHEMA = "avdr.active-eval/1"
 MAX_INPUT_BYTES = 8 * 1024 * 1024
 MAX_POOL = 50_000
@@ -30,7 +32,10 @@ DEFAULT_Z_ALPHA = 1.959963984540054  # 95% normal quantile for descriptive SE in
 
 
 def _finite(value) -> bool:
-    return type(value) in (int, float) and math.isfinite(value)
+    try:
+        return type(value) in (int, float) and math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def _validate_pool(pool) -> list[dict]:
@@ -123,6 +128,8 @@ def acquisition_proposals(pool, *, strategy: str = "uncertainty",
     else:
         norm = [v / raw_total for v in raw_scores]
 
+    if eps / n == 0.0:
+        raise ValueError("explore_floor is too small for this pool")
     proposals = []
     for item, raw_val, p_acq in zip(cleaned, raw_scores, norm):
         q = (1.0 - eps) * p_acq + eps / n
@@ -136,13 +143,68 @@ def acquisition_proposals(pool, *, strategy: str = "uncertainty",
     return proposals
 
 
+def _review_plan(pool, proposals, *, budget, minute_budget, strategy, explore_floor, seed):
+    """Schedule by weighted random priority. A time cap changes the sampling design."""
+    if type(minute_budget) is not int or minute_budget <= 0:
+        raise ValueError("minute_budget must be a positive integer")
+    rng = random.Random(seed)
+    priorities = []
+    for i, (row, proposal) in enumerate(zip(pool, proposals)):
+        minutes = row.get("review_minutes")
+        if type(minutes) is not int or minutes <= 0:
+            raise ValueError(f"pool[{i}].review_minutes must be a positive integer")
+        # An exponential race gives a weighted order without a price preference.
+        # Work in log space to avoid overflow for very small positive weights.
+        u = rng.random()
+        key = (math.log(-math.log1p(-u)) - math.log(proposal["proposal_prob"])
+               if u else -math.inf)
+        priorities.append((key, i, minutes))
+    left = minute_budget
+    selected = []
+    deferred = {"count_limit": 0, "insufficient_minutes": 0}
+    for _, i, minutes in sorted(priorities):
+        if len(selected) == budget:
+            deferred["count_limit"] += 1
+        elif minutes > left:
+            deferred["insufficient_minutes"] += 1
+        else:
+            left -= minutes
+            proposal = proposals[i]
+            selected.append({
+                "step": len(selected) + 1,
+                "id": proposal["id"],
+                "score": proposal["score"],
+                "group": proposal["group"],
+                "review_minutes": minutes,
+            })
+    return {
+        "schema": "avdr.review-plan/1",
+        "mode": "schedule",
+        "eligible_for_lure": False,
+        "pool_size": len(proposals),
+        "budget": budget,
+        "minute_budget": minute_budget,
+        "planned_minutes": minute_budget - left,
+        "remaining_minutes": left,
+        "deferred": deferred,
+        "strategy": strategy,
+        "explore_floor": float(explore_floor),
+        "seed": seed,
+        "selected": selected,
+        "note": "Time-capped review only. Do not use for LURE or a fixed uniform audit.",
+    }
+
+
 def select_labeling_batch(pool, *, budget: int, strategy: str = "uncertainty",
                           explore_floor: float = DEFAULT_EXPLORE_FLOOR,
                           threshold: float = 0.8,
                           boundary_width: float = DEFAULT_BOUNDARY_WIDTH,
                           group_weights: dict[str, float] | None = None,
-                          seed: int = 0) -> dict:
-    """Sample `budget` items without replacement and record exact sequential draw probs.
+                          seed: int = 0, minute_budget: int | None = None) -> dict:
+    """Draw a fixed count, or schedule up to that count within a minute budget.
+
+    Time-capped schedules omit draw probabilities and are excluded from estimation.
+    The following probability calculation applies only to fixed-count selection.
 
     At step m (1-indexed), item i_m is sampled from the remaining (N - m + 1) items
     proportional to its proposal weight, and its exact conditional draw probability
@@ -157,6 +219,10 @@ def select_labeling_batch(pool, *, budget: int, strategy: str = "uncertainty",
         raise ValueError(f"budget must be an integer in [1, {n}]")
     if type(seed) is not int:
         raise ValueError("seed must be an integer")
+
+    if minute_budget is not None:
+        return _review_plan(pool, proposals, budget=budget, minute_budget=minute_budget,
+                            strategy=strategy, explore_floor=explore_floor, seed=seed)
 
     rng = random.Random(seed)
     remaining = list(proposals)
@@ -179,7 +245,7 @@ def select_labeling_batch(pool, *, budget: int, strategy: str = "uncertainty",
             "score": chosen["score"],
             "group": chosen["group"],
             "raw_acquisition": chosen["raw_acquisition"],
-            "draw_prob": round(draw_prob, 12),
+            "draw_prob": draw_prob,
             "remaining_pool_size": n - step + 1,
         })
 
@@ -237,11 +303,20 @@ def lure_risk_estimate(sampled_losses: list[float], draw_probs: list[float],
         else:
             rem = n - m + 1
             v_m = 1.0 + ((n - m_total) / (n - m)) * (1.0 / (rem * probs[step_idx]) - 1.0)
+        term = v_m * losses[step_idx]
+        if not math.isfinite(v_m) or not math.isfinite(term):
+            raise ValueError("weights or loss exceed numerical range")
         weights.append(v_m)
-        weighted_terms.append(v_m * losses[step_idx])
+        weighted_terms.append(term)
 
-    lure_mean = math.fsum(weighted_terms) / m_total
-    naive_mean = math.fsum(losses) / m_total
+    def mean(values):
+        try:
+            return math.fsum(values) / m_total
+        except OverflowError:
+            return math.fsum(x / m_total for x in values)
+
+    lure_mean = mean(weighted_terms)
+    naive_mean = mean(losses)
 
     # Descriptive asymptotic standard error of the weighted terms:
     # census (M == N) has exact SE = 0.0; M == 1 < N has undefined sample variance (None).
@@ -250,13 +325,16 @@ def lure_risk_estimate(sampled_losses: list[float], draw_probs: list[float],
     elif m_total < 2:
         std_err = None
     else:
-        var = math.fsum((t - lure_mean) ** 2 for t in weighted_terms) / (m_total - 1)
-        std_err = math.sqrt(max(0.0, var) / m_total)
+        scale = max(weighted_terms) or 1.0
+        ss = math.fsum(((t - lure_mean) / scale) ** 2 for t in weighted_terms)
+        std_err = scale * math.sqrt(ss / (m_total - 1) / m_total)
+        if not math.isfinite(lure_mean + DEFAULT_Z_ALPHA * std_err):
+            raise ValueError("descriptive interval exceeds numerical range")
 
-    # Effective sample size over positive weight magnitudes.
-    abs_sum = math.fsum(abs(w) for w in weights)
-    sq_sum = math.fsum(w * w for w in weights)
-    ess = (abs_sum * abs_sum / sq_sum) if sq_sum > 0.0 else 0.0
+    # Scale invariance avoids inf/inf for very small, finite draw probabilities.
+    largest = max(weights)
+    scaled = [w / largest for w in weights]
+    ess = math.fsum(scaled) ** 2 / math.fsum(w * w for w in scaled)
 
     return {
         "schema": SCHEMA,
@@ -282,55 +360,107 @@ def lure_risk_estimate(sampled_losses: list[float], draw_probs: list[float],
         "note": (
             "LURE is unbiased for the finite pool mean when draw_probs are the exact "
             "sequential without-replacement sampling probabilities. The normal_ci_95 "
-            "interval is descriptive only; for small M use exact certification."
+            "interval is descriptive only. Do not apply it to time-capped reviews."
         ),
     }
 
 
-def _unique(items):
-    result = {}
-    for key, value in items:
-        if key in result:
-            raise ValueError("duplicate input JSON key")
-        result[key] = value
-    return result
+UNIFORM_DESIGN = "fixed-uniform-without-replacement"
 
 
-def _reject_constant(_value):
-    raise ValueError("nonfinite JSON constant")
+def fixed_uniform_audit(*, design: str, pool_size: int, sampled_count: int,
+                        observed_errors: int) -> dict:
+    """Invert the hypergeometric CDF for a fixed simple random sample of binary errors.
+
+    All comparisons use integers. Retain K at equality for a conservative bound.
+    The design is declared by the caller, not inferred from a strategy name.
+    """
+    if design != UNIFORM_DESIGN:
+        raise ValueError("requires a fixed simple random sample without replacement")
+    size, n, errors = pool_size, sampled_count, observed_errors
+    if (any(type(k) is not int for k in (size, n, errors))
+            or not 0 <= errors <= n <= size <= MAX_POOL or n == 0):
+        raise ValueError("invalid audit counts")
+    total = math.comb(size, n)
+
+    def plausible(k):
+        # P(X <= errors | K=k) >= 1/20. Within our search range the observed
+        # error count is in the support. Sum adjacent weights from right to left.
+        j = errors
+        weight = math.comb(k, j) * math.comb(size - k, n - j)
+        cumulative = weight
+        bottom = max(0, n - (size - k))
+        while j > bottom and 20 * cumulative < total:
+            weight = weight * j * (size - k - n + j) // ((k - j + 1) * (n - j + 1))
+            cumulative += weight
+            j -= 1
+        return 20 * cumulative >= total
+
+    lo, hi = errors, size - n + errors
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if plausible(mid):
+            lo = mid
+        else:
+            hi = mid - 1
+    return {
+        "schema": "avdr.uniform-audit/1",
+        "mode": "audit",
+        "design": design,
+        "pool_size": size,
+        "sampled_count": n,
+        "observed_errors": errors,
+        "upper_error_count_95": lo,
+        "upper_error_rate_95": lo / size,
+        "note": "One-sided 95% bound for a declared fixed uniform sample. "
+                "Excludes weighted draws, time caps and repeated looks.",
+    }
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("input", type=Path, help="JSON input file for active selection or LURE estimation")
-    parser.add_argument("--mode", choices=("select", "estimate"), default="select")
-    parser.add_argument("--budget", type=int, default=10, help="Batch size for --mode select")
-    parser.add_argument("--strategy", choices=STRATEGIES, default="uncertainty")
-    parser.add_argument("--explore-floor", type=float, default=DEFAULT_EXPLORE_FLOOR)
-    parser.add_argument("--threshold", type=float, default=0.8)
-    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("input", type=Path, help="Local JSON input file")
+    parser.add_argument("--mode", choices=("select", "estimate", "audit"), default="select")
+    parser.add_argument("--budget", type=int, help="Batch size (default 10) for --mode select")
+    parser.add_argument("--minute-budget", type=int, help="Plan reviews using review_minutes, no risk estimate")
+    parser.add_argument("--strategy", choices=STRATEGIES)
+    parser.add_argument("--explore-floor", type=float)
+    parser.add_argument("--threshold", type=float)
+    parser.add_argument("--seed", type=int)
     args = parser.parse_args(argv)
     try:
-        with args.input.open("rb") as stream:
-            raw = stream.read(MAX_INPUT_BYTES + 1)
-        if len(raw) > MAX_INPUT_BYTES:
-            raise ValueError("input exceeds byte limit")
-        doc = json.loads(raw, object_pairs_hook=_unique, parse_constant=_reject_constant)
-        if not isinstance(doc, dict):
-            raise ValueError("input must be a JSON object")
+        doc = read_object(args.input, MAX_INPUT_BYTES)
         if args.mode == "select":
+            limit = args.budget
+            if limit is None:
+                limit = min(10, len(doc["pool"])) if args.minute_budget is not None else 10
             result = select_labeling_batch(
-                doc["pool"], budget=args.budget, strategy=args.strategy,
-                explore_floor=args.explore_floor, threshold=args.threshold,
-                group_weights=doc.get("group_weights"), seed=args.seed,
+                doc["pool"], budget=limit, strategy=args.strategy or "uncertainty",
+                explore_floor=DEFAULT_EXPLORE_FLOOR if args.explore_floor is None else args.explore_floor,
+                threshold=0.8 if args.threshold is None else args.threshold,
+                group_weights=doc.get("group_weights"), seed=args.seed or 0,
+                minute_budget=args.minute_budget,
             )
+        elif any(v is not None for v in (args.budget, args.minute_budget, args.strategy,
+                                        args.explore_floor, args.threshold, args.seed)):
+            raise ValueError("selection options only apply to --mode select")
+        elif args.mode == "audit":
+            if set(doc) != {"design", "pool_size", "sampled_count", "observed_errors"}:
+                raise ValueError("audit requires only design, pool_size, sampled_count and observed_errors")
+            result = fixed_uniform_audit(**doc)
         else:
+            if (doc.get("eligible_for_lure") is False or doc.get("mode") == "schedule"
+                    or doc.get("schema") == "avdr.review-plan/1" or "minute_budget" in doc):
+                raise ValueError("a time-capped plan cannot be used for LURE")
             result = lure_risk_estimate(
                 doc["sampled_losses"], doc["draw_probs"], doc["pool_size"]
             )
-    except (ValueError, KeyError, OSError, UnicodeError, RecursionError) as exc:
+        output = json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False)
+    except ValueError as exc:
         parser.exit(2, f"active-eval: {exc}\n")
-    print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False))
+    except (KeyError, TypeError, ArithmeticError):
+        parser.exit(2, "active-eval: invalid input fields or numerical range\n")
+    print(output)
     return 0
 
 

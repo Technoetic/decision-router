@@ -1,0 +1,8 @@
+{
+  "catalog": [
+    {"name": "lookup", "description": "Look up a record", "service": "search"},
+    {"name": "total", "description": "Sum values", "service": "math"}
+  ],
+  "required": ["lookup"],
+  "tasks": [{"needs": ["lookup", "total"], "ranked": ["total", "lookup"]}]
+}

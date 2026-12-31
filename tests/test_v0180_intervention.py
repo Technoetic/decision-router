@@ -146,6 +146,16 @@ class _RouterHarness(_Isolated):
 
 
 class InterventionRouterTests(_RouterHarness):
+    def _expire_short_cooldowns(self):
+        # Some system clocks have 15.6 ms ticks. A second route may otherwise
+        # see the first route's timestamp and suppress even an unresolved issue.
+        import itertools
+        ticks = itertools.count(intervention.time.time() + 1.0, 1.0)
+        clock = patch.object(intervention, "time")
+        clock.start().time.side_effect = ticks
+        self.addCleanup(clock.stop)
+        self.settings["intervention_guard"]["cooldown_seconds"] = 0.000001
+
     def test_repeat_submission_suppressed_without_remote_call(self):
         first = router.route("Fix the failing parser test", session="A")
         self.assertIn(JEV, first.message)
@@ -188,7 +198,7 @@ class InterventionRouterTests(_RouterHarness):
         self.assertTrue(router.route(text, session="A").silent)
 
     def test_review_agreement_silences_only_that_request(self):
-        self.settings["intervention_guard"]["cooldown_seconds"] = 0.000001
+        self._expire_short_cooldowns()
         self.confidence = 0.4
         self.assertIn("[agreed]", router.route("사과 메일 초안 써 줘", session="A").message)
         self.assertEqual(len(self.calls), 2)
@@ -236,14 +246,14 @@ class InterventionRouterTests(_RouterHarness):
                 self.assertIn("[agreed]", router.route(prompt, session="A").message)
                 self.assertTrue(router.route(prompt, session="A").silent)
         # A review that now disagrees also ends the earlier agreement.
-        self.settings["intervention_guard"]["cooldown_seconds"] = 0.000001
+        self._expire_short_cooldowns()
         edit_catalog("three")
         self.choices = {providers.GEMINI: "answer"}
         for _ in range(2):
             self.assertIn("[conflict", router.route(prompt, session="A").message)
 
     def test_disagreeing_review_does_not_resolve_a_request(self):
-        self.settings["intervention_guard"]["cooldown_seconds"] = 0.000001
+        self._expire_short_cooldowns()
         self.confidence, self.choices = 0.4, {providers.GEMINI: "answer"}
         for _ in range(2):
             self.assertIn("[conflict", router.route("사과 메일 초안 써 줘", session="A").message)
@@ -251,7 +261,7 @@ class InterventionRouterTests(_RouterHarness):
 
     def test_only_a_tiebreaker_consensus_resolves_a_request(self):
         self.settings["conflict_tiebreaker"] = True
-        self.settings["intervention_guard"]["cooldown_seconds"] = 0.000001
+        self._expire_short_cooldowns()
         self.confidence = 0.4
         for third, silent in (("write", False), ("code", True)):
             with self.subTest(third=third):
