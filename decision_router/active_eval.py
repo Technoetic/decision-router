@@ -368,15 +368,15 @@ def lure_risk_estimate(sampled_losses: list[float], draw_probs: list[float],
 UNIFORM_DESIGN = "fixed-uniform-without-replacement"
 
 
-def fixed_uniform_audit(*, design: str, pool_size: int, sampled_count: int,
-                        observed_errors: int) -> dict:
-    """Invert the hypergeometric CDF for a fixed simple random sample of binary errors.
+def uniform_error_upper_count(pool_size: int, sampled_count: int, observed_errors: int,
+                              *, alpha_denominator: int = 20) -> int:
+    """Invert the exact hypergeometric lower tail at alpha=1/alpha_denominator.
 
     All comparisons use integers. Retain K at equality for a conservative bound.
-    The design is declared by the caller, not inferred from a strategy name.
+    This is a fixed-look calculation, not a verification of the sampling design.
     """
-    if design != UNIFORM_DESIGN:
-        raise ValueError("requires a fixed simple random sample without replacement")
+    if type(alpha_denominator) is not int or alpha_denominator < 2:
+        raise ValueError("invalid reciprocal alpha")
     size, n, errors = pool_size, sampled_count, observed_errors
     if (any(type(k) is not int for k in (size, n, errors))
             or not 0 <= errors <= n <= size <= MAX_POOL or n == 0):
@@ -384,17 +384,17 @@ def fixed_uniform_audit(*, design: str, pool_size: int, sampled_count: int,
     total = math.comb(size, n)
 
     def plausible(k):
-        # P(X <= errors | K=k) >= 1/20. Within our search range the observed
+        # P(X <= errors | K=k) >= 1/alpha_denominator. Within our search range the observed
         # error count is in the support. Sum adjacent weights from right to left.
         j = errors
         weight = math.comb(k, j) * math.comb(size - k, n - j)
         cumulative = weight
         bottom = max(0, n - (size - k))
-        while j > bottom and 20 * cumulative < total:
+        while j > bottom and alpha_denominator * cumulative < total:
             weight = weight * j * (size - k - n + j) // ((k - j + 1) * (n - j + 1))
             cumulative += weight
             j -= 1
-        return 20 * cumulative >= total
+        return alpha_denominator * cumulative >= total
 
     lo, hi = errors, size - n + errors
     while lo < hi:
@@ -403,6 +403,16 @@ def fixed_uniform_audit(*, design: str, pool_size: int, sampled_count: int,
             lo = mid
         else:
             hi = mid - 1
+    return lo
+
+
+def fixed_uniform_audit(*, design: str, pool_size: int, sampled_count: int,
+                        observed_errors: int) -> dict:
+    """One-sided 95% upper bound for a caller-declared fixed simple random sample."""
+    if design != UNIFORM_DESIGN:
+        raise ValueError("requires a fixed simple random sample without replacement")
+    size, n, errors = pool_size, sampled_count, observed_errors
+    lo = uniform_error_upper_count(size, n, errors)
     return {
         "schema": "avdr.uniform-audit/1",
         "mode": "audit",

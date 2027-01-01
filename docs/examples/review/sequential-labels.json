@@ -1,0 +1,14 @@
+{
+  "schema": "avdr.review-labels/1",
+  "plan_sha256": "d45801b758b17803aebe98d66886769549008db0028dc0cc947d03265e81ac94",
+  "rows": [
+    {
+      "id": "case-c",
+      "loss": 0
+    },
+    {
+      "id": "case-d",
+      "loss": 1
+    }
+  ]
+}

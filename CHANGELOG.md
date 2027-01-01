@@ -4,6 +4,11 @@ Release notes for each version live in [`docs/releases/`](docs/releases/).
 This file is an index; the linked note is the record of what changed, what
 was verified, and what the limits are.
 
+## v0.33.0
+
+- Add opt-in compound tool coverage preservation, offline incomplete judgment audit and evidence-bound fixed/finite-look review validation. Default routing and locked spec unchanged.
+- [Release notes](docs/releases/v0.33.0.md)
+
 ## v0.32.0
 
 - Honor valid 429 retry windows within a submission. Add offline catalog capacity and coverage checks, time-capped review planning, a fixed uniform finite-pool error bound and within-tier calibration diagnostics.

@@ -1,0 +1,31 @@
+{
+  "algorithm": "sha256-counter-rejection-swap/1",
+  "budget": 4,
+  "kind": "uniform",
+  "looks": [
+    2,
+    4
+  ],
+  "plan_sha256": "d45801b758b17803aebe98d66886769549008db0028dc0cc947d03265e81ac94",
+  "pool_size": 6,
+  "schema": "avdr.replay-plan/1",
+  "selected": [
+    {
+      "draw_prob": 0.16666666666666666,
+      "id": "case-c"
+    },
+    {
+      "draw_prob": 0.2,
+      "id": "case-d"
+    },
+    {
+      "draw_prob": 0.25,
+      "id": "case-b"
+    },
+    {
+      "draw_prob": 0.3333333333333333,
+      "id": "case-f"
+    }
+  ],
+  "spec_sha256": "817dd0743a06c1400c0d757579d23a624d05092f4a8b519f38a7b605139a6e76"
+}
