@@ -1,0 +1,28 @@
+{
+  "tasks": [
+    {
+      "id": "task-1",
+      "scope": "closed",
+      "inventory": ["tool-a", "tool-b", "tool-c", "tool-d"],
+      "judgments": [
+        {"tool": "tool-a", "label": "necessary"},
+        {"tool": "tool-b", "label": "necessary"},
+        {"tool": "tool-c", "label": "unjudged"},
+        {"tool": "tool-d", "label": "relevant"}
+      ],
+      "baseline": ["tool-a", "tool-d"],
+      "candidate": ["tool-a", "tool-b", "tool-c"]
+    },
+    {
+      "id": "task-2",
+      "scope": "open",
+      "inventory": ["tool-a", "tool-b"],
+      "judgments": [
+        {"tool": "tool-a", "label": "necessary"},
+        {"tool": "tool-b", "label": "unjudged"}
+      ],
+      "baseline": ["tool-a", "tool-b"],
+      "candidate": ["tool-b", "tool-a"]
+    }
+  ]
+}

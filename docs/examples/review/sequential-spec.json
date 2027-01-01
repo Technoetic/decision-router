@@ -1,0 +1,14 @@
+{
+  "schema": "avdr.review-spec/1",
+  "kind": "uniform",
+  "pool": [
+    {"id": "case-a", "score": 0.8},
+    {"id": "case-b", "score": 0.3},
+    {"id": "case-c", "score": 0.7},
+    {"id": "case-d", "score": 0.2},
+    {"id": "case-e", "score": 0.9},
+    {"id": "case-f", "score": 0.6}
+  ],
+  "selection": {"budget": 4, "strategy": "uniform", "seed": 7},
+  "looks": [2, 4]
+}

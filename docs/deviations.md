@@ -850,3 +850,15 @@ Read the PR, family 387 scope guide, NumberFieldBSD challenge, solution and Comp
 
 - **Same** — Overall confidence can mask opposite errors in subgroups.
 - **Differs** — The diagnostic uses disjoint, predeclared groups on a held-out set. It never changes predictions, searches for subgroups or certifies multicalibration.
+
+## v0.33.0 — Evaluation evidence
+
+- **Compound tool coverage**: This is a deterministic local proposal over the reviewed inventory with declared tasks. It does not learn readiness certificates, solve an optimal combinatorial program, execute prerequisites, or guarantee live task success.
+- **Incomplete judgments**: Report known requirements, judgment coverage and bounded paired comparisons given a declared inventory. Do not infer an unjudged candidate is incorrect, replace human labels with an LLM judge, or claim all relevant tools are known.
+- **Bound sample evidence**: Replay from a separately supplied pool and planned selection. Digests detect mismatch relative to the expected plan but do not certify that a seed was selected randomly before labels were seen, that labels are true, or that the population represents deployments. Weighted full-count LURE is conditional on correct probabilities. The finite planned uniform audit allocates alpha across specified looks; it is not an arbitrary-stopping confidence sequence.
+- **Not measured**: Live provider costs or latency, real user tool execution, field sampling independence and truth, novel attack resistance, native host installation.
+
+### [Active Testing: Sample-Efficient Model Evaluation](https://proceedings.mlr.press/v139/kossen21a.html)
+
+- **Same** — LURE requires the actual sequential conditional acquisition probabilities.
+- **Differs** — Replay an existing fixed local proposal rather than learning an acquisition policy. The checked receipt does not independently verify truth, randomized setup or collection.

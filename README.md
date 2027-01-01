@@ -1,6 +1,6 @@
 # Decision Router
 
-<a href="https://github.com/Technoetic/decision-router/releases/tag/v0.32.0"><img src="docs/art/release.svg" alt="v0.32.0 릴리스"></a> <a href="docs/installation.md"><img src="docs/art/python.svg" alt="Python 3.10 이상 설치 안내"></a> <a href="https://github.com/Technoetic/decision-router/actions/workflows/test.yml"><img src="docs/art/checks.svg" alt="GitHub Actions 테스트 결과"></a>
+<a href="https://github.com/Technoetic/decision-router/releases/tag/v0.33.0"><img src="docs/art/release.svg" alt="v0.33.0 릴리스"></a> <a href="docs/installation.md"><img src="docs/art/python.svg" alt="Python 3.10 이상 설치 안내"></a> <a href="https://github.com/Technoetic/decision-router/actions/workflows/test.yml"><img src="docs/art/checks.svg" alt="GitHub Actions 테스트 결과"></a>
 
 평소처럼 프롬프트를 입력하면 로컬 훅이 원문은 남기고 의도 표지만 추출해 **문서 작성에는 Jev가 작업 유형을 판단하고, 일정 조회에는 OpenToolSearch가 쓸 만한 도구를 찾습니다.** 결과를 받은 Claude Code, Codex 또는 Antigravity CLI(`agy`)가 원래 작업을 이어갑니다. 단독으로 설치하거나 [Agentic Vault](https://github.com/Technoetic/agentic-vault)와 함께 설치해 쓸 수 있으며, 별도 슬래시 명령 없이 작동합니다.
 
@@ -405,6 +405,8 @@ $$
 
 [검수 예산과 도구 목록 점검](docs/review-checks.md)에서 오프라인 예제를 실행할 수 있습니다. 필수 도구가 128개 한도에 밀려 빠지는지 확인하고, 예상 검수 시간을 배정하고, 고정 표본의 오류 수 상한과 그룹별 예측 차이를 계산합니다.
 
+[복합 도구·미검수 평가·추출 증거 검증](docs/review-evidence.md)은 기존 설정을 바꾸지 않는 선택적 오프라인 진단입니다.
+
 ### 호출 예산과 작업당 비용 비교
 
 아래 명령은 저장소의 공개 예제로 실행합니다. 키나 원격 호출 없이 JSON 결과를 볼 수 있습니다.
@@ -475,7 +477,7 @@ python -B -m decision_router.gate
 
 복합 인증의 두 위험 주장과 증거를 따로 재검증하려면 [오프라인 인증 검증](docs/certificate-audit.md)을 사용하세요. 다중 모델 상관 실패·유효 투표 감사(`panel_audit`), 가중·비교환 콘포멀 위험 제어(`weighted_crc`), 능동 검수 표본 선별·LURE 추정(`active_eval`)도 오프라인 명령으로 제공되며, 기존 `certify --check`와 기본 라우팅은 그대로입니다.
 
-[GitHub Actions 실행 기록](https://github.com/Technoetic/decision-router/actions/workflows/test.yml) · [v0.32.0 릴리스 노트](docs/releases/v0.32.0.md) · [참고 문헌](docs/references.md) · [참고 문헌과 다른 점](docs/deviations.md)
+[GitHub Actions 실행 기록](https://github.com/Technoetic/decision-router/actions/workflows/test.yml) · [v0.33.0 릴리스 노트](docs/releases/v0.33.0.md) · [참고 문헌](docs/references.md) · [참고 문헌과 다른 점](docs/deviations.md)
 
 <!-- md-viz:start:repo-tree -->
 <details><summary>라우터 소스와 파일별 역할 (30개 모듈 + 주요 디렉터리)</summary>
