@@ -33,7 +33,7 @@ SIGNALS = {
         "compare"),
     "calendar or meetings": (
         ("회의", "회의(적|감|론|주의)", "대회의(?!실)",               # scepticism; 대회+의, 사회+의
-         "(협|학|위원|전시|음악|동호|국|(?<!학)교|(?<!회)사|(?<![가-힣])기)회의"),
+         "(협|학|위원|전시|음악|동호|국|(?<!학)교|(?<![회전])사|(?<![가-힣])기)회의"),
         "캘린더",
         ("일정", "일정(한|하게|하지|하고|량)", "일정 (금액|비율|기간|수준|부분|간격|온도|속도|크기)",  # constant, a certain
          "일정 시간 (이|동안|이상|마다)", "(파|메|매|통|단)일정"),        # 파일 정리
@@ -82,7 +82,7 @@ SIGNALS = {
         ("sources", "power sources"),
         "citation", "citations"),
     "draft or rewrite": (
-        ("작성", "작성(자|일|된|한(?! (뒤|후|다음)))", "(조|동|제|창)작성"),  # the author; 동작 성공
+        ("작성", "작성(자|일|된|한(?! (뒤|후|다음)))", "(조|(?<![공자수])동|제|창)작성"),  # the author; 동작 성공
         ("공지", "[가-힣]공지(능|식|표|도|원|역|연|점)"),              # 인공지능
         ("초안", "기초안", "최초안내"),
         ("편집", "편집(자|숍|샵|증|국)", "남편집"),
@@ -237,16 +237,20 @@ _PII_REDACTORS = (
 
 _CARD_CANDIDATE = re.compile(r"(?<!\d)(?:\d(?:[ \t./-]|\r?\n)?){13,19}(?!\d)")
 # "do not search", "without the tests", "instead of a draft": up to two words may stand between the refusal and
-# the marker. "don't forget to", "don't understand the" and "no longer" refuse nothing.
+# the marker. "don't forget to", "don't understand the", "without delay" and "no longer" refuse nothing, and
+# "there is no order" only tells what is missing.
 _EN_NEG_PREFIX = re.compile(
-    r"(?<![\w'’-])(?:don['’]?t|do\s+not|never|no|not\s+to|without|skip|avoid|instead\s+of|rather\s+than)\s+"
-    r"(?:(?!(?:and|but|just|instead|then|rather|forget|hesitate|fail|know|understand|see|think|longer|matter|have(?!\s+to))\b)"
-    r"\w+\s+){0,2}$",
+    r"(?<![\w'’-])(?:don['’]?t|do\s+not|never|no\s+need|not\s+to|without|skip|avoid|instead\s+of|rather\s+than"
+    r"|(?<!there\s)(?<!there\sis\s)(?<!there['’]s\s)(?<!there\s(?:are|was)\s)(?<!there\swere\s)no)\s+"
+    r"(?:(?!(?:and|but|just|instead|then|rather|forget|hesitate|hesitation|delay|ado|fail|know|understand|see|think|longer|matter"
+    r"|have(?!\s+to))\b)\w+\s+){0,2}$",
     re.I,
 )
-# "-지 마", "-지 말고", "-지 않아도". "잊지 마" and "빠뜨리지 마" ask for the thing, "까지 말고" is no verb.
-_KO_DO_NOT = (r"(?<!잊)(?<!놓치)(?<!뜨리)(?<!트리)(?<!까먹)(?<!까)지\s{0,3}[는도를]?\s{0,3}"
-              r"(?:마(?![가-힣])|마[세라십시요]|말[고아라자기]|않(?:아도|고))")
+# "-지 마", "-지 말고", "-지 않아도". "잊지 마" and "건너뛰지 마" ask for the thing, "까지 말고" is no verb, and
+# "-지 않아도 되나요" is a question.
+_KO_DO_NOT = (r"(?<!잊)(?<!놓치)(?<!뜨리)(?<!트리)(?<![까빼]먹)(?<!건너뛰)(?<!미루)(?<!생략하)(?<!멈추)(?<!까)지\s{0,3}[는도를]?\s{0,3}"
+              r"(?:마(?![가-힣])|마[세라십시요]|말[고아라자기]"
+              r"|않(?:아도(?!\s{0,3}(?:되나|되냐|되니(?!까)|되는\s?[지거건]|될까|될지|됩니까))|고))")
 # After a noun marker: a bare noun and an object may come first ("회의 일정을 잡지 마", "코드 리뷰 말고"), but no
 # word that ends a clause or describes the next noun ("검색하고 지우지 마", "작성한 글은 지우지 마"). "요약만 하지
 # 말고" means "not only".

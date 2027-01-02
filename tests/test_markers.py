@@ -225,6 +225,7 @@ EVERYDAY = (
     (CALENDAR, "요즘 일에 회의감이 들어"),
     (CALENDAR, "체육대회의 규칙을 알려 줘"),
     (CALENDAR, "우리 사회의 문제가 뭐야?"),
+    (CALENDAR, "전 사회의 관심이 쏠렸어"),
     (CALENDAR, "기회의 땅이라고들 해"),
     (CALENDAR, "교회의 역사를 알려 줘"),
     (CALENDAR, "일정한 간격으로 점을 찍어 줘"),
@@ -378,6 +379,10 @@ REFUSALS = (
     ("No need to translate it", {DRAFT}, set()),
     ("Give me bullet points instead of a draft", {DRAFT}, set()),
     ("Don't write code, just explain the difference", {DRAFT, CODE}, {EXPLAIN}),
+    ("There is no need to search the web", {FIND}, set()),
+    ("No tests, please", {CODE}, set()),
+    ("Answer without any further search", {FIND}, set()),
+    ("검색하지 않아도 되니까 요약만 해 줘", {FIND}, {EXPLAIN}),
     # The refusal belongs to something else, or is none.
     ("찾지 못했어, 다시 찾아 줘", set(), {FIND}),
     ("코드 말고 글을 써 줘", {CODE}, {DRAFT}),
@@ -391,6 +396,13 @@ REFUSALS = (
     ("요약만 하지 말고 분석도 해 줘", set(), {EXPLAIN}),
     ("테스트를 빠짐없이 돌려 줘", set(), {CODE}),
     ("회의 일정을 언제까지 말해 줄까?", set(), {CALENDAR}),
+    ("테스트를 건너뛰지 말고 돌려 줘", set(), {CODE}),
+    ("보고서 작성을 미루지 말고 끝내 줘", set(), {DRAFT}),
+    ("테스트를 생략하지 마", set(), {CODE}),
+    ("출처를 빼먹지 말고 적어 줘", set(), {SOURCE}),
+    ("검색을 멈추지 마", set(), {FIND}),
+    ("환불을 받지 않아도 되나요", set(), {BILLING}),
+    ("결제하지 않아도 되는지 알려 줘", set(), {BILLING}),
     ("메모지 마지막 장이야", set(), {VAULT}),
     ("코드에서 주석을 제외해 줘", set(), {CODE}),
     ("Don't forget to write the letter", set(), {DRAFT}),
@@ -399,6 +411,13 @@ REFUSALS = (
     ("I don't have the source", set(), {SOURCE}),
     ("The function no longer compiles the code", set(), {CODE}),
     ("No, search again", set(), {FIND}),
+    ("there is no order confirmation", set(), {ORDERS}),
+    ("There's no refund on my account", set(), {BILLING}),
+    ("There were no tests in the folder", set(), {CODE}),
+    ("why is there no test", set(), {CODE}),
+    ("without delay search it", set(), {FIND}),
+    ("Without further ado, or without further delay search it", set(), {FIND}),
+    ("Do not delay the delivery", set(), {SHIPPING}),
 )
 
 # Requests without any marker word: nothing is known about them locally.
@@ -466,7 +485,8 @@ class EverydaySentenceTests(unittest.TestCase):
                             ("메모리 얘기를 메모해", VAULT), ("대회의실을 잡아", CALENDAR),
                             ("교통정보 말고 학교회의", CALENDAR), ("Place the order by Friday", ORDERS),
                             ("공지문을 작성한 뒤 보내", DRAFT), ("오후회의", CALENDAR), ("어제주문", ORDERS),
-                            ("큰 치수 재고가 있어?", ORDERS)):
+                            ("큰 치수 재고가 있어?", ORDERS), ("전사회의 준비", CALENDAR),
+                            ("공동작성 문서", DRAFT), ("자동작성 기능", DRAFT), ("수동작성 문서", DRAFT)):
             self.assertIn(group, signals(text), text)
 
     def test_no_marker(self):
