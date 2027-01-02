@@ -1115,6 +1115,17 @@ class Screening(Tool):
                 with self.subTest(text):
                     self.assertEqual(bulk.screen(text, mask=True), ("", "password, key or personal number"))
 
+    def test_a_card_is_found_beside_its_expiry_date_or_another_number(self):
+        cards = ("41" + "11 1111 1111 1111", "41" + "11-1111-1111-1111", "41" + "11111111111111", "41" + "11.1111.1111.1111", "41" + "11 - 1111 - 1111 - 1111",
+                 "37" + "82 822463 10005", "37" + "82-822463-10005")
+        for card in cards:
+            for form in ("{} 12/28", "{} (12/28)", "{}/1228", "{} 12월", "{} 123", "1 {}", "주문 2026 {}", "2026.12.01 {}", "2026/12/01 {}", "26-12-01 {}",
+                         "2026-12-01 10:20 {}", "2026-12-01 {}"):
+                with self.subTest(form.format(card)):
+                    self.assertEqual(bulk.screen(form.format(card), mask=True), ("", "password, key or personal number"))
+        for text in ("운송장 1234 5678 9012 3456 조회", "시리얼 " + "41" + "11 1111 1111 1112 12/28"):
+            self.assertEqual(bulk.screen(text), (text, ""))
+
     def test_numbers_are_found_in_all_the_ways_people_write_them(self):
         for kind, texts in self.NUMBERS.items():
             for text in texts:
@@ -1129,19 +1140,23 @@ class Screening(Tool):
 
     def test_an_address_is_found_whatever_ending_stands_behind_it(self):
         ends = ("", ".", "에서", "에는", "로", "으로", "이", "이에요", "입니다", "예요", "인데", "인가요", "은", "는", "을", "를", "의", "까지", "부터", "도", "와", "과",
-                "랑", "이랑", "하고", "쪽으로", "앞", "옆", "뒤", " 근처", "빌딩", "아파트", "번지", "요", "네요", "가 맞나요", "라고 적었어요", "나 154", "보다", "맞은편")
+                "랑", "이랑", "하고", "쪽으로", "앞", "옆", "뒤", " 근처", "빌딩", "아파트", "번지", "요", "네요", "가 맞나요", "라고 적었어요", "나 154", "보다", "맞은편",
+                "라서", "라는데", "거든요", "던데요", "였어요", "래요", "지요", "맞나요", "한테 보냈어요", "밖에 없어요", "말고", "도 되나요", "ㅠㅠ", "처럼", "대신", "배송", "주차장",
+                "원룸", "장미빌라", "(302호)", " 302호")
         for place in ("강남구 역삼동 " + "123-4", "강남구 역삼동 " + "123", "강남구 테헤란로 " + "152", "강남구, 테헤란로 " + "152-3", "서울 역삼동 " + "123-4",
                       "서울 테헤란로 " + "152", "경기 성남 분당 판교역로 " + "235", "중구 세종대로 지하 " + "189"):
             for end in ends:
                 with self.subTest(place + end):
                     self.assertEqual(bulk.screen(place + end), ("", "personal data: address"))
-                    self.assertNotRegex(bulk.screen(place + end, mask=True)[0].replace("154", ""), r"\d{3}")
+                    self.assertNotRegex(bulk.screen(place + end, mask=True)[0].replace("154", "").replace("302", ""), r"\d{3}")
 
     def test_what_counts_something_is_no_address(self):
         for front in ("강남구 역삼동 ", "서울 매매가로 ", "역시 기대대로 ", "경기 후반부로 ", "다시 이동 "):
             for count in ("3개", "3명", "5분", "3일", "2점", "3번", "2년", "3월", "2주", "2배", "300원", "2시", "10초", "2호점", "2호선", "3단지", "5장", "10평", "3인분",
                           "3만 원", "3억", "3개월", "3번째", "2번 출구", "3가지", "12가구", "3마리", "3-4명", "10-20분", "2-3일", "3-4시간", "3-4만 원", "3-4번", "2-3주",
-                          "20-30%", "3-4골", "3~4명", "3.5km", "30%", "1,000원", "10:30", "3나노", "3라운드", "3호기"):
+                          "20-30%", "3-4골", "3~4명", "3.5km", "30%", "1,000원", "10:30", "3나노", "3라운드", "3호기", "3연패", "2루타", "3쿼터", "3사 협의",
+                          "3자 대결", "12-15열", "300석", "3박 4일", "3학기", "10문제", "5리터", "300그램", "30프로", "100달러", "3동", "20만 명", "20만명", "20여 곳", "3화",
+                          "5성급", "3입"):
                 with self.subTest(front + count):
                     self.assertEqual(bulk.screen(front + count), (front + count, ""))
 

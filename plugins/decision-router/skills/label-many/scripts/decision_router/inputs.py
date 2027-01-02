@@ -559,6 +559,8 @@ _PII_REDACTORS = (
 )
 
 _CARD_CANDIDATE = re.compile(r"(?<!\d)(?:\d(?:[ \t./-]|\r?\n)?){13,19}(?!\d)")
+# A card number by itself, when its expiry date or another number stands beside it: 4-4-4-4 or 4-6-5 digits.
+_CARD_GROUPS = re.compile(r"(?<!\d)(?=(\d{4}([ ./-]?)\d{4}\2\d{4}\2\d{4}|3[47]\d\d([ ./-]?)\d{6}\3\d{5})(?!\d))")
 # "do not search", "without the tests", "instead of a draft": up to two words may stand between the refusal and
 # the marker. "don't forget to", "don't understand the", "without delay" and "no longer" refuse nothing, and
 # "there is no order" only tells what is missing.
@@ -695,8 +697,8 @@ def script_class(text: str) -> str:
 
 
 def _has_luhn_card(text: str) -> bool:
-    for match in _CARD_CANDIDATE.finditer(text):
-        digits = [int(c) for c in match.group(0) if c.isdigit()]
+    for part in [match[0] for match in _CARD_CANDIDATE.finditer(text)] + [match[1] for match in _CARD_GROUPS.finditer(text)]:
+        digits = [int(c) for c in part if c.isdigit()]
         if not 13 <= len(digits) <= 19:
             continue
         total = 0
