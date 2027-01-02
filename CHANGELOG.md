@@ -4,6 +4,13 @@ Release notes for each version live in [`docs/releases/`](docs/releases/).
 This file is an index; the linked note is the record of what changed, what
 was verified, and what the limits are.
 
+## v0.34.1
+
+- A password or code is held back also in front of words such as `오류`, `에러`, `계정`, `에서` and `까지`: `비번 rainbow7 오류 나요` was sent by v0.34.0 although the guide said that it is held. A number with a unit, a year and a value named as an example are still sent. More forms in front of the word are found (`rainbow7 비번입니다`, `1234를 비밀번호로 쓰고 있어요`, `482913 is your one-time password`). Both the label tool and the hook.
+- Phone numbers such as `212-555-0187`, account numbers and addresses are also found in front of words that begin like a unit (`개인`, `원래`, `시간당`).
+- `fix --file` no longer puts a label on another row when a copy saved as CP949 has lost its emoji: after the rows of a file without a column of names have moved, or where another row has a typed `?` in the same place. The answers file now notes, as hashes, the order of the rows and the texts that have an emoji or a `?`. When a row cannot be told from another, nothing is changed and the line is named.
+- [Release notes](docs/releases/v0.34.1.md)
+
 ## v0.34.0
 
 - New skill `label-many` in `decision-router`: label a file of many short texts with cheap decision models, several at a time, and mark the rows they are not sure about. Nothing is sent without `--send`. A label that a person corrects stays with its text when the input file changes, and labels edited in Excel can be taken over.

@@ -224,11 +224,11 @@ _CHANGED = re.compile(r"[" + _QUOTE + r"]?\s?(?:으로|로)\s?(?:(?:다시|새�
 _COUNTER = r"(?:글?자|번|회|개|가지|종|일|주간|달|년|월|시간?|분|초|단계|차|명|건|[억천만]|원|인[당분용]|위|배|줄|대|점|층|장|쪽|호|살|세|%)"
 _COUNTED = re.compile(
     r"[-+~]?\d*" + _COUNTER + r"(?!요)"
-    r"|\s" + _COUNTER + r"(?:리|째|간|[은는이가을를로에의도만씩]|으로|이상|이하|까지|부터|정도|쯤){0,2}(?![가-힣])"
+    r"|\s(?!시간\s?(?:초과|만료|제한))" + _COUNTER + r"(?:리|째|간|[은는이가을를로에의도만씩]|으로|이상|이하|까지|부터|정도|쯤){0,2}(?![가-힣])"
     r"|[-+~]?\d*[- ]?(?:bits?|bytes?|steps?|char\w*|digits?|letters?|words?|days?|weeks?|months?|years?|hours?|min\w*|sec\w*|ms|times?"
     r"|tries|attempts?|users?|factors?|million|billion|percent|th|[kmg]b?|px)(?![a-z])", re.I)
-_ELSEWHERE = re.compile(
-    r"[" + _QUOTE + r"]?\s?(?:에[서게는도만]|에(?!요)|까지|부터|의(?![가-힣])|계정|아이디|님|버전|오류|에러|errors?\b|같은|처럼|쓰지|말고)", re.I)
+# An example is no value: "1234 같은 쉬운 비밀번호". A word like 오류 behind it changes nothing: "rainbow7 오류 나요".
+_LIKE = re.compile(r"[" + _QUOTE + r"]?\s?(?:같은|처럼)\s?(?:쉬운|쉽|간단|단순|뻔한|흔한|약한|연속|반복|너무|아주)")
 _EXAMPLE = re.compile(r"(?:최악의|가장\s\S{1,6}\s|흔한|흔히|worst|(?:most|very)\s(?:common|used|popular))[^.!?\n]{0,30}$", re.I)
 _YEAR = re.compile(r"(?:19|20)\d\d")
 _THING = re.compile(
@@ -339,7 +339,7 @@ def _value(text: str) -> tuple:
 
 def _strong(value: str, after: str, stated=False) -> bool:
     """Letters with digits or signs, or four and more digits. `stated`: "입니다" or "로 바꿨어요" follows."""
-    if len(value) < 4 or _THING.match(value) or _ELSEWHERE.match(after):
+    if len(value) < 4 or _THING.match(value) or _LIKE.match(after):
         return False
     amount = re.fullmatch(r"\d+(?:[-~]\d+)?([a-z]*)", value, re.I)
     if amount and _COUNTED.match(amount[1] + after) and not _COPULA.match(after):
@@ -359,7 +359,7 @@ _NEAR = re.compile(
     r"(?:['’]s(?=\s)|['\"])?" + _BRACKET + r"값?(?:" + _LONG + r"|(?P<particle>[은는이가도를을에]|으?로))?\s?"
     r"(?:(?:for|of|to|on|in|i|we|that)\s[^\n.?!]{1,30}?\s(?=is\s|was\s))?"
     r"(?P<link>→|[-=]>|>{1,2}|-(?=\s)|\)|(?:(?:(?:is|was|has\sbeen)\s)?(?:re)?(?:set|changed)\sto|is|was|to)(?=\s))?\s*"
-    r"(?:(?:그냥|이제|지금은?|현재|임시로|(?:영문|영어|숫자|[대소]문자)(?:으로|로)|just|still|now|currently)\s)?", re.I)
+    r"(?:(?:그냥|이제|지금은?|현재|임시로|기존에?|원래|이전에?|예전에?|(?:영문|영어|숫자|[대소]문자)(?:으로|로)|just|still|now|currently)\s)?", re.I)
 # "무지개떡입니다", "무지개야". "달라야" and "안보임" are verbs.
 _NAMED = re.compile(
     r"[" + _QUOTE + r"]?(?P<name>[가-힣]{2,12}?)(?=" + _IS
@@ -371,7 +371,15 @@ _BOTH_BEFORE = re.compile(_ACCOUNT + r"\s?[/,&·+]\s?$", re.I)
 _BOTH = re.compile(r"\s?[은는이가]?\s?\(?(?P<one>[A-Za-z0-9][\w.@-]{1,30})\s?[/,]\s?(?P<two>[!-~]{2,64})")
 _CHANGE_BEFORE = re.compile(r"(?:chang|set|updat|switch)\w*\s(?:\w+\s){0,3}$", re.I)
 _VALUE_BEFORE = re.compile(
-    r"(?<![!-~])(?P<value>[!-~]{4,64})(?:\s?[가이은는]\s(?:\S{1,8}\s)?|\sis\s(?:my|our|the|your)\s(?:\w+\s){0,2})$", re.I)
+    r"(?<![!-~])(?P<value>[!-~]{4,64})"
+    r"(?:\s?[가이은는]\s(?:\S{1,8}\s)?|\s(?:is|was|as)\s(?:my|our|the|your)\s(?:[\w-]+\s){0,2})$", re.I)
+_NOT_AS = re.compile(r"(?:never|not|n['’]t)\s(?:ever\s)?use\s[!-~]{4,64}\sas\s(?:the|your)\s(?:[\w-]+\s){0,2}$", re.I)
+# "rainbow7 비번입니다", "1234를 비밀번호로 쓰고 있어요"
+_VALUE_BARE = re.compile(r"(?<![!-~])(?P<value>[!-~]{4,64})\s$")
+_VALUE_USED = re.compile(r"(?<![!-~])(?P<value>[!-~]{4,64})\s?[을를]\s$")
+_USED = re.compile(
+    r"\s?(?:으로|로)\s?(?:쓰(?:고(?!\s?있는(?!데))|는데|던)|써(?:요|왔|서|\s?[주줘])|썼|사용\s?(?:중|하고(?!\s?있는(?!데))|했|하는데|합니다|해요)"
+    r"|(?:설정|지정|등록)\s?(?:했|해\s?[주줘놨두뒀서])|정했|했|해\s?[주줘놨두뒀])")
 _VALUE_LATER = re.compile(r"(?P<gap>[^\n.?!]{1,20}?\s)(?=[!-~]{4})")
 _OTHER_NUMBER = re.compile(r"(?:[은는이가번]|번호|코드|계정|아이디|오류|에러|주문|회원|담당)\s$")
 _TWO_DIGITS = re.compile(r"\s?[앞뒤]\s?(?:두|네|[24])\s?자리(?:\s?숫자)?[은는이가]?\s?[:=]?\s?\d{2,4}(?!\d)")
@@ -412,7 +420,7 @@ def _password_given(before: str, behind: str, word: str) -> bool:
         if named and not _everyday(named["name"]):                                     # "비밀번호는 무지개떡입니다"
             return True
     elif (len(value) >= (2 if quoted else 3) and not value.isdigit() and not _everyday(value) and not _THING.match(value)
-            and not _ELSEWHERE.match(after)):
+            and not _LIKE.match(after)):
         latin, ends = value.isascii(), (quoted or value.isalpha()) and _END.match(after)
         if (stated and (particle or latin) or latin and changed                        # "비번은 abc예요", "sunshine으로 바꿨어요"
                 or latin and particle in ("은", "는") and re.match(r"[" + _QUOTE + r")]*\s*?(?:[.!~]|$|\n)", after)
@@ -429,7 +437,8 @@ def _password_given(before: str, behind: str, word: str) -> bool:
     both = _BOTH_BEFORE.search(before) and _BOTH.match(behind)
     if both and not _everyday(both["one"]) and not _everyday(both["two"]):             # "아이디/비번 admin/admin"
         return True
-    found = not example and (_COPULA.match(behind) or _END.match(behind)) and _VALUE_BEFORE.search(before)
+    found = not example and ((_COPULA.match(behind) or _END.match(behind)) and not _NOT_AS.search(before) and _VALUE_BEFORE.search(before)
+                             or _COPULA.match(behind) and _VALUE_BARE.search(before) or _USED.match(behind) and _VALUE_USED.search(before))
     if found and _strong(found["value"], "", True):                                    # "qwer1234가 비밀번호예요"
         return True
     later = _VALUE_LATER.match(behind)
@@ -443,24 +452,25 @@ def _password_given(before: str, behind: str, word: str) -> bool:
 _DIGITS = r"(?:(?<=G-)|(?<![\d.,~-])(?<!\d\s))(?:\d{3}[ -]\d{3}|\d{2}[ -]\d{2}[ -]\d{2}|\d{4}[ -]\d{4}|\d{4,8})(?![\d~]|[.,-]\d)"
 _OPEN, _CLOSE = r"[\s:" + _QUOTE + r"(\[<]{0,4}(?:G-)?", r"[" + _QUOTE + r")\]>]{0,2}"
 _CODE_NEAR = re.compile(
-    r"['\"]?\s?(?:번호|코드|숫자|값|확인|code|number)?\s?(?:" + _LONG + r"|(?P<particle>[은는이가을를도에]|으?로))?\s?(?:\(?\d\s?자리\)?)?\s?"
+    r"['\"]?\s?(?:번호|코드|숫자|값|확인|문자|code|number)?\s?(?:" + _LONG + r"|(?P<particle>[은는이가을를도에]|으?로))?\s?(?:\(?\d\s?자리\)?)?\s?"
     r"(?P<sign>(?:(?:다음과|아래와)\s?같[가-힣]{1,4}\s?)?[:=]|→|-\s)?[\s" + _QUOTE + r"(\[<]{0,4}(?P<is>(?:is|was|as)\b:?)?" + _OPEN
-    + r"(?:(?P<digits>" + _DIGITS + r")|(?P<mixed>(?-i:(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{4,8})(?![A-Za-z0-9]))"
+    + r"(?:(?P<digits>" + _DIGITS + r")|(?P<mixed>(?-i:(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{4,12})(?![A-Za-z0-9]))"
     r"|(?P<three>\d{3}(?!\d)))", re.I)
 _CODE_LATER = re.compile(
-    r"(?:[은는이가]?\s?(?:\[[^\]\d\n]{1,20}\]|\([^)\d\n]{1,20}\)|(?:문자로\s?)?(?:왔|도착|받았)[가-힣]{0,6}[.!~]{0,3})"
+    r"(?:[은는이가]?\s?(?:\[[^\]\d\n]{1,20}\]|\([^)\d\n]{1,20}\)|(?:문자로\s?)?(?:왔|도착|받았)[가-힣]{0,6}[.!~]{0,3}"
+    r"|\s?(?:알려|보내|불러)\s?(?:드[가-힣]{1,5}|줄게요?)[.!~]{0,3})"
     r"|(?:\s(?!not|never|order|number|ticket)[a-z']+){1,6}\sis)" + _OPEN + r"(?P<digits>" + _DIGITS + ")", re.I)
 _CODE_END = re.compile(_COPULA.pattern + r"|" + _CLOSE + r"(?:\s?[을를]?\s?입력|\s*(?:[.!,]|$|\n))")
 _CODE_BEFORE = re.compile(
     r"(?<!번호\s)(?<!번호:\s)(?<!번호는\s)(?<!주문\s)(?<!번호)(?P<digits>" + _DIGITS + r")"
     r"(?P<after>" + _CLOSE + r"\s?(?:은\(는\)|이\(가\)|[은는이가:-])?\s?)(?P<gap>(?:(?!번호|주문)[가-힣A-Za-z]{1,12}\s){0,3})[" + _QUOTE + r"(\[]?$")
 _CODE_BEFORE_EN = re.compile(
-    r"(?P<digits>" + _DIGITS + r")(?:\s(?:is|as|=|-)|\s?:)\s(?:your|the|my|our|an?)\s(?:\S{1,20}\s){0,3}$", re.I)
+    r"(?P<digits>" + _DIGITS + r")(?:\s(?:is|was|as|=|-)|\s?:)\s(?:your|the|my|our|an?)\s(?:\S{1,20}\s){0,3}$", re.I)
 
 
 def _code(digits: str, after: str, stated: bool) -> bool:
     """A phone number, an amount and, unless it is stated as the code, a year are none."""
-    return not (_COUNTED.match(after) and not _COPULA.match(after) or _ELSEWHERE.match(after) or re.match(r"1\d{3}-", digits)
+    return not (_COUNTED.match(after) and not _COPULA.match(after) or _LIKE.match(after) or re.match(r"1\d{3}-", digits)
                 or _YEAR.fullmatch(digits) and not stated)
 
 
@@ -478,7 +488,7 @@ def _code_given(before: str, behind: str, word: str) -> bool:
     later = _CODE_LATER.match(behind)
     if later and _code(later["digits"], behind[later.end():], True):
         return True
-    ends = _CODE_END.match(behind)
+    ends = _CODE_END.match(re.sub(r"^\s?(?:번호|코드|code|number)(?![A-Za-z])", "", behind, count=1, flags=re.I))
     if (ends or re.match(r"\s(?:for|to|on|at|in|and|with)\b", behind, re.I)) and _CODE_BEFORE_EN.search(before):
         return True
     found = ends and _CODE_BEFORE.search(before)

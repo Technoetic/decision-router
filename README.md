@@ -1,6 +1,6 @@
 # Decision Router
 
-<a href="https://github.com/Technoetic/decision-router/releases/tag/v0.34.0"><img src="docs/art/release.svg" alt="v0.34.0 릴리스"></a> <a href="docs/installation.md"><img src="docs/art/python.svg" alt="Python 3.10 이상 설치 안내"></a> <a href="https://github.com/Technoetic/decision-router/actions/workflows/test.yml"><img src="docs/art/checks.svg" alt="GitHub Actions 테스트 결과"></a>
+<a href="https://github.com/Technoetic/decision-router/releases/tag/v0.34.1"><img src="docs/art/release.svg" alt="v0.34.1 릴리스"></a> <a href="docs/installation.md"><img src="docs/art/python.svg" alt="Python 3.10 이상 설치 안내"></a> <a href="https://github.com/Technoetic/decision-router/actions/workflows/test.yml"><img src="docs/art/checks.svg" alt="GitHub Actions 테스트 결과"></a>
 
 [English](README.en.md)
 
@@ -22,7 +22,7 @@
 |---|---|
 | Claude Code | `claude plugin marketplace add Technoetic/decision-router`<br>`claude plugin install decision-router@decision-router` |
 | Codex | `codex plugin marketplace add Technoetic/decision-router`<br>`codex plugin add decision-router@decision-router` |
-| Antigravity CLI | `agy plugin install https://github.com/Technoetic/decision-router/tree/v0.34.0/plugins/decision-router` |
+| Antigravity CLI | `agy plugin install https://github.com/Technoetic/decision-router/tree/v0.34.1/plugins/decision-router` |
 
 2. BizRouter에서 키를 만들어 환경 변수 `BIZROUTER_API_KEY`에 넣고 프로그램을 다시 시작합니다. 키를 만드는 메뉴와 운영체제별 방법은 [설치 안내](docs/installation.md)에 있습니다. Python 3.10 이상이 필요하고, 따로 설치할 패키지는 없습니다.
 
@@ -149,6 +149,6 @@ v0.33.0까지는 입력할 때마다 도는 훅이 이 플러그인의 기본 �
 
 ## 더 보기
 
-[설치](docs/installation.md) · [label-many](docs/label-many.md) · [훅](docs/hook.md) · [잰 값과 조건](docs/measurements.md) · [평가 방법](docs/evaluation.md) · [v0.34.0 릴리스 노트](docs/releases/v0.34.0.md) · [바뀐 기록](CHANGELOG.md) · [보안 약점 알리기](SECURITY.md) · [참고한 연구](docs/references.md)
+[설치](docs/installation.md) · [label-many](docs/label-many.md) · [훅](docs/hook.md) · [잰 값과 조건](docs/measurements.md) · [평가 방법](docs/evaluation.md) · [v0.34.1 릴리스 노트](docs/releases/v0.34.1.md) · [바뀐 기록](CHANGELOG.md) · [보안 약점 알리기](SECURITY.md) · [참고한 연구](docs/references.md)
 
 MIT 라이선스. [LICENSE](LICENSE) · [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES.md)

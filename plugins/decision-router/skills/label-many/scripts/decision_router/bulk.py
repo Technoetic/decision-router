@@ -104,7 +104,9 @@ _COUNTS = (r"[명분년월위초층평살천억권잔벌쌍팀승패골등종곳
            r"|입(?![니구주])|(?<!\d\d)(?<!\d-\d)[가도]|도(?:[로를였가에C]|까지|씨)|만\s?[\d천여원명개대건장톤달가표인]|(?<!\d\d\d)(?<!\d-\d)(?<!\d-\d\d)만")
 _LAST = (r"\d{1,4}(?:-\d{1,4})?(?!-?\d|[.:~]\d|,\d{3}(?!\d|[-호동층])|\s?[%℃])"
          rf"(?:(?!\w)|(?=[A-Z]동)|(?=[가-힣\u1100-\u11ff\u3130-\u318f])(?!{_COUNTS}))"
-         r"(?!\s(?:층|호점|번\s?출구|개월|시간|번째|[개명분일점번회년월주배위원대](?!\w)))")
+         r"(?!\s(?:층(?!간)|호점|번\s?출구|개월|번째|시간(?:[은이을에도만씩째]|으로|까지|동안|정도|마다|쯤|이나|입니다|이에요|인데)?(?!\w)|[개명분일점번회년월주배위원대](?!\w)))")
+# "1234567890원을" is a sum. 원래, 원가, 개인 and 명의 are no units.
+_UNIT_ENDS = r"(?:[은을이씩에도만]|으로|까지|부터|정도|쯤|밖에|짜리|입니다|이에요|인데|이고|이나|이며)?(?!\w)"
 
 
 def _near(words, number):
@@ -118,10 +120,10 @@ _PERSONAL = (
     ("phone", "<PHONE>", re.compile(
         rf"{_FREE}(?:(?:\+|00)?82{_GAP}0?{_GAP}|0)(?:1[016789]|2|[3-6][1-5]|70|80|50\d){_GAP}\d{{3,4}}{_GAP}\d{{4}}{_END}"
         rf"|{_FREE}(?<!\+)\+[1-9]\d{{0,2}}(?:{_SPLIT}\d{{2,4}}){{2,5}}(?!\d)"
-        rf"|{_FREE}\(?[2-9]\d{{2}}{_SPLIT}\d{{3}}{_SPLIT}\d{{4}}{_END}(?!\s?(?:원|명|개))")),
+        rf"|{_FREE}\(?[2-9]\d{{2}}{_SPLIT}\d{{3}}{_SPLIT}\d{{4}}{_END}(?!\s?(?:원|명|개[는를가로]?){_UNIT_ENDS})")),
     ("bank account", r"\1<ACCOUNT>", _near(  # 10 to 16 digits that are no order number, no two dates and no sum.
         "계좌|통장|입금|송금|은행|뱅크|농협|수협|신협|새마을금고|account",
-        rf"(?<!\d)(?<!\d-){_NO_ORDER}(?!20\d\d-\d\d-\d\d(?!\d))\d(?:\s?[{_DASH}]\s?\d| {{0,2}}\d){{9,15}}(?!-?\d|\s?원)")),
+        rf"(?<!\d)(?<!\d-){_NO_ORDER}(?!20\d\d-\d\d-\d\d(?!\d))\d(?:\s?[{_DASH}]\s?\d| {{0,2}}\d){{9,15}}(?!-?\d|\s?원{_UNIT_ENDS})")),
     ("passport number", r"\1<PASSPORT>", _near("여권|passport", r"(?<![A-Za-z0-9])[A-Z]\s?(?:\d{8}|\d{3}[A-Z]\d{4})(?![A-Za-z0-9])")),
     ("driving licence number", "<LICENCE>", re.compile(
         rf"(?<!\d)(?<!\d-)\d\d[{_DASH} ]\d\d[{_DASH} ]\d{{6}}[{_DASH} ]\d\d(?!-?\d)")),
@@ -224,18 +226,48 @@ def _plain(text):
     return " ".join(nfc(text).split())
 
 
-def _letters(text):
-    """What is left of a text when Excel saves it as CP949 and writes ? for emoji and other signs."""
-    return "".join(ch for ch in nfc(text).encode("cp949", "ignore").decode("cp949") if ch.isalnum())
+def _marked(text):
+    return re.sub(r"\?+", "?", _plain(text))
+
+
+def _spoilt(text):
+    """What a CP949 file holds of a text: ? for emoji and other signs that CP949 lacks. One sign may become one ? or more."""
+    return _marked(nfc(text).encode("cp949", "replace").decode("cp949"))
+
+
+_NEARLY = str.maketrans("₩©«»¢£¥¬µ", "\\ⓒ≪≫￠￡￥￢μ")
+
+
+def _as_excel(text):
+    """The same as Excel writes it: a sign nearly like it where CP949 has one, as e for é or a backslash for ₩."""
+    return _spoilt(re.sub("[\u0300-\u036f]", "", unicodedata.normalize("NFD", text)).translate(_NEARLY))
+
+
+def _mark(text):
+    return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:24]
+
+
+def _signs(text):
+    """What a CP949 file may hold of a text, in hashes: {(what is left of it there, the text itself, 1 if signs were lost)}.
+
+    By these a typed ? is not taken for a lost sign.
+    """
+    lost = int(_spoilt(text) != _marked(text))
+    return {(_mark(form(text)), _mark(_plain(text)), lost) for form in ((_spoilt, _as_excel) if lost else (_marked,))}
 
 
 def _places(texts, form=_plain):
     """For each text its hash and which time it stands in the file. By these a row is known again in a changed file."""
     seen = Counter()
     for text in texts:
-        mark = hashlib.sha256(form(text).encode("utf-8", "replace")).hexdigest()[:24]
+        mark = _mark(form(text))
         seen[mark] += 1
         yield mark, seen[mark]
+
+
+def _order(texts, form=_plain):
+    """One hash for the texts of all rows in their order."""
+    return _mark("\n".join(map(form, texts)))
 
 
 def _decode(data, name):
@@ -452,7 +484,7 @@ class Answers:
                 pass  # A full disk. That was said when the line was written.
 
     def _read(self, lines):
-        self.by_text, self.fixes, self.wrote, self.head = {}, [], [], None
+        self.by_text, self.fixes, self.wrote, self.orders, self.signs, self.head = {}, [], [], [], set(), None
         self._cut = foreign = False
         for line in lines:
             self._cut = not line.endswith(b"\n")
@@ -469,6 +501,8 @@ class Answers:
                 self.fixes.append(item)
             elif "wrote" in item:
                 self.wrote = item["wrote"]
+                self.orders.append(item.get("rows"))  # None in a file of v0.34.0.
+                self.signs.update(map(tuple, item.get("signs", ())))
             elif "key" in item and ("error" not in item or not self.done(item["key"])):
                 self.by_text[item["key"]] = item
         if foreign and not self.head:
@@ -504,7 +538,8 @@ class Answers:
             self.load(hold=True, new=True)
         own = {c: _free(c, table.columns) for c in OWN_COLUMNS}
         head = {"job": job.digest, "labels": list(job.labels), "model": job.model, "mask": job.mask,
-                "id": table.id_column, "text": table.text_column, "own": own, "columns": [*table.columns, *own.values()]}
+                "id": table.id_column, "named": table.named, "text": table.text_column, "own": own,
+                "columns": [*table.columns, *own.values()]}
         if head != self.head:
             self.head = head
             self._add(head)
@@ -582,14 +617,18 @@ class Answers:
         self._save({**row.cells, **{own[c]: v for c, v in self.result(row, sure).items()}} for row in table.rows)
 
     def _save(self, lines):
-        target = io.StringIO(newline="")
+        lines, target = list(lines), io.StringIO(newline="")
         sheet = csv.DictWriter(target, self.head["columns"], lineterminator="\r\n")
         sheet.writeheader()
         sheet.writerows(lines)
         data = target.getvalue().encode("utf-8-sig", "replace")  # The mark at the start lets Excel read Korean.
         # Noted before the file is replaced: a run that is killed in between leaves the old file or the new one, and both are known.
         self.wrote = [self.untouched(), hashlib.sha256(data).hexdigest()]
-        self._add({"wrote": self.wrote})
+        texts = [line[self.head["text"]] for line in lines]
+        self.orders.append([_order(texts), _order(texts, _spoilt)])
+        signs = set().union(*(_signs(text) for text in texts if "?" in _spoilt(text))) - self.signs
+        self.signs |= signs
+        self._add({"wrote": self.wrote, "rows": self.orders[-1], "signs": sorted(signs)})
         part = self.out.with_name(self.out.name + ".part")
         try:
             part.write_bytes(data)
@@ -671,7 +710,7 @@ class Answers:
         """The labels in an edited copy of the output file, or in one with the columns id and label: [(where, name, label, row)].
 
         Excel may have changed the names in a copy (001 to 1), and rows may have moved since. So a row is found by its name and
-        text, else by its text and which time that stands there, and then once more without the signs that CP949 cannot hold.
+        text, else by its text and which time that stands there, each also without the signs that CP949 cannot hold.
         """
         columns, copy, _ = _csv_rows(path)
         text, pairs = self.head["text"], [(self.head["id"], self.head["own"]["label"])]
@@ -683,24 +722,52 @@ class Answers:
         cells = [{**dict.fromkeys((name, label, text), ""), **dict(zip(columns, line))} for _, line in copy]
         names = [line[self.head["id"]].strip() for line in lines]
         ours, theirs, found = range(len(lines)), range(len(cells)), {}
-        for form, by_name in ((_plain, True), (_plain, False), (_letters, True), (_letters, False)) if text in columns else ():
-            index, texts = {}, {}  # Of the rows that are not found yet.
-            for n, (mark, nth) in zip(ours, _places((lines[n][text] for n in ours), form)):
+        # Row numbers count only when the copy can be of no other order of the rows than the present one: the output never had
+        # another, or the copy looks like the present one and like no other. Two emoji that changed places look the same in CP949.
+        now, like = (_order((line[text] for line in lines), form) for form in (_plain, _spoilt))
+        here = like == _order((row[text] for row in sorted(cells, key=lambda row: rows.get(row[name].strip(), -1))), _marked)
+        still = all(order and (order[0] == now or here and order[1] != like) for order in self.orders)
+        firm = text not in columns or self.head.get("named") or still
+        # A text of a CP949 copy may stand for every text, also one that has left the file, of which the same is left there.
+        forms, lossy, rows_like, present = {}, set(), {}, [_signs(line[text]) for line in lines]
+        for left, whole, lost in self.signs.union(*present):
+            forms.setdefault(left, set()).add(whole)
+            lossy.update([left] if lost else [])
+        for n, signs in enumerate(present):
+            for left in {left for left, *_ in signs}:
+                rows_like.setdefault(left, []).append(n)
+        spoilt = all(_spoilt(row[text]) == _marked(row[text]) for row in cells)
+        ways = ((_plain, _plain, True), (_marked, _spoilt, True), (_marked, _as_excel, True), (_plain, _plain, False), (_marked, _spoilt, False))
+        for form, kept, by_name in ways if text in columns else ():
+            if form is _marked and not (spoilt and (firm if by_name else None not in self.orders)):
+                continue
+            index = {}  # Of the rows that are not found yet.
+            more = Counter(form(cells[i][text]) for i in theirs)
+            more.subtract(kept(lines[n][text]) for n in ours)
+            for n, (mark, nth) in zip(ours, _places((lines[n][text] for n in ours), kept)):
                 index[(names[n], mark) if by_name else (mark, nth)] = n
-                texts.setdefault(mark, set()).add(_plain(lines[n][text]))
             for i, (mark, nth) in zip(theirs, _places((cells[i][text] for i in theirs), form)):
                 n = index.get((cells[i][name].strip(), mark) if by_name else (mark, nth))
-                if n is not None and (by_name or len(texts[mark]) == 1):  # Texts that differ in lost signs only are not guessed.
+                left = _mark(_marked(cells[i][text]))
+                alone = len(forms.get(left, ())) < 2
+                if n is not None and (by_name and firm or (alone or not (spoilt and left in lossy) if form is _plain else
+                                                          alone and more[form(cells[i][text])] <= 0)):
                     found[i] = n
             taken = set(found.values())
             ours, theirs = [n for n in ours if n not in taken], [i for i in theirs if i not in found]
+        # The one label that all rows have which a text may stand for, when no line of the copy is known to be one of them.
+        agreed = {left: {nfc(lines[n][self.head["own"]["label"]]) for n in alike} for left, alike in rows_like.items()
+                  if not any(n in found.values() for n in alike)}
         wanted = []
         for i, ((number, _), row) in enumerate(zip(copy, cells)):
             n, its_name, its_label = found.get(i), row[name].strip(), row[label].strip()
             by_name = rows.get(its_name)
-            if n is None and by_name is not None and (
+            if n is None and by_name is not None and firm and (
                     text not in columns or nfc(its_label) == nfc(lines[by_name][self.head["own"]["label"]])):
                 n = by_name  # Without a text the name has to do. A text that Excel has spoilt does no harm where the label is the same.
+            left = _mark(_marked(row[text]))
+            if n is None and its_label and text in columns and agreed.get(left) == {nfc(its_label)}:
+                n = rows_like[left][0]  # Nor does it where all rows that it may be have this label already.
             if its_label:
                 wanted.append((f"Line {number} of {path.name}: ", its_name, its_label, n))
         return wanted

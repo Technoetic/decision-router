@@ -135,7 +135,7 @@ codex plugin add decision-router-hook@decision-router
 ### Antigravity
 
 ```sh
-agy plugin install https://github.com/Technoetic/decision-router/tree/v0.34.0/plugins/decision-router
+agy plugin install https://github.com/Technoetic/decision-router/tree/v0.34.1/plugins/decision-router
 ```
 
 훅도 쓰려면 한 줄을 더 실행합니다.
@@ -152,7 +152,7 @@ agy plugin install https://github.com/Technoetic/decision-router
 |---|---|
 | Claude Code | `claude plugin marketplace update decision-router`<br>`claude plugin update decision-router@decision-router`<br>`claude plugin update decision-router-hook@decision-router`(설치했다면) |
 | Codex | `codex plugin marketplace upgrade decision-router`<br>`codex plugin add decision-router@decision-router`<br>`codex plugin add decision-router-hook@decision-router`(설치했다면) |
-| Antigravity | 설치 명령을 다시 실행합니다. `decision-router`는 주소의 `v0.34.0`을 새 판의 번호로 바꿉니다. |
+| Antigravity | 설치 명령을 다시 실행합니다. `decision-router`는 주소의 `v0.34.1`을 새 판의 번호로 바꿉니다. |
 
 갱신한 뒤에는 새 세션을 여세요. Codex가 훅을 다시 확인하라고 하면 `/hooks`에서 바뀐 명령을 보고 신뢰합니다. 판마다 바뀐 점은 [변경 기록](../CHANGELOG.md)에 있습니다.
 
@@ -170,7 +170,7 @@ agy plugin install https://github.com/Technoetic/decision-router
 
 ```sh
 agy plugin uninstall decision-router
-agy plugin install https://github.com/Technoetic/decision-router/tree/v0.34.0/plugins/decision-router
+agy plugin install https://github.com/Technoetic/decision-router/tree/v0.34.1/plugins/decision-router
 ```
 
 훅도 쓰려면 `agy plugin install https://github.com/Technoetic/decision-router`를 이어서 실행합니다.
