@@ -206,7 +206,7 @@ python -B -m decision_router.feedback 코드 policy-error
 <details>
 <summary>순서를 정하는 설정</summary>
 
-- `fusion`의 `"rrf"`는 두 목록의 순위만 봅니다. `"convex"`는 두 점수를 0과 1 사이로 맞춘 뒤 `fusion_alpha`로 섞습니다. 어느 쪽이 나은지는 도구 목록마다 다르므로 [비교 명령](evaluation.md#두-가지-합치는-방법-비교하기)으로 확인한 뒤 바꾸세요. `"peak"`는 [v0.31.0 릴리스 노트](releases/v0.31.0.md)에 있습니다.
+- `fusion`의 `"rrf"`는 두 목록의 순위만 봅니다. `"convex"`는 두 점수를 0과 1 사이로 맞춘 뒤 `fusion_alpha`로 섞습니다. 어느 쪽이 나은지는 도구 목록마다 다르므로 [비교 명령](evaluation.md#두-가지-합치는-방법-비교하기)으로 확인한 뒤 바꾸세요. `"peak"`는 두 목록에서 얻은 순위 가운데 더 높은 쪽으로 정렬합니다([v0.14.0 릴리스 노트](releases/v0.14.0.md)).
 - `hubness_norm`은 저장해 둔 값으로 PC 안에서 계산하므로 보내는 횟수가 늘지 않습니다.
 - `tool_adjust`는 후보 사이의 비슷한 정도만 써서 다시 정렬하기 전의 순서를 고칩니다. 효과를 보인 측정은 없습니다.
 - `content_key_order`를 켜면 `catalog`에 적은 순서를 바꿔도 결과가 같습니다.
