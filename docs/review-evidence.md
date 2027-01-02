@@ -1,12 +1,12 @@
 # 복합 도구·미검수 평가·추출 증거 (v0.33.0)
 
-세 기능 모두 Python 3.10 이상 표준 라이브러리에서 오프라인으로 실행됩니다. BizRouter 키, 외부 검색기, 실제 도구 실행, 새로운 설치 설정은 필요하지 않습니다. 기존 [검수 예산과 도구 목록 점검](review-checks.md)의 명령이나 기본 훅은 바꾸지 않습니다.
+이 저장소를 내려받은 폴더에서 실행합니다. 플러그인만 설치한 상태에서는 쓸 수 없습니다. 세 기능 모두 Python 3.10 이상 표준 라이브러리에서 오프라인으로 실행됩니다. BizRouter 키, 외부 검색기, 실제 도구 실행, 새로운 설치 설정은 필요하지 않습니다. 기존 [검수 예산과 도구 목록 점검](review-checks.md)의 명령이나 기본 훅은 바꾸지 않습니다.
 
 ## 1. 복합 과제 보존 모드
 
 ```sh
 python -B -m decision_router.catalog_audit docs/examples/review/inventory.json --preserve-task-coverage --k 2
-python -B -m decision_router.catalog_audit docs/examples/review/inventory.json --preserve-task-coverage --write-catalog reviewed.json
+python -B -m decision_router.catalog_audit docs/examples/review/inventory.json --preserve-task-coverage --write-catalog reviewed-tasks.json
 ```
 
 - 먼저 현재 로더가 읽은 도구(설정된 lint 제외 후)로 완수할 수 있었던 **모든** 과제의 `needs` 합집합과 명시적 `required`를 예약합니다. 유효한 후보만 사용합니다. 예를 들어 중복 이름이나 명세 필터로 이전에 있던 필수 도구가 제외되면 보호 모드는 대체 이름을 추측하지 않고 차단합니다.
