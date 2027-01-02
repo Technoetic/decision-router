@@ -2059,6 +2059,11 @@ def _failure_notice(meta, guard):
                   else {"code": code} if kind == "no_answer" else {})
 
 
+def _without_answer(verdict, sent=""):
+    """What still reaches the model when no answer does: the note of a rule "ask" and the line about what was sent."""
+    return " | ".join(filter(None, (_boundary_text(verdict), sent)))
+
+
 def _for_host(result, item, client, guard, meta, found, verdict, *, sent, tail=""):
     """What the hook hands on: advice only when it says something, and what the person has to know.
 
@@ -2068,8 +2073,9 @@ def _for_host(result, item, client, guard, meta, found, verdict, *, sent, tail="
     """
     model, qid, final = (meta.get("_answers") or [(None, None, None)])[-1]
     tool = meta.get("_tool")
+    rest = _without_answer(verdict, sent)
     if result.failed and final is None and tool is None:
-        return Outcome(result.message, True, notices=(*found, _failure_notice(meta, guard)))
+        return Outcome(rest, not rest, notices=(*found, _failure_notice(meta, guard)))
     unclear = [reply for _, _, reply in meta.get("_answers", ()) if reply.get("choice") == "clarify"]
     message = result.message
     if result.silent or (final is None and tool is None) or (final is not None and final in unclear):
@@ -2087,7 +2093,7 @@ def _for_host(result, item, client, guard, meta, found, verdict, *, sent, tail="
         else:
             answer = (final["type"], final[final["type"]])
     if not message:
-        message = " | ".join(filter(None, (_boundary_text(verdict), sent)))
+        message = rest
     elif unclear:
         message = _boundary_notice(Outcome(message), verdict).message + tail
     if item.selected and getattr(client, "validated_replies", 1):
@@ -2193,7 +2199,8 @@ def route(prompt, session="", *, only_allowed_text=False):
             meta["failed"] = True
             meta["error_code"] = "circuit_open"
             if only_allowed_text:
-                return Outcome("", True, notices=(*found, _failure_notice(meta, None)))
+                rest = _without_answer(boundary_verdict)
+                return Outcome(rest, not rest, notices=(*found, _failure_notice(meta, None)))
             egress = _egress_line(None, None, prompt, records, examples, meta) if policy.report_egress else ""
             return _boundary_notice(
                 Outcome(warning + "Decision Router circuit open (cooldown active); continuing without remote call."
@@ -2274,8 +2281,8 @@ def route(prompt, session="", *, only_allowed_text=False):
                     allowed_fails=policy.circuit_allowed_fails,
                 )
             if only_allowed_text:
-                sent = _sent_line(log, item, prompt, records, examples, meta)
-                return Outcome(sent, not sent, notices=(*found, _failure_notice(meta, guard)))
+                rest = _without_answer(boundary_verdict, _sent_line(log, item, prompt, records, examples, meta))
+                return Outcome(rest, not rest, notices=(*found, _failure_notice(meta, guard)))
             if error.code == "local_cap" and guard is not None:
                 earlier = meta.get("_failures") or []
                 lead = ("Decision Router request failed: " + ", ".join(earlier) + ". ") if earlier else ""

@@ -276,6 +276,24 @@ class Boundaries(HookCase):
         self.assertEqual(self.hook(MARKED)["hookSpecificOutput"]["additionalContext"],
                          "[boundary: ask (mine) — approval required before acting]")
 
+    def test_the_note_stays_when_no_model_answers(self):
+        note = "[boundary: ask (mine) — approval required before acting]"
+        circuit = {"require_model_attempt": False, "circuit_failure_threshold": 1, "circuit_allowed_fails": 0}
+        for turns, answers, settings in ((1, [500, 500], {}), (1, [401], {}), (2, [choice("write")], {"daily_call_cap": 1}),
+                                         (2, [500, 500], circuit)):
+            for host in ("claude", "codex", "agy"):
+                with self.subTest(settings=settings, answers=len(answers), host=host):
+                    self.rule("ask", allow_selected_text=True, **settings)
+                    shutil.rmtree(self.state, ignore_errors=True)
+                    self.answers = list(answers)
+                    for _ in range(turns):
+                        result = self.hook(MARKED, host=host)
+                    self.assertEqual(self.answers, [])
+                    if host == "agy":
+                        self.assertTrue(result["injectSteps"][0]["systemMessage"]["systemMessage"].endswith(note))
+                    else:
+                        self.assertEqual(result["hookSpecificOutput"]["additionalContext"], note)
+
     def test_an_unreadable_rules_file_is_named_once(self):
         self.settings(boundaries={"enabled": True, "path": str(self.home / "gone.toml")})
         self.assertIn("boundaries.path", self.hook("네")["systemMessage"])
@@ -522,6 +540,7 @@ class SentLine(HookCase):
         self.settings(allow_selected_text=True, report_egress=True, boundaries={"enabled": True, "path": str(path)})
         rule = "[boundary: ask (mine) — approval required before acting]"
         self.assertEqual(self.advice(choice("clarify")), f"{rule} | {self.LINE % 1}")
+        self.assertEqual(self.advice(401), f"{rule} | {self.LINE % 1}")
         self.assertEqual(self.advice(choice("clarify", 0.5), choice("code", 0.95, GEMINI)),
                          f"{router.ADVICE}{GEMINI} | task: code | {rule} | {self.LINE % 2}")
 
