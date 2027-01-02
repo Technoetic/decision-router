@@ -246,38 +246,62 @@ _PLACEHOLDER = re.compile(
     r"|[a-z_][a-z_.]*[(\[](?![가-힣])|your[-_]|(?:\w*_)?(?:password|passwd|pass|pwd|pw|secret|token|key)(?![\w!@#$%^&*-])", re.I)
 # An everyday word in the place of a value only tells something about it. Any other word there is the value.
 _EVERYDAY = frozenset((
-    "a about above access accurate adequate admins again all alphanumeric alright always an ancient and android annoying any api "
-    "app appropriate arbitrary archaic are argon2id as ask at automatic available average away awesome awful awkward back backwards "
-    "bad bare basic bcrypt because before behind below better beyond blah blank bool boring both bottom box broken bug buggy but "
-    "button by can can't cannot case change cheap check childish chosen chrome clear clever close clumsy common complex "
-    "confidential consistent constant contact continue convenient cool correct crap crazy critical cryptic cumbersome current "
-    "custom cute dead decent deep default different difficult digital dirty do does doesn't don't done down due dull dumb duplicate "
-    "during dynamic e-mail easy either else elsewhere email empty english enough enter entire equal error errors essential ever "
-    "every everything everywhere exact example excellent expires external extra faceid fail failure fair fake false familiar far "
-    "fast faulty few field fields find fine first flaky foolish for foreign forever forgot forgotten form format fragile free "
-    "frequent fresh friendly from full fun funny further general generic genuine get getting given global gone good google great "
-    "greek had half hard has hash have help here hidden hint historic history hopeless horrible how huge human id idiotic if "
-    "illegal important impractical in inadequate inconsistent inconvenient incorrect independent individual initial inline input "
-    "insane insecure inside instant instead int intact internal into invalid ios ipad iphone irrelevant is isn't issue issues it "
-    "it's joke junk just kept key kinda known korean lame large last late later ldap left legacy legal length lengthy less like "
-    "likely list literal local log login long longer longish lost lousy low lower lowercase made mail manager mandatory manual many "
-    "masked max maximum maybe meant medium memorable messy mild min mine minimal minimum minor missing mixed mobile more most much "
-    "must my n/a naive name narrow nasty natural near neat necessary never new next nice nil no none nonsense normal not nothing "
-    "now nowhere null numeric numerical obscure obsolete obvious odd of off offline often ok okay old on once one online only open "
-    "optional or ordinary original other otp our out over overall overdue overkill own page partial particular passkey past "
-    "pathetic pc perfect perhaps permanent personal phone pin plain please policy poor popular possible practical precise pretty "
-    "previous primary private problem problems proceed prone proper protected public qr question quick quiet quite random rare "
-    "rather raw read-only ready real reasonable recent recovery redundant refer regular remote request required reset right rigid "
-    "risky robust rough rubbish rude rule rules sad safe safer same scary screen scrypt secret secure see seen send sent separate "
-    "set severe shared short shorter should shown sick sign silent silly similar simple simpler since single six-digit sloppy slow "
-    "small smart smooth sms so solid some someone something sometimes soon sorry spare special specific sso stale standard static "
-    "sticky still stolen str strange strict string strong stronger stuck stupid subtle such sufficient sure taken tbd temporary "
-    "terrible text than that the their them then there these they this those through tight tiny to today todo together token "
-    "tomorrow tonight too top touchid tough traditional transparent trash tricky trivial troublesome true twice type typical ugly "
-    "unclear uncommon undefined under unique universal unknown unlock unnecessary unsafe until unusual up update upper uppercase "
-    "upset urgent url us use user username vague valid very viable virtual visit vital was weak weaker web weird what whatever when "
-    "where which white who why wide wild will windows with withheld within without worse worst written wrong yes yesterday yet you "
-    "your yours zero "
+    "a about above absolutely accepted access accessible accurate active actually added adequate admins again all allowed "
+    "alphanumeric alright altered always ambiguous an ancient and android annoying annoyingly anonymous any api app apparently "
+    "appropriate arbitrary archaic are argon2id as ask assigned at automatic automatically available average away awesome "
+    "awful awkward back backwards bad bare barely basic basically bcrypt because before behind being below better beyond blah "
+    "blank blocked bool boring both bottom box broken bug buggy but button by cached called can can't cancelled cannot careful "
+    "case change changeable changed changing cheap check checked childish chosen chrome clear clearly clever close clumsy "
+    "committed common completely complex compromised computed confidential configured confirmed confusing consistent constant "
+    "constantly contact containing continue convenient cool copied correct correctly corrupted crackable cracked crap crazy "
+    "created critical cryptic cumbersome current currently custom cute dangerous dead decent decrypted deep default definitely "
+    "deleted delivered denied deprecated derived detected different difficult digital dirty disabled displayed do does doesn't "
+    "don't done down due dull dumb duplicate duplicated during dynamic e-mail easily easy either else elsewhere email embedded "
+    "empty enabled encoded encrypted endless enforced english enough enter entered entire entirely equal error errors escaped "
+    "essential eventually ever every everything everywhere exact exactly example exceeded excellent excessive excluded "
+    "existing expected expensive expired expires expiring exposed external extra extremely faceid fail failed failing failure "
+    "fair fairly fake false familiar far fast faulty few field fields filled filtered finally find fine first flaky following "
+    "foolish for foreign forever forgot forgotten form format fragile free frequent frequently fresh friendly from frustrating "
+    "full fully fun funny further general generally generated generic genuine get getting given global going gone good google "
+    "great greek guessable guessed hackable hacked had half handled hard hardcoded hardly harmful has hash hashed have having "
+    "help helpful here hidden highly hint historic history hopefully hopeless horrible how huge human id idiotic if ignored "
+    "illegal immediately important impossible impractical in inactive inadequate included incoming incompatible inconsistent "
+    "inconvenient incorrect incorrectly incredibly independent individual ineffective initial initially inline input insane "
+    "insecure insensitive inside instant instantly instead int intact internal internally into introduced invalid invisible "
+    "ios ipad iphone irrelevant is isn't issue issued issues it it's joke junk just kept key kinda known korean lame large "
+    "last late later ldap leaked leaking left legacy legal length lengthy less like likely limited list listed literal "
+    "literally loaded loading local locked log logged logging login long longer longish lost lousy low lower lowercase lying "
+    "made mail managed manager mandatory manual manually many masked matched matching max maximum maybe meaning meaningless "
+    "meant medium memorable merely messy mild min mine minimal minimum minor mismatched missing misspelled mistyped mixed "
+    "mobile modified more most mostly much must my n/a naive name named narrow nasty natural near nearly neat necessary needed "
+    "never new newly next nice nil no none nonsense normal normally not nothing notorious now nowhere null numeric numerical "
+    "obfuscated obscure obsolete obvious obviously odd of off offline often ok okay old omitted on once one online only open "
+    "opened optional or ordinary original originally other otp our out outdated over overall overdue overkill overly "
+    "overwritten own page painful partial partially particular partly passed passkey passwordless past pasted pathetic pc "
+    "pending perfect perhaps permanent permanently personal phished phone pin plain please pointless policy poor popular "
+    "possible possibly posted practical precise predefined predictable prefilled preloaded presumably pretty previous "
+    "previously primary printed private probably problem problems proceed processed prompted prone proper properly protected "
+    "provided public published purely pwned qr question quick quiet quite quoted random randomized randomly rare rarely rather "
+    "raw read-only readable ready real really reasonable received recent recently recognized recoverable recovery redacted "
+    "redundant refer refused regardless regenerated regular rejected relatively released remaining remembered remote removed "
+    "renewed repeated replaced reported request requested required reserved reset resetting restored restricted restrictive "
+    "retrieved returned returning reused revealed revoked ridiculous ridiculously right rigid risky robust rotated rough "
+    "rubbish rude rule rules sad safe safely safer salted same saved scary scrambled screen scrypt secret secure secured "
+    "securely see seen send sensitive sent separate serialized set severe shared short shortened shorter should showing shown "
+    "sick sign signed silent silly similar simple simpler simply since single six-digit skipped slightly sloppy slow small "
+    "smart smooth sms so solid some someone something sometimes soon sorry spare special specific specified sso stale standard "
+    "static sticky still stolen stored str strange strict string stripped strong stronger stuck stupid submitted subtle "
+    "successful such suddenly sufficient supplied supported supposedly sure surely suspended synced taken tbd temporarily "
+    "temporary terrible terribly text than that the their them then there these they this those through tight tiny to today "
+    "todo together token tomorrow tonight too top totally touchid tough traditional transferred transmitted transparent trash "
+    "tricky trimmed trivial troublesome true truly truncated twice type typed typical typically typing ugly unacceptable "
+    "unavailable unbelievably unbreakable unchanged unclear uncommon undefined under unencrypted unexpected unfortunately "
+    "unguessable unique universal unknown unlock unlocked unmasked unnecessarily unnecessary unpredictable unprotected "
+    "unreadable unsafe unsalted unspecified unsuccessful unsupported until untouched unusable unused unusual up update updated "
+    "updating upper uppercase upset urgent url us use used useful useless user username using usually vague valid validated "
+    "verified very viable viewed violated virtual visible visit vital vulnerable waiting wanted was weak weaker web weird what "
+    "whatever when where which white who why wide wild will windows wiped with withheld within without working worse worst "
+    "worthless written wrong wrongly yes yesterday yet you your yours zero "
     "가능 가짜 각각 각자 간단 갱신 거기 걱정 결과 고민 고정 골치 공란 공백 과거 관건 구식 권장 그대로 금지 기념일 기밀 기억 까먹음 나중 난리 내일 누구 다음 덕분 도난 도움 "
     "동일 둘다 등록 똑같 랜덤 로그인 마찬가지 만료 매번 모두 모레 모양 무관 무료 무작위 문의 미발급 미사용 미설정 미입력 미정 발급 발송 변경 별도 별로 별표 보안 복구 복잡 분실 "
     "불가 불편 비공개 빈칸 사번 사실 사용 삭제 상동 새로 생년월일 생략 생일 선택 설정 성공 수동 숙제 숨김 스트레스 실패 아래 아직 안내 안전 암기 약점 어디 어제 언제 얼마 엉망 "
@@ -289,8 +313,7 @@ _EVERYDAY_END = tuple((
     "숫자 실수 아니 에게 에러 에서 영문 영어 오류 오타 왜 요일 용 으로 이름 이상 이하 임시 자리 적 전화 정보 정책 제도 조합 주소 중 착각 초기 한글 한테 형식 회사 "
 ).split())
 _EVERYDAY_SHAPE = re.compile(
-    r"[a-z]{3,}(?:ed|able|ible|less|ful|ive|ous|ly)|[a-z]{4,}ing|[가-힣\s]*(?:[어아해돼네까나래세]요|니다|는데|[어아]서|[음됨함림])"
-    r"|[*._-]+|x{3,}", re.I)
+    r"[가-힣\s]*(?:[어아해돼네까나래세]요|니다|는데|[어아]서|[음됨함림])|[*._-]+|x{3,}", re.I)
 _VALUE = re.compile(
     r"[(\[<]?(?:[" + _QUOTE + r"](?P<quoted>[^" + _QUOTE + r"\s][^" + _QUOTE + r"\n]{1,40})[" + _QUOTE + r"]"
     r"|(?P<plain>[가-힣]{0,10}[A-Za-z0-9!@#$%^*~_][!-~]{0,63}))")
@@ -325,10 +348,11 @@ def _strong(value: str, after: str, stated=False) -> bool:
     return bool(re.search(r"\d|[!-~][!@#$%^&*][A-Za-z0-9]", value))
 
 
-_BRACKET = r"\s?(?:\([^()\n]{0,20}\)\s?)?"
+# A remark in brackets, such as (필수) or (8~16), is passed over. One that holds a value, such as (1234), is not.
+_BRACKET = r"\s?(?:\((?!(?=[^()\n]*\d)(?!\d{1,2}[-~]\d{1,3}\))[!-~]{4,20}\))[^()\n]{0,20}\)\s?)?"
 _SIGN = re.compile(r"['\"]?" + _BRACKET + r"값?(?:[은는이가]|is|was)?\s?(?:(?:다음과|아래와)\s?같[가-힣]{1,4}\s?)?[:=]{1,2}>?[^\S\n]*", re.I)
 _NEAR = re.compile(
-    r"(?:['’]s(?=\s)|['\"])?" + _BRACKET + r"값?(?P<particle>[은는이가도를을])?\s?"
+    r"(?:['’]s(?=\s)|['\"])?" + _BRACKET + r"값?(?P<particle>[은는이가도를을에]|으?로)?\s?"
     r"(?:(?:for|of|to|on|in|i|we|that)\s[^\n.?!]{1,30}?\s(?=is\s|was\s))?"
     r"(?P<link>→|[-=]>|>{1,2}|-(?=\s)|\)|(?:(?:(?:is|was|has\sbeen)\s)?(?:re)?(?:set|changed)\sto|is|was|to)(?=\s))?\s*"
     r"(?:(?:그냥|이제|지금은?|현재|임시로|(?:영문|영어|숫자|[대소]문자)(?:으로|로)|just|still|now|currently)\s)?", re.I)
@@ -415,7 +439,7 @@ def _password_given(before: str, behind: str, word: str) -> bool:
 _DIGITS = r"(?:(?<=G-)|(?<![\d.,~-])(?<!\d\s))(?:\d{3}[ -]\d{3}|\d{2}[ -]\d{2}[ -]\d{2}|\d{4}[ -]\d{4}|\d{4,8})(?![\d~]|[.,-]\d)"
 _OPEN, _CLOSE = r"[\s:" + _QUOTE + r"(\[<]{0,4}(?:G-)?", r"[" + _QUOTE + r")\]>]{0,2}"
 _CODE_NEAR = re.compile(
-    r"['\"]?\s?(?:번호|코드|숫자|값|확인|code|number)?\s?(?P<particle>[은는이가을를도])?\s?(?:\(?\d\s?자리\)?)?\s?"
+    r"['\"]?\s?(?:번호|코드|숫자|값|확인|code|number)?\s?(?P<particle>[은는이가을를도에]|으?로)?\s?(?:\(?\d\s?자리\)?)?\s?"
     r"(?P<sign>(?:(?:다음과|아래와)\s?같[가-힣]{1,4}\s?)?[:=]|→|-\s)?[\s" + _QUOTE + r"(\[<]{0,4}(?P<is>(?:is|was|as)\b:?)?" + _OPEN
     + r"(?:(?P<digits>" + _DIGITS + r")|(?P<mixed>(?-i:(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{4,8})(?![A-Za-z0-9]))"
     r"|(?P<three>\d{3}(?!\d)))", re.I)
@@ -554,7 +578,7 @@ _KO_NEG_NOUN = re.compile(
     r"(?:\s{0,3}[가-힣]{1,4}(?<![를을에서고며면한된은는이가만로해줘요뒤후])\s{1,3}|\s{1,3})?"
     r"(?:[가-힣]{1,5}(?<![에서고며면한된해줘요뒤후]))?"
     r"(?:(?<![이가만])\s{0,3}[가-힣]{0,5}" + _KO_DO_NOT +
-    r"|\s{0,3}(?:하는\s?[것거]\s?)?(?:말고|빼고|제외|없이|아니라|아니고|필요\s?[가는]?\s?없|안\s?(?:해도|할))"
+    r"|\s{0,3}(?:하는\s?[것거]\s?)?(?:말고|빼고|제외|생략(?!\s{0,3}(?:하지|말))|없이|아니라|아니고|필요\s?[가는]?\s?없|안\s?(?:해도|할))"
     r"|할\s?필요\s?[가는]?\s?없)")
 # After a verb marker ("찾지 마", "찾아 주지 마", "찾을 필요 없어") the refusal must belong to that verb.
 _KO_VERB = re.compile(r"(?:찾|다듬|써\s{0,3}[줘주줄])$")

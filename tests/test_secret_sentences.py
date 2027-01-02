@@ -82,6 +82,14 @@ TALKS = (
     "API_KEY=your_api_key_here",
     '"password": "비밀번호를 입력해 주세요"', "token_ttl: 3600", "max_tokens=4096", "name = token[0].value.strip()",
     "secret: ${{ secrets.DEPLOY_KEY }}", "user=kim action=login status=401",
+    # words about the state of a password that end like a name or another common password
+    "Password: expired", "password: encrypted", "password: unchanged", "My password is blocked", "password is useless", "the password is missing",
+    "password is randomly generated", "the password is ridiculously long", "my password was compromised", "password is visible on the screen",
+    # a remark in brackets
+    "비밀번호(8~16)를 입력하세요", "비밀번호(4자리)가 뭔가요", "비밀번호(영문+숫자)를 넣어도 안 돼요", "비밀번호(SHA256)로 저장하나요",
+    "password (min. 8) is too short",
+    # "로" and "에" behind the word
+    "비밀번호로 로그인했어요", "비밀번호에 8자 넣었어요", "인증번호로 3번 시도했어요", "OTP로 1000만원까지 이체돼요", "인증번호에 30초 걸려요",
 )
 
 GIVES = (
@@ -126,6 +134,12 @@ GIVES = (
     "로그인 정보: hong / tiger|77", "Login: admin / admin|123", "user=kim;password=banana",
     "id admin pw admin", "아이디는 kim이고 비밀번호는 apple입니다", "관리자 계정 root / toor|1234", "계정 admin / 12|34 로 로그인하세요",
     # the number on a card
+    # words that end like "updated", "missing" or "probably"
+    "Password: butterfly 로그인이 안 돼요", "비밀번호는 lovely입니다", "My password is beautiful", "ID: kim / PW: emily", "비번은 darling이에요",
+    "I changed my password to firefly",
+    # in brackets, and behind "로" or "에"
+    "비밀번호(12|34)로 로그인이 안 돼요", "비번(tiger|99)으로 들어가세요", "my PIN (77|19) was rejected", "비밀번호로 tiger|99를 썼어요",
+    "비밀번호에 tiger|99를 넣었어요", "인증번호로 71|9204가 왔는데 안 돼요",
     "cvc 1|23", "CVC: 1|23", "카드 CVC는 1|23이에요", "cvv is 1|23", "카드 뒷면 보안 코드는 1|23입니다",
 )
 

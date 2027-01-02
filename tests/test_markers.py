@@ -366,6 +366,7 @@ REFUSALS = (
     ("설명할 필요는 없어", {EXPLAIN}, set()),
     ("회의 일정을 잡지 마", {CALENDAR}, set()),
     ("회의 일정은 빼고 알려 줘", {CALENDAR}, set()),
+    ("설명은 생략하고 답만 줘", {EXPLAIN}, set()),
     ("코드 짜지 말고 개념만 설명해 줘", {CODE}, {EXPLAIN}),
     ("코드가 아니라 글을 써 줘", {CODE}, {DRAFT}),
     ("'코드' 말고 '글'을 써 줘", {CODE}, {DRAFT}),
