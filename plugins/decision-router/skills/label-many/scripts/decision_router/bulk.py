@@ -62,15 +62,40 @@ _TURN = re.compile(r"(?<=[A-Za-z])(?=[0-9])|(?<=[0-9])(?=[A-Za-z])")
 _LINK = re.compile(r"https?://\S+", re.I)
 # A Korean resident number: six digits that are a date, then 1-8 and six more.
 _RESIDENT = re.compile(r"(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[-\s]{0,3}[1-8]\d{6}(?!\d)")
+# A number may follow a dot or a dash and have a dash behind it, but must not be a part of a longer number. Up to three
+# signs may stand between its groups. \u1173 is what normalize_for_scan() makes of ㅡ, which people type for a dash.
+_FREE, _END = r"(?<!\d)(?<!\d[.-])", r"(?!-?\d)"
+_DASH = r"-\u2010-\u2015\u2212\u2500\u1173"  # Comes first in a class.
+_SIGN = rf"[{_DASH}\u00b7 ._()]"
+_GAP, _SPLIT = _SIGN + "{0,3}", _SIGN + "{1,3}"
+# An order number is no account number: 주문번호 110..., 주문 번호: 110...
+_NO_ORDER = "".join(rf"(?<!(?:주문|송장|접수|예약|승인|거래|등기){blank}번호{gap})" for blank in ("", " ") for gap in ("", ".", ".."))
+
+
+def _near(words, number):
+    """A number with one of the words at most twenty characters in front of it, which stay, or behind it."""
+    return re.compile(rf"((?:{words})[\s\S]{{0,20}}?){number}|{number}(?=[\s\S]{{0,20}}?(?:{words}))", re.I)
+
+
 _PERSONAL = (
     ("link", "<URL>", re.compile(r"https?://\S*[?@]\S*", re.I)),
     ("e-mail", "<EMAIL>", re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")),
     ("phone", "<PHONE>", re.compile(
-        r"(?<![\d.-])(?:(?:\+|00)?82[- .]?\(?0?\)?|0)(?:1[016789]|2|[3-6][1-5]|70|80|50\d)[- .)]{0,2}\d{3,4}[- .]?\d{4}(?![\d-])"
-        r"|(?<![\d.+-])\+[1-9]\d{0,2}(?:[- .()]{1,2}\d{2,4}){2,5}(?!\d)"
-        r"|(?<![\d.-])\(?[2-9]\d{2}\)?[- .]\d{3}[- .]\d{4}(?![\d-])")),
+        rf"{_FREE}(?:(?:\+|00)?82{_GAP}0?{_GAP}|0)(?:1[016789]|2|[3-6][1-5]|70|80|50\d){_GAP}\d{{3,4}}{_GAP}\d{{4}}{_END}"
+        rf"|{_FREE}(?<!\+)\+[1-9]\d{{0,2}}(?:{_SPLIT}\d{{2,4}}){{2,5}}(?!\d)"
+        rf"|{_FREE}\(?[2-9]\d{{2}}{_SPLIT}\d{{3}}{_SPLIT}\d{{4}}{_END}(?!\s?(?:원|명|개))")),
+    ("bank account", r"\1<ACCOUNT>", _near(  # 10 to 16 digits that are no order number, no two dates and no sum.
+        "계좌|통장|입금|송금|은행|뱅크|농협|수협|신협|새마을금고|account",
+        rf"(?<!\d)(?<!\d-){_NO_ORDER}(?!20\d\d-\d\d-\d\d(?!\d))\d(?:\s?[{_DASH}]\s?\d|\d){{9,15}}(?!-?\d|\s?원)")),
+    ("passport number", r"\1<PASSPORT>", _near("여권|passport", r"(?<![A-Za-z0-9])[A-Z]\s?(?:\d{8}|\d{3}[A-Z]\d{4})(?![A-Za-z0-9])")),
+    ("driving licence number", "<LICENCE>", re.compile(
+        rf"(?<!\d)(?<!\d-)\d\d[{_DASH} ]\d\d[{_DASH} ]\d{{6}}[{_DASH} ]\d\d(?!-?\d)")),
     ("address", "<ADDRESS>", re.compile(
-        r"[가-힣]{1,8}(?:시|군|구|읍|면)\s+[가-힣0-9]{1,12}(?:로|길)\s?\d{1,4}(?:-\d{1,4})?(?!\d)"
+        # A lot number behind the name of a quarter or village, unless it counts something: 역삼동 3층, 역삼동 2호점.
+        r"(?<![가-힣])(?!(?:다시|역시|혹시|즉시|잠시|표시|동시|택시|친구|누구|입구|출구|가구|요구|청구)\s)[가-힣]{1,12}[시군구]\s+"
+        r"(?:[가-힣]{1,7}[읍면]\s+)?[가-힣0-9]{1,8}(?:동|읍|면|리|\d가)\s{0,3}(?:산\s?)?\d{1,4}(?:-\d{1,4})?(?![-.,:/~]?\d|\s?%)"
+        r"(?:(?!\w)|(?=번지|호(?!점|선)|에|으?로|이|입|은|는|의|까지))(?!\s(?:층|호점|번\s?출구|[개명](?!\w)))"
+        r"|[가-힣]{1,8}(?:시|군|구|읍|면)\s+[가-힣0-9]{1,12}(?:로|길)\s?\d{1,4}(?:-\d{1,4})?(?!\d)"
         r"|[가-힣]{1,8}(?:동|리|가)\s?\d{1,4}(?:-\d{1,4})?\s?번지"
         r"|(?<!\d)\d{1,4}동\s?\d{1,5}호"
         r"|(?<!\d)\d{1,5}[ \t]+(?:[A-Z][a-z]+[ \t]+){1,3}(?:Street|Road|Avenue|Boulevard|Lane|Drive)\b")),
@@ -106,7 +131,8 @@ def screen(text, *, mask=False):
     if not mask:
         return "", "personal data: " + ", ".join(found)
     for _, word, pattern in _PERSONAL:
-        scan = pattern.sub(word, scan)
+        while pattern.search(scan):  # In a list of account numbers each one that is replaced shows the next.
+            scan = pattern.sub(word, scan)
     return ("", "password, key or personal number") if _has_secret(scan) else (scan, "")
 
 

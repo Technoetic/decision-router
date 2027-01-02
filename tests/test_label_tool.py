@@ -2,6 +2,8 @@
 
 import contextlib
 import csv
+import errno
+import http.server
 import importlib.util
 import io
 import json
@@ -11,6 +13,8 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
+import unicodedata
 import unittest
 from unittest import mock
 
@@ -25,6 +29,12 @@ spec.loader.exec_module(label)
 JOB = {"question": "What does this customer message ask for?",
        "labels": {"배송": "Where the parcel is", "반품": "Sending an item back", "기타": "Anything else"}}
 KEY = "fixture" + "-key-" + "value"
+A, B = "1234", "5678"  # Numbers that look personal are put together when the tests run.
+PHONE = f"010-{A}-{B}"
+
+
+def refused(code="http_error", **more):
+    return providers.ProviderError(code, "after_send", **more)
 
 
 class Service:
@@ -84,6 +94,18 @@ class Tool(unittest.TestCase):
     def sheet(self, name="out.csv"):
         with open(self.at / name, encoding="utf-8-sig", newline="") as file:
             return list(csv.DictReader(file))
+
+    def write(self, name, text, encoding="utf-8"):
+        (self.at / name).write_bytes(text.encode(encoding, "replace"))
+        return name
+
+    def copy_as_excel(self, name, change, encoding="cp949"):
+        """Save the output file the way Excel does, after change(rows), under another name. Row 0 holds the column names."""
+        rows = list(csv.reader(io.StringIO((self.at / "out.csv").read_text(encoding="utf-8-sig"), newline="")))
+        change(rows)
+        text = io.StringIO(newline="")
+        csv.writer(text).writerows(rows)
+        return self.write(name, text.getvalue(), encoding)
 
 
 class Sending(Tool):
@@ -381,9 +403,44 @@ class Screening(Tool):
     PERSONAL = ("전화 주세요 010-" + "1234-5678", "0101234" + "5678로 연락 주세요", "+82 10 1234 " + "5678", "메일은 someone@" + "example.com",
                 "강남구 테헤란로 " + "152로 보내 주세요", "101동 " + "1203호 앞에 놔 주세요", "https://shop.example/order?" + "id=77", "C:\\Users\\" + "someone\\a.txt",
                 "call (212) 555-" + "0187", "12 Long Acre Street is my address")
+    # What is found by its form, in the ways people write it.
+    NUMBERS = {
+        "phone": (f"Tel.02-123-{A}", f"HP.{PHONE}", f"T.{PHONE}", f"M.010{A}{B}", f"연락처-{PHONE}", f"-{PHONE} 로 연락", f"문의 {PHONE}-홍길동",
+                  f"{PHONE}- 부재시 문자", f"010 - {A} - {B}", f"연락처 010- {A}- {B}", f"010_{A}_{B}", f"A.{PHONE} B.010-{B}-{A}", f"Tel. {PHONE}",
+                  f"HP:{PHONE}", f"전화는 {PHONE}.", f"010–{A}–{B}", f"010ㅡ{A}ㅡ{B}", f"010·{A}·{B}", f"(010) {A} - {B}", f"02) 123 - {A}",
+                  f"031 - 123 - {A}", f"010{A}{B}-홍길동", f"+82 (0)10 - {A} - {B}", f"Tel.+82-10-{A}-{B}", f"0082-10-{A}-{B}",
+                  f"T.+1 212 555 {A}", f"Tel.212-555-{A}", f"(212) 555 - {A}"),
+        "bank account": (f"급여 계좌 110-123-{A}56 (신한)로 바꿔 주세요", f"계좌번호는 국민은행 123456-78-{A}01 입니다", f"110-123-{A}56 신한은행 홍길동",
+                         f"110123{A}56로 입금해 주세요", f"통장 사본: 1002-123-{A}56", f"3333-01-{A}567로 송금 부탁", f"my account 110-123-{A}56 please",
+                         f"입금계좌:\n신한 110-123-{A}56", f"Account No. {A}567890", f"입금은 110-123-{A}56 또는 220-123-{A}56 또는 330-123-{A}56",
+                         f"계좌번호 : 110 - 123 - {A}56", f"110–123–{A}56 계좌로", f"농협 302-{A}-{B}-11 홍길동", f"2034-12-{A}56 통장"),
+        "passport number": (f"여권번호 M{A}{B} 입니다", f"M123A{A} 이 제 여권번호예요", f"passport no. M{A}{B}", f"여권: m{A}{B}", f"여권번호 M {A}{B}"),
+        "driving licence number": (f"운전면허 11-12-{A}56-01", f"11-12-{A}56-01 면허증", f"면허 11–12–{A}56–01"),
+        "address": ("부산시 해운대구 우동 " + "1408", "서울 강남구 역삼동 " + "123-4로 보내 주세요", "경북 의성군 의성읍 후죽리 " + "123입니다",
+                    "수원시 팔달구 인계동 " + "1122 3층", "제주시 애월읍 고내리 " + "123번지", "화성시 봉담읍 상리 산 " + "123-3", "강남구 역삼동" + "123-4",
+                    "중구 을지로3가 " + "302-1", "종로구 종로1가 " + "120", "강남구 역삼동 " + "123 개나리아파트", "강남구 역삼동 " + "123-4, 2층"),
+    }
     FREE = ("비밀번호를 바꾸고 싶어요", "주소 변경 가능한가요?", "연락처를 잘못 적었어요", "password reset does not work", "2위로 3계단 상승", "2026-12-31까지 되나요",
             "주문번호 20261231001", "1,234,567원이 나갔어요", "결과로 3개 선택", "3 people on the road", "버전 3.10.12에서 오류", "https://example.com/help 봤어요",
-            "skateboarding-lessons-for-beginners", "==================================", "❤️ 좋아요 👨‍👩‍👧", "암호화폐 2배 급등", "1588-1588로 전화했어요")
+            "skateboarding-lessons-for-beginners", "==================================", "❤️ 좋아요 👨‍👩‍👧", "암호화폐 2배 급등", "1588-1588로 전화했어요",
+            # Close to a phone number.
+            f"주문번호 2027-{PHONE}", f"운송장 {PHONE}-9012", f"버전 3.010.{A}.{B}", "2027.01.02 - 1230 - 1330", "가격은 0.02 - 1000 - 2000원",
+            f"코드 010-{A}", "회차 010 - 12 - 3456", f"좌석 02-{A}", "300 - 500 - 1000원 중에 골라 주세요", "300 500 1000원", "가로 300 - 세로 500",
+            "2026-12-31 - 2027-01-02", "1,010 - 1,200원", "모델 T.100-200", f"Ver.2.10-{A}", "오전 10 - 11시", "No.2026-1231-77", "점수는 3 - 2 - 1",
+            "12:30 - 13:30 사이에 와 주세요", "v1.0.2-3456",
+            # Close to an account, passport or licence number.
+            "계좌 이체가 안 돼요", f"주문번호 110-123-{A}56", "통장 사본이 필요한가요", "입금했는데 주문번호 20261231001 확인해 주세요", "주문번호: 20261231001 입금 완료",
+            "은행 점검 시간이 언제예요", "2026-12-31 15:30에 입금했어요", "입금액 1500000000원 맞나요", "account settings do not open", "계좌번호를 바꾸고 싶어요",
+            "입금 기간 2026-12-31 ~ 2027-01-15", "입금 기간 2026-12-31 - 2027-01-15", "입금 2026-12-31 - 15시", "농협 1588-1588로 전화",
+            "송금 수수료 500원", f"제품 번호 {A}567890이 안 보여요", "12월 31일에 150,000원 입금했어요", "은행에서 2026-12-31에 송금",
+            "여권 사진도 되나요", f"제품코드 M{A}{B}", "passport photo size 35x45", "여권 유효기간 2027-12-31", "운전면허 갱신은 어디서 하나요", f"부품 번호 11-12-{A}-01",
+            f"M123A{A} 규격이 맞나요",
+            # Close to an address.
+            "역삼동 2호점", "강남구 역삼동 2호점이 어디예요", "강남구 역삼동 2 호점", "강남구 역삼동 3층 사무실", "강남구 역삼동 3번 출구 앞", "강남구 역삼동 7 번 출구",
+            "강남구 역삼동 2개 매장", "서초구 방배동 5명 모집", "강남구 역삼동 24시간 카페", "강남구 역삼동 10분 거리", "강남구 역삼동 10:30 모임", "강남구 역삼동 3.5km",
+            "강남구 역삼동 100% 당첨", "강남구 역삼동 1,000원 빵집", "강남구 역삼동 3~4명", "강남구 역삼동 2단지", "서울시 공동 1위", "수원시 영통동 2026년 행사",
+            "해운대구 우동 맛집", "친구 우동 2000원", "친구 활동 3회", "다시 작동 1초 뒤에 꺼져요", "다시 정리 2건", "혹시 이동 3일 걸리나요", "버튼을 누르면 다시 화면 1로 돌아가요",
+            "누르면 화면 2 표시", "역시 우리 1등")
 
     def test_secrets_are_never_sent_and_personal_data_only_masked(self):
         rows = [*self.SECRET, *self.PERSONAL]
@@ -398,6 +455,18 @@ class Screening(Tool):
             self.assertRegex(text, "<(PHONE|EMAIL|ADDRESS|URL|PATH)>")
         for part in ("5678", "someone", "152", "1203", "id=77", "0187", "Acre"):
             self.assertNotIn(part, "".join(sent))
+
+    def test_numbers_are_found_in_all_the_ways_people_write_them(self):
+        for kind, texts in self.NUMBERS.items():
+            for text in texts:
+                with self.subTest(text):
+                    sent, held = bulk.screen(text)
+                    self.assertEqual(sent, "")
+                    self.assertRegex(held, f"^personal data: .*{kind}")
+                    sent, held = bulk.screen(text, mask=True)
+                    self.assertEqual(held, "")
+                    self.assertRegex(sent, "<(PHONE|ACCOUNT|PASSPORT|LICENCE|ADDRESS)>")
+                    self.assertNotRegex(sent, r"\d{3}")
 
     def test_everyday_texts_are_not_held(self):
         for text in self.FREE:
@@ -414,9 +483,11 @@ class Screening(Tool):
         self.assertIn("longer than", bulk.screen("가" * (bulk.MAX_TEXT + 1))[1])
 
     def test_screening_stays_quick_on_odd_input(self):
-        import time
         start = time.perf_counter()
-        for junk in ("1" * 4000, "1 " * 2000, "a@" * 2000, "가로 1" * 1000, "http://" * 570, "비밀번호는 " * 600, "A b " * 1000, "1-" * 2000, "가시 가" * 800):
+        for junk in ("1" * 4000, "1 " * 2000, "a@" * 2000, "가로 1" * 1000, "http://" * 570, "비밀번호는 " * 600, "A b " * 1000, "1-" * 2000,
+                     "가시 가" * 800, "계좌 " * 1300, f"입금{A}567890" * 280, "은행 1-2-3-4-5-6-7-8-9-" * 190, "여권 A" * 900, "강남구 역삼동 " * 480,
+                     "가시 " * 1300, "010-" * 1000, "82 " * 1300, "+1 2" * 1000, "구 " + " " * 3990, "가구" + " " * 3990 + "가동",
+                     "강남구 가읍 가리 1" * 300, "._-" * 1300, "0" + "-" * 3900):
             bulk.screen(junk)
             bulk.screen(junk, mask=True)
         self.assertLess(time.perf_counter() - start, 5)
