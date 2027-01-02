@@ -219,7 +219,7 @@ agy plugin uninstall decision-router-hook
 
 | 이름 | 기본값 | 쓸 수 있는 값 | 하는 일 |
 |---|---|---|---|
-| `first_attempt_seconds` | `null` | `null`, 0.5~5.5의 수 | 첫 모델을 기다리는 시간(초)입니다. 정하지 않으면 첫 모델이 6초를 다 쓸 수 있어 둘째 모델에 물을 시간이 남지 않습니다. |
+| `first_attempt_seconds` | `3.5` | `null`, 0.5~5.5의 수 | 첫 모델을 기다리는 시간(초)입니다. 그 안에 답이 없으면 둘째 모델에 묻습니다. `null`이면 첫 모델이 6초를 다 쓸 수 있어 둘째 모델에 물을 시간이 남지 않습니다. |
 | `fallback_models` | `null` | `null` 또는 모델 이름 1~3개의 목록 | 첫 모델이 실패하면 대신 물을 모델의 순서입니다. `null`이면 Jev와 Gemini가 서로 대신합니다. |
 | `circuit_failure_threshold` | `0` | 0~20의 정수 | 이만큼 잇달아 실패하면 잠시 부르지 않습니다. 0이면 쓰지 않습니다. |
 | `circuit_cooldown_seconds` | `20` | 1~300의 수 | 위에서 부르지 않는 시간(초)입니다. |
@@ -401,7 +401,7 @@ agy plugin uninstall decision-router-hook
   "calibration": null,
   "bandit": null,
   "shadow_policy": null,
-  "first_attempt_seconds": null,
+  "first_attempt_seconds": 3.5,
   "fallback_models": null,
   "circuit_failure_threshold": 0,
   "circuit_cooldown_seconds": 20,
