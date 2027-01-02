@@ -1445,7 +1445,7 @@ def run_evaluation(dataset_path: Path = DEFAULT_DATASET) -> dict:
     temporal = _eval_temporal_update()
     certified = _eval_certified_threshold(data["certified_threshold"], data["calibration_cascade"])
     lint = _eval_description_lint(
-        data["description_lint"], [catalog.BUILTIN, _SETTINGS["catalog"], data["tool_retrieval"]["catalog"]])
+        data["description_lint"], [catalog.AGENTIC_VAULT, _SETTINGS["catalog"], data["tool_retrieval"]["catalog"]])
     runtime = run_runtime()
     shortlist = _eval_runtime_shortlist(data["tool_retrieval"])
     # Report-only. It never feeds all_pass.
@@ -2061,7 +2061,8 @@ def compare_fusion(labels_path, *, live: bool = False, alphas=None) -> tuple:
         "labels": {"rows": len(rows), "included": sum(routes.values()), "included_by_route": routes,
                    "excluded": excluded, "duplicate_pairs_removed": sum(routes.values()) - len(pairs),
                    "pairs": len(pairs), "states": len(states)},
-        "catalog": {"source": "user config" if "catalog" in context.settings else "Agentic Vault built-ins",
+        "catalog": {"source": ("Agentic Vault built-ins" if context.settings.get("catalog") == catalog.AGENTIC_VAULT_NAME
+                               else "user config"),
                     "entries": len(context.records), "left_out_by_lint": context.aux.get("dropped", 0)},
         "settings": {"fusion": policy.fusion, "fusion_alpha": policy.fusion_alpha, "rrf_k": policy.rrf_k,
                      "hybrid_search": policy.hybrid_search},

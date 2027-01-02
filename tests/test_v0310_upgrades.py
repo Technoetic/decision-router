@@ -317,33 +317,6 @@ class BaRPAndActiveEvalTests(unittest.TestCase):
 
 
 class CatalogHardeningTests(unittest.TestCase):
-    def test_conformal_tool_cutoff_and_abstention(self):
-        scored = [("t1", 0.91), ("t2", 0.78), ("t3", 0.42), ("t4", 0.15)]
-        cut = catalog.conformal_tool_cutoff(scored, conformal_threshold=0.70, max_results=5)
-        self.assertFalse(cut["abstained"])
-        self.assertEqual([n for n, _ in cut["selected"]], ["t1", "t2"])
-        self.assertEqual(cut["dropped_count"], 2)
-
-        abstain = catalog.conformal_tool_cutoff(scored, conformal_threshold=0.95, min_results=0)
-        self.assertTrue(abstain["abstained"])
-        self.assertEqual(abstain["selected_k"], 0)
-
-    def test_pc_submax_diverse_tool_selection_avoids_duplicates_and_respects_budget(self):
-        # t1 and t2 are near-identical vectors; t3 is orthogonal with slightly lower score.
-        scored = [("t1", 0.95), ("t2", 0.92), ("t3", 0.85)]
-        vecs = {"t1": [1.0, 0.0], "t2": [0.999, 0.04], "t3": [0.0, 1.0]}
-        recs = {"t1": "A" * 50, "t2": "B" * 50, "t3": "C" * 50}
-        res = catalog.select_diverse_tools(scored, vecs, records=recs, max_results=2, diversity_weight=0.6)
-        self.assertEqual([n for n, _ in res["selected"]], ["t1", "t3"])
-
-        # Knapsack max_chars cap skips oversized second item
-        recs_big = {"t1": "A" * 60, "t2": "B" * 200, "t3": "C" * 30}
-        budgeted = catalog.select_diverse_tools(
-            scored, vecs, records=recs_big, max_results=3, diversity_weight=0.2, max_chars=100
-        )
-        self.assertEqual([n for n, _ in budgeted["selected"]], ["t1", "t3"])
-        self.assertLessEqual(budgeted["total_chars"], 100)
-
     def test_rug_pull_pinning_and_extended_mcp_security_lint(self):
         raw_v1 = [
             {"name": "calendar.list", "description": "List calendar events for one day.",
@@ -414,7 +387,7 @@ class CatalogHardeningTests(unittest.TestCase):
                 self.assertNotIn(secret_token, json.dumps(rep2))
                 self.assertFalse((state_dir / "circuit.sqlite3").exists())
 
-    def test_audit_regression_bounds_mondrian_dailycap_pplx_and_maxchars(self):
+    def test_audit_regression_bounds_mondrian_dailycap_and_pplx(self):
         # [B-2] Weight-capped score_shift WCRC must stay >= reweighted_target_point_risk
         doc_cap = {
             "bin_edges": [0.0, 0.5, 1.0],
@@ -464,14 +437,6 @@ class CatalogHardeningTests(unittest.TestCase):
         self.assertEqual(mres["groups"]["hangul"]["source"], "infeasible_group")
         self.assertNotIn("hangul", mres["apply"]["group_thresholds"])
         self.assertIn("hangul", mres["infeasible_groups"])
-
-        # [M-5] select_diverse_tools enforces max_chars on the VERY FIRST pick too
-        first_fit = catalog.select_diverse_tools(
-            [("big", 0.95), ("small", 0.90)], {"big": [1.0, 0.0], "small": [0.0, 1.0]},
-            records={"big": "A" * 200, "small": "B" * 30}, max_results=2, max_chars=50,
-        )
-        self.assertEqual([n for n, _ in first_fit["selected"]], ["small"])
-        self.assertLessEqual(first_fit["total_chars"], 50)
 
         # [B-4 & M-2] DailyCap.cost_used works read-only and _pplx_enabled covers failure_dependence
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:

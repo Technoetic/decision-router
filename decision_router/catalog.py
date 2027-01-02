@@ -27,7 +27,6 @@ AGENTIC_VAULT = [
     {"name": "vault-process-inbox", "description": "Process the inbox queue into permanent knowledge notes."},
     {"name": "vault-trace", "description": "Trace a topic over time in the vault."},
 ]
-BUILTIN = AGENTIC_VAULT  # the name that evaluate.py reads
 IDENTIFIER = re.compile(r"^[A-Za-z0-9가-힣][A-Za-z0-9가-힣_.:/-]{0,63}$")
 # IDENTIFIER in words, for settings errors.
 NAME_RULE = "1-64 ASCII letters, digits, Hangul syllables or _.:/- (first character not one of _.:/-)"
@@ -686,35 +685,6 @@ def convex_fusion(dense_order: list[str], dense_scores: dict[str, float], lexica
                                         tie_keys.get(name, ""), name))
     return sorted(dense_order,
                   key=lambda name: (-(alpha * dense[name] + (1.0 - alpha) * lexical[name]), dense_pos[name]))
-
-
-def peak_rank_fusion(dense_order: list[str], lexical_scores: dict[str, float], *,
-                     rrf_k: int = 60, tie_keys: dict | None = None) -> list[str]:
-    """Order candidates by each tool's best rank across the dense and BM25 lists.
-
-    Sum-based fusion dilutes a candidate that is ranked highly by one retriever
-    but absent from the other; Peak-Rank keeps its best rank (Fang & Glass,
-    arXiv:2601.07782 multi-step tool retrieval framing). Deterministic: ties
-    keep dense order. No positive lexical score leaves dense order unchanged.
-    """
-    if tie_keys is not None:
-        positive_lex = [name for name, sc in sorted(lexical_scores.items(),
-                                                     key=lambda p: (-p[1], tie_keys.get(p[0], ""), p[0]))
-                        if sc > 0.0]
-    else:
-        positive_lex = [name for name, sc in sorted(lexical_scores.items(), key=lambda p: p[1], reverse=True)
-                        if sc > 0.0]
-    if not positive_lex:
-        return list(dense_order)
-    dense_pos = {name: idx for idx, name in enumerate(dense_order)}
-    best = {name: rank for rank, name in enumerate(dense_order, start=1)}
-    for rank, name in enumerate(positive_lex, start=1):
-        if name in dense_pos:
-            best[name] = min(best.get(name, rank), rank)
-    if tie_keys is not None:
-        return sorted(dense_order, key=lambda name: (best.get(name, len(dense_order) + 1),
-                                                      tie_keys.get(name, ""), name))
-    return sorted(dense_order, key=lambda name: (best.get(name, len(dense_order) + 1), dense_pos[name]))
 
 
 def fusion_order_scores(dense_order: list[str], dense_scores: dict[str, float],
@@ -1482,150 +1452,6 @@ def filter_reranked(names: list[str], scored: list[tuple[int, float | None]], *,
         stats["below_gap_ratio"] = before - len(ordered)
     stats["kept"] = len(ordered)
     return ordered[:max_results], False
-
-
-def conformal_tool_cutoff(ordered_scored: list[tuple[str, float]], *,
-                          conformal_threshold: float,
-                          min_results: int = 0,
-                          max_results: int = 5) -> dict:
-    """Dynamic top-K tool cutoff with conformal risk threshold (TRACE arXiv:2611.34954;
-    Two-stage Risk Control arXiv:2404.17769).
-
-    Returns the smallest prefix of `ordered_scored` whose calibrated relevance score
-    meets `conformal_threshold`, bounded by `[min_results, max_results]`. When no
-    candidate clears the threshold and `min_results == 0`, returns an explicit
-    abstention instead of padding the host prompt with irrelevant tool schemas.
-    """
-    if type(conformal_threshold) not in (int, float) or not math.isfinite(conformal_threshold):
-        raise ValueError("conformal_threshold must be a finite number")
-    if type(min_results) is not int or min_results < 0:
-        raise ValueError("min_results must be a non-negative integer")
-    if type(max_results) is not int or max_results < 1 or min_results > max_results:
-        raise ValueError("max_results must be >= max(1, min_results)")
-    cleaned = []
-    for name, score in ordered_scored or ():
-        if isinstance(name, str) and type(score) in (int, float) and math.isfinite(score):
-            cleaned.append((name, float(score)))
-    cleaned.sort(key=lambda pair: pair[1], reverse=True)
-    tau = float(conformal_threshold)
-    passing = [pair for pair in cleaned if pair[1] >= tau]
-    if len(passing) < min_results:
-        selected = cleaned[:min(min_results, max_results)]
-    else:
-        selected = passing[:max_results]
-    abstained = len(selected) == 0
-    return {
-        "selected": selected,
-        "selected_k": len(selected),
-        "candidates": len(cleaned),
-        "passing_count": len(passing),
-        "forced_fill_count": max(0, len(selected) - len(passing)),
-        "dropped_count": len(cleaned) - len(selected),
-        "conformal_threshold": tau,
-        "abstained": abstained,
-    }
-
-
-def select_diverse_tools(ordered_scored: list[tuple[str, float]],
-                         vectors_by_name: dict[str, list[float]], *,
-                         records: dict[str, str] | None = None,
-                         max_results: int = 5,
-                         diversity_weight: float = 0.3,
-                         token_cost_weight: float = 0.0,
-                         max_chars: int | None = None) -> dict:
-    """Regularized submodular/MMR tool selection with optional schema budget (PC-SubMax arXiv:2609.32474).
-
-    Reuses already-cached embedding vectors (zero extra API calls) to greedily pick
-    tools maximizing:
-      norm_rel(j) - diversity_weight * max_{s in S} max(0, cos(v_j, v_s))
-                  - token_cost_weight * norm_chars(j)
-    subject to `len(S) <= max_results` and optional total description character cap `max_chars`.
-    """
-    if type(max_results) is not int or max_results < 1:
-        raise ValueError("max_results must be a positive integer")
-    if type(diversity_weight) not in (int, float) or not math.isfinite(diversity_weight) or not 0.0 <= diversity_weight <= 1.0:
-        raise ValueError("diversity_weight must be in [0, 1]")
-    if type(token_cost_weight) not in (int, float) or not math.isfinite(token_cost_weight) or not 0.0 <= token_cost_weight <= 1.0:
-        raise ValueError("token_cost_weight must be in [0, 1]")
-    if max_chars is not None and (type(max_chars) is not int or max_chars < 1):
-        raise ValueError("max_chars must be None or a positive integer")
-
-    dedup_scores: dict[str, float] = {}
-    for name, score in (ordered_scored or ()):
-        if isinstance(name, str) and type(score) in (int, float) and math.isfinite(score):
-            val = float(score)
-            if name not in dedup_scores or val > dedup_scores[name]:
-                dedup_scores[name] = val
-    candidates = list(dedup_scores.items())
-    if not candidates:
-        return {"selected": [], "total_chars": 0, "skipped_for_budget": 0, "diversity_weight": float(diversity_weight)}
-
-    scores = [s for _, s in candidates]
-    lo, hi = min(scores), max(scores)
-    if lo >= 0.0 and hi > 1e-12:
-        # Preserve absolute score proportions for non-negative relevance scores so
-        # a strong complementary candidate (e.g. 0.85 vs 0.95) is not crushed to 0.
-        norm_rel = {name: s / hi for name, s in candidates}
-    else:
-        span = hi - lo
-        norm_rel = {name: ((s - lo) / span if span > 1e-12 else 1.0) for name, s in candidates}
-    score_map = dict(candidates)
-
-    norm_vecs: dict[str, list[float]] = {}
-    for name, _ in candidates:
-        vec = vectors_by_name.get(name) if isinstance(vectors_by_name, dict) else None
-        if isinstance(vec, (list, tuple)) and vec and all(type(x) in (int, float) and math.isfinite(x) for x in vec):
-            norm_vecs[name] = _normalize(list(vec))
-
-    char_lens = {name: len(records[name]) if (isinstance(records, dict) and isinstance(records.get(name), str)) else len(name)
-                 for name, _ in candidates}
-    max_len = max(char_lens.values()) or 1
-
-    def _cos(a: list[float], b: list[float]) -> float:
-        if len(a) != len(b):
-            return 0.0
-        return max(0.0, math.fsum(x * y for x, y in zip(a, b)))
-
-    picked: list[tuple[str, float]] = []
-    picked_names: list[str] = []
-    remaining = [name for name, _ in candidates]
-    used_chars = 0
-    skipped_budget = 0
-    w_div = float(diversity_weight)
-    w_tok = float(token_cost_weight)
-
-    while remaining and len(picked) < max_results:
-        best_name = None
-        best_gain = -math.inf
-        best_idx = -1
-        for idx, name in enumerate(remaining):
-            if max_chars is not None and used_chars + char_lens[name] > max_chars:
-                continue
-            redundancy = 0.0
-            if picked_names and name in norm_vecs:
-                v = norm_vecs[name]
-                redundancy = max((_cos(v, norm_vecs[p]) for p in picked_names if p in norm_vecs), default=0.0)
-            tok_pen = char_lens[name] / max_len
-            gain = norm_rel[name] - w_div * redundancy - w_tok * tok_pen
-            if gain > best_gain + 1e-12:
-                best_gain = gain
-                best_name = name
-                best_idx = idx
-        if best_name is None:
-            skipped_budget = len(remaining)
-            break
-        remaining.pop(best_idx)
-        picked_names.append(best_name)
-        picked.append((best_name, score_map[best_name]))
-        used_chars += char_lens[best_name]
-
-    return {
-        "selected": picked,
-        "total_chars": used_chars,
-        "skipped_for_budget": skipped_budget,
-        "diversity_weight": w_div,
-        "token_cost_weight": w_tok,
-    }
 
 
 def tool_pin_digest(entry: dict) -> str:

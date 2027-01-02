@@ -61,10 +61,6 @@ def classify_failure(code, stage: str = "before_send") -> str:
     return "not_an_outcome"
 
 
-def is_failure_kind(value) -> bool:
-    return isinstance(value, str) and value in FAILURE_KINDS
-
-
 SCHEMA = "avdr.shadow/1"
 MAX_SHADOW_BYTES = 256 * 1024
 MAX_OPE_ROWS = 20000

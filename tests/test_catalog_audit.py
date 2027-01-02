@@ -125,13 +125,6 @@ class CatalogTests(unittest.TestCase):
         blocked, _ = audit.plan(dict(doc, required=["one", "missing"]))
         self.assertEqual(blocked["unavailable_required_positions"], [2])
 
-    def test_padding_is_distinguished_from_a_threshold_pass(self):
-        out = catalog.conformal_tool_cutoff([("a", 0.2)], conformal_threshold=0.8, min_results=1)
-        self.assertEqual((out["passing_count"], out["selected_k"], out["forced_fill_count"]), (0, 1, 1))
-        out = catalog.conformal_tool_cutoff([("a", 0.9), ("b", 0.88)],
-                                           conformal_threshold=0.8, max_results=1)
-        self.assertEqual(out["forced_fill_count"], 0)
-
     def test_byte_budget_checks_actual_utf8_before_writing(self):
         rows = [tool(f"a{i}", body="가" * 1500) for i in range(32)]
         report, out = audit.plan({"catalog": rows})

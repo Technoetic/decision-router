@@ -647,10 +647,6 @@ def _render(answer):
     return "clarity score={:.2f}/2".format(answer["score"])
 
 
-def _strength(answer):
-    return calibration.strength(answer)
-
-
 def _profile_digest(profile):
     """First 8 hex digits of the SHA-256 of the profile as canonical JSON."""
     canonical = json.dumps(profile, sort_keys=True, separators=(",", ":"), ensure_ascii=True)

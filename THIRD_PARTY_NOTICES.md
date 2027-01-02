@@ -4,7 +4,7 @@ The router uses only the Python standard library at run time and bundles no thir
 
 ## gitleaks
 
-`decision_router/inputs.py` (`_GITLEAKS_RULES`) adapts nine token rules from the default configuration of [gitleaks](https://github.com/gitleaks/gitleaks) (`config/gitleaks.toml`, header `minVersion = "v8.25.0"`, read on 2026-12-14 from the default branch at commit `5f6ec56cfa6f8c67648d863582c7ae2f206d5c1c`). The rules were changed as described in [docs/deviations.md](docs/deviations.md). gitleaks is distributed under the following license.
+`plugins/decision-router/skills/label-many/scripts/decision_router/inputs.py` (`_GITLEAKS_RULES`) adapts nine token rules from the default configuration of [gitleaks](https://github.com/gitleaks/gitleaks) (`config/gitleaks.toml`, header `minVersion = "v8.25.0"`, read on 2026-12-14 from the default branch at commit `5f6ec56cfa6f8c67648d863582c7ae2f206d5c1c`). The rules were changed as described in [docs/deviations.md](docs/deviations.md). gitleaks is distributed under the following license.
 
 ```text
 MIT License
@@ -32,4 +32,4 @@ SOFTWARE.
 
 ## detect-secrets
 
-The rule `_URI_CREDENTIALS` in `decision_router/inputs.py` follows the idea of the `BasicAuthDetector` plugin of [Yelp/detect-secrets](https://github.com/Yelp/detect-secrets) (Apache License 2.0). It was written anew and copies no code or text from that project.
+The rule `_URI_CREDENTIALS` in `plugins/decision-router/skills/label-many/scripts/decision_router/inputs.py` follows the idea of the `BasicAuthDetector` plugin of [Yelp/detect-secrets](https://github.com/Yelp/detect-secrets) (Apache License 2.0). It was written anew and copies no code or text from that project.

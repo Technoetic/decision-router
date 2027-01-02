@@ -502,7 +502,7 @@ The entries in this section were written from the code at v0.14.0 and the 2026-1
 ### [Beyond Single-Shot: Multi-step Tool Retrieval via Query Planning (Fang & Glass, arXiv:2601.07782)](https://arxiv.org/abs/2601.07782)
 
 - **Same**: fuses multiple rankings by each candidate's best rank rather than only summing ranks, and evaluates retrieval changes against a permutation null.
-- **Differs**: `fusion: "peak"` (`peak_rank_fusion`) takes the dense order and the BM25 order for one query (the router does not generate multiple sub-queries), ranks by each tool's best rank, and breaks ties by dense position; `rrf` and `convex` remain unchanged and `rrf` stays the default. `evaluate --tool-retrieval` runs a report-only on/off comparison over `eval/dataset.json` `hybrid_cases` with `permutations` seeded shuffles of each case's dense rank list (`random.Random(seed)`, default seed 20261217, 200 permutations); an observed MRR@3 or Recall@3 delta at or inside the null quantiles is reported as `no_improvement`.
+- **Differs**: `fusion: "peak"` (`fusion_order_scores`) takes the dense order and the BM25 order for one query (the router does not generate multiple sub-queries), ranks by each tool's best rank, and breaks ties by dense position; `rrf` and `convex` remain unchanged and `rrf` stays the default. `evaluate --tool-retrieval` runs a report-only on/off comparison over `eval/dataset.json` `hybrid_cases` with `permutations` seeded shuffles of each case's dense rank list (`random.Random(seed)`, default seed 20261217, 200 permutations); an observed MRR@3 or Recall@3 delta at or inside the null quantiles is reported as `no_improvement`.
 - **Not implemented**: an LLM query planner, multi-query execution, or live budget-aware planning.
 
 ### [Galaxy Morphology Classification: Uncertainty Modeling and Out of Distribution Detection (Prakash, Desai & Srijith, arXiv:2608.16654)](https://arxiv.org/abs/2608.16654)
@@ -831,7 +831,7 @@ Read the PR, family 387 scope guide, NumberFieldBSD challenge, solution and Comp
 
 - **Same**: pins per-tool SHA-256 digests over name, description, examples and parameter schemas to detect silent post-approval mutations (rug-pulls), and checks statically for cross-tool shadowing and hidden parameter-schema instructions.
 - **Differs**: pure local stdlib helpers (`catalog.tool_pin_digest`, `diff_catalog_pins`, `lint_catalog_security`) and read-only `doctor.py` pin-drift reporting with no external scanner service, proxy, or MCPTox dataset (`arXiv:2508.14925`) bundled; static heuristics cannot stop adaptive or paraphrased attacks.
-- **Since v0.34.0**: no setting reached `lint_catalog_security` in v0.31.0 to v0.33.0; it could only be called from Python. The [v0.34.0 release notes](releases/v0.34.0.md) say whether the `catalog_audit` command now runs it or whether it was removed.
+- **Since v0.34.0**: no setting reached `lint_catalog_security` in v0.31.0 to v0.33.0; it could only be called from Python. Now `python -m decision_router.catalog_audit` runs it and lists what it found under `security_flags`.
 - **Not measured**: detection recall against real-world MCP servers.
 
 ## v0.32.0 — Shared rate limits, catalog coverage and review checks
