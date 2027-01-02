@@ -295,9 +295,9 @@ class PerturbationTests(_Isolated):
 
         self.assertEqual(examples["review-en"]["route"], "decision:" + GEMINI)
         self.assertEqual(flip("review-en", "Precision  review:  implement  a  function")["route"], "decision:" + JEV)
-        doubled = flip("orders-en", "Look  up  pending  purchase  orders")
-        self.assertEqual((doubled["route"], doubled["markers_removed"]),
-                         ("decision:" + JEV, ["find tools or information"]))
+        # Since v0.34.0 a doubled space inside "look up" changes nothing.
+        self.assertNotIn("Look  up  pending  purchase  orders", [row["text"] for row in examples["orders-en"]["flipped"]])
+        self.assertEqual(examples["orders-en"]["route"], "tool_search")
         self.assertEqual(flip("draft-ko", "미팅 공지문을 써 줘")["markers_removed"], ["calendar or meetings"])
         self.assertEqual(examples["calendar-ko"]["route"], "tool_search")
         self.assertEqual(examples["rerank-en"]["route"], "tool_rerank")

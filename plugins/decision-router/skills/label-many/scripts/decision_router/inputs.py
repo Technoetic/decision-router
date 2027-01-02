@@ -240,7 +240,7 @@ _CARD_CANDIDATE = re.compile(r"(?<!\d)(?:\d(?:[ \t./-]|\r?\n)?){13,19}(?!\d)")
 # the marker. "don't forget to", "don't understand the" and "no longer" refuse nothing.
 _EN_NEG_PREFIX = re.compile(
     r"(?<![\w'’-])(?:don['’]?t|do\s+not|never|no|not\s+to|without|skip|avoid|instead\s+of|rather\s+than)\s+"
-    r"(?:(?!(?:and|but|just|instead|then|rather|forget|hesitate|fail|know|understand|see|have|longer|matter)\b)"
+    r"(?:(?!(?:and|but|just|instead|then|rather|forget|hesitate|fail|know|understand|see|think|longer|matter|have(?!\s+to))\b)"
     r"\w+\s+){0,2}$",
     re.I,
 )
@@ -248,12 +248,13 @@ _EN_NEG_PREFIX = re.compile(
 _KO_DO_NOT = (r"(?<!잊)(?<!놓치)(?<!뜨리)(?<!트리)(?<!까먹)(?<!까)지\s{0,3}[는도를]?\s{0,3}"
               r"(?:마(?![가-힣])|마[세라십시요]|말[고아라자기]|않(?:아도|고))")
 # After a noun marker: a bare noun and an object may come first ("회의 일정을 잡지 마", "코드 리뷰 말고"), but no
-# word that ends a clause or describes the next noun ("검색하고 지우지 마", "작성한 글은 지우지 마").
+# word that ends a clause or describes the next noun ("검색하고 지우지 마", "작성한 글은 지우지 마"). "요약만 하지
+# 말고" means "not only".
 _KO_NEG_NOUN = re.compile(
-    r"(?![가-힣\s]{0,7}(?:문제|빠짐|틀림|실수|오류|상관)\s?없이)"
-    r"(?:\s{0,3}[가-힣]{1,4}(?<![를을에서고며면한된은는이가로해줘요뒤후])\s{1,3}|\s{1,3})?"
+    r"['\"’”)\]]?(?![가-힣\s]{0,7}(?:문제|빠짐|틀림|실수|오류|상관)\s?없이)"
+    r"(?:\s{0,3}[가-힣]{1,4}(?<![를을에서고며면한된은는이가만로해줘요뒤후])\s{1,3}|\s{1,3})?"
     r"(?:[가-힣]{1,5}(?<![에서고며면한된해줘요뒤후]))?"
-    r"(?:(?<![이가])\s{0,3}[가-힣]{0,5}" + _KO_DO_NOT +
+    r"(?:(?<![이가만])\s{0,3}[가-힣]{0,5}" + _KO_DO_NOT +
     r"|\s{0,3}(?:하는\s?[것거]\s?)?(?:말고|빼고|제외|없이|아니라|아니고|필요\s?[가는]?\s?없|안\s?(?:해도|할))"
     r"|할\s?필요\s?[가는]?\s?없)")
 # After a verb marker ("찾지 마", "찾아 주지 마", "찾을 필요 없어") the refusal must belong to that verb.
