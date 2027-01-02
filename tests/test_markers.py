@@ -495,11 +495,14 @@ class LeakAndTimeTests(unittest.TestCase):
 
     def test_long_input_stays_fast(self):
         size = 32768
-        inputs.prepare("warm up")  # the patterns are compiled once
+        every = " 줘주줄 " + " ".join(word for words in WORDS.values() for word in words)
+        inputs.prepare(every)  # the patterns are compiled once
         for unit in ("가", "a", " ", "찾", "찾지 마 ", "메모리", "바코드 ", "써", "써 ", "볼트 ", "볼트와   ", "주문을 ",
                      "don't search ", "no ", "not to a ", "회의 일정 ", "일정 시간 ", "order ", "in the right ",
                      "테스트 코드 ", "코드 리뷰를 ", "read ", "지 ", "찾아 ", "<", "0", "예 / "):
-            for text in ((unit * size)[:size], ("찾" + " " * size)[:size], ("써" + unit * size)[:size]):
+            # The last form holds every word, so no pattern is skipped.
+            for text in ((unit * size)[:size], ("찾" + " " * size)[:size], ("써" + unit * size)[:size],
+                         (unit * size)[:size - len(every)] + every):
                 start = time.process_time()
                 inputs.prepare(text)
                 self.assertLess(time.process_time() - start, 1.0, repr(unit))
