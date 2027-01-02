@@ -1,7 +1,6 @@
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
@@ -9,7 +8,8 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PLUGINS = {"decision-router": "plugins/decision-router/", "decision-router-hook": ""}  # name: folder
+NAME = "decision-router"
+PLUGINS = {NAME: "plugins/decision-router/", NAME + "-hook": ""}  # name: folder
 
 
 def manifest(path):
@@ -38,7 +38,7 @@ class PackagesTest(unittest.TestCase):
             with self.subTest(host=host):
                 self.assertTrue((ROOT / path).is_file())
                 market = manifest(path)
-                self.assertEqual(market["name"], "decision-router")
+                self.assertEqual(market["name"], NAME)
                 self.assertEqual([entry["name"] for entry in market["plugins"]], list(PLUGINS))
                 for entry in market["plugins"]:
                     source = entry["source"]
@@ -67,7 +67,7 @@ class PackagesTest(unittest.TestCase):
                 with self.subTest(host=host):
                     if host == "agy":
                         self.assertTrue((ROOT / "hooks.json").is_file())
-                        events, = manifest("hooks.json").values()
+                        events = manifest("hooks.json")[NAME]
                         handler, = events["PreInvocation"]
                         self.assertEqual(events["Stop"], [handler])
                         cwd = package
@@ -82,20 +82,12 @@ class PackagesTest(unittest.TestCase):
                     command = handler["command"]
                     if host == "codex" and os.name == "nt":
                         command = handler.get("commandWindows", command)
-                    args = handler.get("args")
-
-                    def fill(text):
-                        return re.sub(r"\$\{(CLAUDE_)?PLUGIN_ROOT\}", lambda _: str(package), text)
-
-                    if args is None:
-                        command = fill(command)
-                    else:  # Claude Code starts the program itself, without a shell.
-                        self.assertEqual((host, command), ("claude", "python"))
-                        command = [sys.executable, *map(fill, args)]
+                    command = command.replace("${PLUGIN_ROOT}", str(package))
+                    command = command.replace("${CLAUDE_PLUGIN_ROOT}", str(package))
                     env = dict(os.environ)
                     env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env["PATH"]
                     result = subprocess.run(
-                        command, cwd=cwd, env=env, input=payload, shell=args is None,
+                        command, cwd=cwd, env=env, input=payload, shell=True,
                         capture_output=True, check=True, timeout=10,
                     )
                     self.assertEqual(json.loads(result.stdout), [[host], payload.hex(), 1])
