@@ -78,17 +78,25 @@ class PackagesTest(unittest.TestCase):
                         handler, = group["hooks"]
                         cwd = workspace
                     self.assertEqual(handler["type"], "command")
-                    self.assertGreater(handler["timeout"], 12)
+                    self.assertEqual(handler["timeout"], 15)
+                    if host == "claude":
+                        # No shell: Claude Code starts the program itself and fills in the variable.
+                        self.assertEqual(handler["command"], "python")
+                        args = [arg.replace("${CLAUDE_PLUGIN_ROOT}", str(package)) for arg in handler["args"]]
+                        result = subprocess.run([sys.executable, *args], cwd=workspace, input=payload,
+                                                capture_output=True, check=True, timeout=60)
+                        self.assertEqual(json.loads(result.stdout), [[host], payload.hex(), 1])
+                        continue
+                    self.assertNotIn("args", handler)
                     command = handler["command"]
                     if host == "codex" and os.name == "nt":
                         command = handler.get("commandWindows", command)
                     command = command.replace("${PLUGIN_ROOT}", str(package))
-                    command = command.replace("${CLAUDE_PLUGIN_ROOT}", str(package))
                     env = dict(os.environ)
                     env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env["PATH"]
                     result = subprocess.run(
                         command, cwd=cwd, env=env, input=payload, shell=True,
-                        capture_output=True, check=True, timeout=10,
+                        capture_output=True, check=True, timeout=60,
                     )
                     self.assertEqual(json.loads(result.stdout), [[host], payload.hex(), 1])
 

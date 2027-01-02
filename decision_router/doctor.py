@@ -4,7 +4,8 @@ Follows AstroQ's ``GET /ready`` / ``LayerInfo`` facts-vs-measured separation
 (astroq.us/docs#get-ready) and BioQ's index-vs-source integrity check
 (bioq.bio/llms-full.txt). Reads local environment, config, and SQLite/JSONL
 state read-only, sends nothing, never prints ``BIZROUTER_API_KEY``, and is
-never imported by the hook runtime path.
+never imported by the hook runtime path. Only ``--save-tool-pins`` writes: it keeps
+a digest of every tool in the catalog, and later runs report a tool that changed.
 """
 
 import argparse
@@ -18,7 +19,7 @@ import re
 import sqlite3
 import time
 
-from . import cache, calibration, catalog, certify, host, monitor, providers, router
+from . import cache, calibration, catalog, certify, host, monitor, notices, providers, router
 from .calibration import SettingError
 from .providers import DECISION_MODELS, EMBED, GEMINI, JEV, PPLX, RERANK, WIZ
 
@@ -267,11 +268,65 @@ def _check_certificate(cert_path: Path, model: str | None) -> tuple[dict, dict]:
     return {"name": "certificate", "status": status, "detail": detail}, info
 
 
+def _records_usable() -> bool:
+    """Whether the hook can use the record folder. A folder that is not there yet is made by the hook."""
+    try:
+        if host._lstat_or_none(host._resolve_state_dir()) is None:
+            return True
+        path = host.state_db_path("submissions.sqlite3")
+        if path.is_file():
+            with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0.5)) as db:
+                db.execute("SELECT name FROM sqlite_master").fetchall()
+        return True
+    except (OSError, ValueError, RuntimeError, sqlite3.Error):
+        return False
+
+
+def _expected_notices(*, has_key, error, rejected, skipped, policy, usage) -> list[dict]:
+    """The notices the hook would show for marked text now, as far as they can be known without sending.
+
+    Each text says in one line what to do about it.
+    """
+    found = []
+    if error is not None:
+        found.append(router.settings_notice(error, True))
+    found += [router.settings_notice(item, False) for item in rejected]
+    if skipped:
+        found.append(router.skipped_notice(skipped))
+    if error is None and not policy.allow_selected_text:
+        found.append(("sending_off", {"path": catalog.settings_place()}))
+    if not has_key:
+        found.append(("missing_key", {}))
+    if not _records_usable():
+        found.append(("state_folder", {"path": host.state_folder()}))
+    if not usage.get("error"):
+        for key, reached in (
+                ("daily_call_cap", policy.daily_call_cap is not None and usage["calls"] >= policy.daily_call_cap),
+                ("daily_cost_cap_usd", policy.daily_cost_cap_usd is not None
+                 and usage["cost_usd"] >= policy.daily_cost_cap_usd),
+                ("daily_bucket_caps", any(cap is not None and usage["buckets"].get(name, {}).get("calls", 0) >= cap
+                                          for name, cap in (policy.daily_bucket_caps or {}).items()))):
+            if reached:
+                found.append(("daily_cap", {"key": key}))
+    return [{"kind": kind, "text": notices.text(kind, "", **values)} for kind, values in found]
+
+
+def save_tool_pins() -> int | None:
+    """Keep a digest of every tool in the catalog as it is now. None when the settings or the folder are not usable."""
+    try:
+        settings, _ = catalog.without_bad_entries(catalog.config())  # as run_doctor compares them
+        catalog.entries_with_examples(settings)
+        pins = catalog.catalog_pin_map(catalog.raw_entries(settings))
+        return len(pins) if catalog.save_tool_pins(pins) else None
+    except (ValueError, OSError, RuntimeError, RecursionError, OverflowError):
+        return None
+
+
 def run_doctor(*, certificate_path: Path | None = None, model: str | None = None,
                now: float | None = None) -> dict:
     """Run all offline readiness checks and return structured facts + measured state."""
     checks = []
-    api_key_present = bool(os.environ.get("BIZROUTER_API_KEY"))
+    api_key_present = bool((os.environ.get("BIZROUTER_API_KEY") or "").strip())
     checks.append({
         "name": "api_key",
         "status": "ok" if api_key_present else "failed",
@@ -279,6 +334,8 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
     })
 
     config_error = None
+    raised = None
+    rejected = []
     stopped = False
     settings = None
     config_file = None
@@ -289,6 +346,7 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
     records = {}
     examples = {}
     policy = router.Policy()
+    hook_policy = None  # with wrong settings left out, as the hook does it
     try:
         settings = catalog.config()
         config_file = _config_file()
@@ -304,12 +362,20 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
             catalog.catalog_digest(settings)  # the hook does this while it loads the settings, so an error counts
     except (ValueError, OSError, RecursionError, OverflowError) as err:
         policy, err, stopped = router.after_settings_error(settings, err)
+        raised = err
+        try:  # the hook leaves out a wrong setting when it can go on without it
+            usable, rejected = router._usable_settings(settings or {})
+            if settings is not None and not stopped:
+                raised, hook_policy = None, router._policy(usable)
+        except (ValueError, OSError, RecursionError, OverflowError) as error:
+            raised = error if settings is not None else raised
         config_error = f"invalid:{err.key}" if isinstance(err, SettingError) else "invalid:configuration"
         if isinstance(err, SettingError) and err.allowed == router.LIMIT_NAME_RANGE:
             config_error += ";" + _unknown_keys_text(unknown_keys)  # the misspelled name is one of these
     except RuntimeError:
         # The path starts with "~" and leads to no home folder. Every request fails in the hook then.
         config_error = "invalid:" + (catalog._config_env_var() or "configuration")
+        raised = SettingError(catalog._config_env_var() or "configuration", "an absolute path")
         policy, stopped = router.Policy(), True
     config_valid = config_error is None  # when it is not, policy holds the limits that the hook still applies
 
@@ -398,6 +464,9 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
         cert_check, cert_measured = _check_certificate(certificate_path, model)
         checks.append(cert_check)
 
+    expected = _expected_notices(
+        has_key=api_key_present, error=raised, rejected=rejected, skipped=skipped,
+        policy=hook_policy or policy, usage=usage_info)
     statuses = {c["status"] for c in checks}
     if "failed" in statuses:
         state = "failed"
@@ -462,7 +531,7 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
     stored_pins = catalog.load_tool_pins() if state_dir_exists else None
     raw_catalog = None
     if config_valid and isinstance(settings, dict):
-        raw_catalog = settings.get("catalog", catalog.BUILTIN)
+        raw_catalog = catalog.raw_entries(settings)
     pin_diff = None
     if stored_pins is not None and isinstance(raw_catalog, list):
         pin_diff = catalog.diff_catalog_pins(catalog.catalog_pin_map(raw_catalog), stored_pins)
@@ -513,6 +582,7 @@ def run_doctor(*, certificate_path: Path | None = None, model: str | None = None
         "ready": state != "failed",
         "state": state,
         "checks": checks,
+        "notices": expected,
         "facts": facts,
         "measured": measured,
         "note": ("Offline readiness check only; nothing was sent. 'facts' reflects declared "
@@ -527,7 +597,14 @@ def main(argv=None) -> int:
                         help="Optional certificate file to verify against current spec and protocol.")
     parser.add_argument("--model", choices=DECISION_MODELS,
                         help="Optional model name for protocol digest comparison.")
+    parser.add_argument("--save-tool-pins", action="store_true",
+                        help="Keep a digest of every tool in the catalog as it is now, then stop. Later runs report "
+                             "a tool whose text or schema changed.")
     args = parser.parse_args(argv)
+    if args.save_tool_pins:
+        saved = save_tool_pins()
+        print(json.dumps({"schema": "avdr.tool-pins/1", "saved": saved}))
+        return 1 if saved is None else 0
     cert_path = Path(args.certificate) if args.certificate else None
     report = run_doctor(certificate_path=cert_path, model=args.model)
     print(json.dumps(report, ensure_ascii=True, allow_nan=False, indent=2))

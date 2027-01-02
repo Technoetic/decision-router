@@ -248,7 +248,7 @@ class RoutingTests(LocalCase):
         self.assertTrue(evidence.compare_inputs(context(HALF), context("Find an order"))["changed"]["catalog_digest"])
 
     def test_a_real_run_of_the_hook_file_answers(self):
-        settings = {"catalog": _tools(description=HALF), "catalog_digest": True}
+        settings = {"catalog": _tools(description=HALF), "catalog_digest": True, "ask_without_text": True}
         self.write(settings)
         event = {"hook_event_name": "UserPromptSubmit", "prompt": FIND, "session_id": "s", "cwd": str(self.root)}
         stdin, out = io.TextIOWrapper(io.BytesIO(json.dumps(event).encode("utf-8"))), io.TextIOWrapper(io.BytesIO())

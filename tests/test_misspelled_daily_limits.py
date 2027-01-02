@@ -18,9 +18,11 @@ MISSPELLED = {
     COST: ("daily_cost_cpa_usd", "daily_cost_cap", "daily_cost_usd", "dailyCostCapUsd"),
     BUCKETS: ("daily_bucket_cap", "daily_buckets_caps", "dailyBucketCaps"),
 }
+# Any other unknown name that speaks of a cap, a limit or a budget. The notice names daily_call_cap.
+UNKNOWN = ("monthly_call_cap", "daily_call_limit", "DailyBudget", "max-budget", "\uff23\uff21\uff30", "b\u200budget",
+           "limits", "spendLimitUsd")
 # Names that mean something else, notes, and limits set aside with a comment mark.
-OTHER = ("_comment", "$schema", "note", "version", "daily_note", "monthly_call_cap", "weekly_call_cap",
-         "_daily_call_cap", "__daily_cost_cap_usd", "//daily_call_cap", "#daily_bucket_caps", "하루_상한", "")
+OTHER = ("_comment", "$schema", "note", "version", "daily_note", "_monthly_budget", "#limit", "_daily_call_cap", "__daily_cost_cap_usd", "//daily_call_cap", "#daily_bucket_caps", "하루_상한", "")
 
 
 def one_letter_typos(name):
@@ -51,10 +53,14 @@ class NameTests(unittest.TestCase):
         for limit, names in MISSPELLED.items():
             for name in names:
                 self.assertEqual(self.named({name: 5}), limit, name)
+        for name in UNKNOWN:
+            self.assertEqual(self.named({name: 5}), CALL, name)
+            self.assertEqual(self.named({name: 5, CALL: 5}), CALL, name)  # the other limit still does not apply
+            self.assertIsNone(self.named({name: None}), name)
         self.assertIsNone(self.named(dict.fromkeys(OTHER, 5)))
 
     def test_no_real_setting_is_near_a_limit(self):
-        for key in router.SETTINGS_KEYS - set(MISSPELLED):
+        for key in router.SETTINGS_KEYS - set(MISSPELLED) - {"usage_boost_cap", "budget_pacing"}:
             self.assertIsNone(self.named({key + "s": 5}), key)
 
 

@@ -226,15 +226,17 @@ class CatalogDigestTests(LocalCase):
     def check(self, settings):
         return catalog.check_catalog_digest(settings)["changed"]
 
-    def test_without_a_catalog_the_built_in_one_counts_and_nothing_else(self):
-        built_in = catalog.catalog_digest({"catalog": catalog.BUILTIN})
-        self.assertEqual(catalog.catalog_digest({}), built_in)
-        self.assertNotEqual(catalog.catalog_digest({"catalog": []}), built_in)
+    def test_only_the_catalog_counts(self):
+        none = catalog.catalog_digest({"catalog": []})
+        self.assertEqual(catalog.catalog_digest({}), none)
+        named = catalog.catalog_digest({"catalog": "agentic-vault"})
+        self.assertEqual(named, catalog.catalog_digest({"catalog": catalog.AGENTIC_VAULT}))
+        self.assertNotEqual(named, none)
         others = {key: value for key, value in _every_setting().items() if key != "catalog"}
         self.assertGreater(len(others), 40)
         for key, value in {**others, "typo": {"name": "x", "description": "y"}, "note": '{"name": "note"}'}.items():
             with self.subTest(key=key):
-                self.assertEqual(catalog.catalog_digest({key: value}), built_in)
+                self.assertEqual(catalog.catalog_digest({key: value}), none)
                 self.assertEqual(catalog.catalog_digest({key: value, "catalog": _tools()}),
                                  catalog.catalog_digest({"catalog": _tools()}))
 

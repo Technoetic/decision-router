@@ -320,6 +320,7 @@ class NavigationTests(Isolated):
     def test_wire_query_and_host_visibility(self):
         captured = []
         settings = copy.deepcopy(self.settings)
+        settings["rerank_min_score"] = None  # the simulated scores are far below the default minimum
         settings["code_search"].update(current_revision="a"*40, indexed_revision="b"*40, dirty=False)
 
         def run(config):
