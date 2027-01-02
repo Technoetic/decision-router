@@ -10,6 +10,9 @@ module.exports = {
   versions: (read, all) => ({
     '.codex-plugin/plugin.json': version(read('.codex-plugin/plugin.json')),
     '.antigravity-plugin/plugin.json': version(read('.antigravity-plugin/plugin.json')),
+    // The main plugin has a folder of its own. The version file above belongs to the optional hook at the root.
+    ...Object.fromEntries(['.claude-plugin', '.codex-plugin', '.antigravity-plugin'].map(folder => `plugins/decision-router/${folder}/plugin.json`)
+      .map(name => [name, version(read(name))])),
     'decision_router/evidence.py': all('decision_router/evidence.py', /^RELEASE = "v(.+)"$/gm),
     'the first entry of CHANGELOG.md': read('CHANGELOG.md').match(/^## v(\S+)/m)?.[1],
     'README.md badge link': all('README.md', /releases\/tag\/v(\S+)"><img src="docs\/art\/release\.svg"/g),

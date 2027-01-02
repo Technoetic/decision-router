@@ -1,7 +1,7 @@
 {
-  "name": "decision-router",
-  "version": "0.33.0",
-  "description": "Route ordinary prompts across decision and tool-search models using one BizRouter API key and return routing context to the host.",
+  "name": "decision-router-hook",
+  "version": "0.34.0",
+  "description": "Optional hook: at each submission, ask a decision model about the text you marked with <route-input>.",
   "author": {
     "name": "Technoetic"
   },
@@ -10,8 +10,8 @@
   "license": "MIT",
   "hooks": "./.codex-plugin/hooks.json",
   "interface": {
-    "displayName": "Decision Router",
-    "shortDescription": "Route ordinary prompts to decision and tool-search models with one BizRouter API key.",
+    "displayName": "Decision Router Hook",
+    "shortDescription": "Ask a decision model about the text you marked, at each submission.",
     "developerName": "Technoetic",
     "category": "Productivity"
   }

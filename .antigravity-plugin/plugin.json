@@ -1,12 +1,12 @@
 {
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
-  "name": "decision-router",
-  "version": "0.33.0",
-  "description": "Route ordinary prompts across decision and tool-search models using one BizRouter API key and return routing context to the host.",
+  "name": "decision-router-hook",
+  "version": "0.34.0",
+  "description": "Optional hook: at each submission, ask a decision model about the text you marked with <route-input>.",
   "author": {
     "name": "Technoetic"
   },
   "homepage": "https://github.com/Technoetic/decision-router",
   "repository": "https://github.com/Technoetic/decision-router",
-  "displayName": "Decision Router"
+  "displayName": "Decision Router Hook"
 }

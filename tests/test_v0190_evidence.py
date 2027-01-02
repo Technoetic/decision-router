@@ -118,9 +118,10 @@ class BudgetTests(Isolated):
 class EvidenceTests(Isolated):
     def test_release_and_documented_examples(self):
         root = Path(ev.__file__).resolve().parents[1]
-        for host in (".claude-plugin", ".codex-plugin", ".antigravity-plugin"):
-            manifest = json.loads((root / host / "plugin.json").read_text(encoding="utf-8"))
-            self.assertEqual(evidence.RELEASE, "v" + manifest["version"])
+        for folder in (root, root / "plugins" / "decision-router"):
+            for host in (".claude-plugin", ".codex-plugin", ".antigravity-plugin"):
+                manifest = json.loads((folder / host / "plugin.json").read_text(encoding="utf-8"))
+                self.assertEqual(evidence.RELEASE, "v" + manifest["version"])
         examples = root / "eval"
         flags = self.cli("--compare-inputs", str(examples / "code-search.base.json"),
                          str(examples / "code-search.example.json"))["changed"]
