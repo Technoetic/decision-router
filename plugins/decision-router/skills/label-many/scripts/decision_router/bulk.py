@@ -32,6 +32,7 @@ MAX_LABELS = 40
 MAX_FILE = 200 * 1024 * 1024
 CALL_SECONDS = 20.0
 TRIES = 4
+PAUSE = 0.5  # Seconds before the second try; twice as long before each further one.
 MAX_WAIT = 60
 # Calls that fail in a row, with no answer yet, before the whole run moves to the other model.
 GIVE_UP_ON_MODEL = 5
@@ -531,7 +532,7 @@ def ask_all(job, texts, answers, *, workers=WORKERS, max_won=None, progress=None
                         return None, None
                     state["pause"] = max(state["pause"], time.monotonic() + wait + random.random())
             if error.code != "rate_limit":
-                halt.wait(0.5 * 2 ** attempt + random.random() / 2)
+                halt.wait(PAUSE * (2 ** attempt + random.random()))
         return None, error
 
     def work():
