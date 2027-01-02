@@ -47,7 +47,7 @@ SIGNALS = {
         ("발주", "(출|개|유)발주"),                                  # 개발 주기
         ("주문", "주문(을|를)? (외[우운웠워]|걸[었어])", "(음|거|입|광|민|우)주문", "(?<!어)제주문"),  # a spell; 입주 문의
         ("재고", "재고(해|하|할|한|용)", "재고의 여지",               # to reconsider, to measure
-         "(치수|온도|길이|체온|혈압|무게|키)(를|을)? 재고"),
+         "(치수|온도|길이|체온|혈압|무게|키)(를|을) 재고"),
         ("order", "in order", "in the (right|same|correct|wrong) order", "out of order",
          "(alphabetical|chronological|numerical|ascending|descending|reverse|random|sort) order",
          r"(?<!the\s)(?<!an\s)(?<!this\s)(?<!my\s)(?<!our\s)order by", "order of (magnitude|operations)"),
@@ -461,6 +461,10 @@ def marker_words() -> dict:
 
 def marker_requested(command: str, entry) -> bool:
     """True when this entry of SIGNALS stands in a casefolded command, rightly read and not refused."""
+    word = entry if isinstance(entry, str) else entry[0]
+    # Most words are absent. Their patterns need not be compiled.
+    if not all(part in command for part in word.split(" ") if part.isalpha()):
+        return False
     return any(match["word"] and not _is_negated(command, match.start(), match.end())
                for match in _marker_pattern(entry).finditer(command))
 

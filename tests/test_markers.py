@@ -460,7 +460,8 @@ class EverydaySentenceTests(unittest.TestCase):
         for text, group in (("바코드를 읽는 코드를 짜", CODE), ("노트북에서 노트를 열어", VAULT),
                             ("메모리 얘기를 메모해", VAULT), ("대회의실을 잡아", CALENDAR),
                             ("교통정보 말고 학교회의", CALENDAR), ("Place the order by Friday", ORDERS),
-                            ("공지문을 작성한 뒤 보내", DRAFT), ("오후회의", CALENDAR), ("어제주문", ORDERS)):
+                            ("공지문을 작성한 뒤 보내", DRAFT), ("오후회의", CALENDAR), ("어제주문", ORDERS),
+                            ("큰 치수 재고가 있어?", ORDERS)):
             self.assertIn(group, signals(text), text)
 
     def test_no_marker(self):

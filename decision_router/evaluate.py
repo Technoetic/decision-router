@@ -26,6 +26,9 @@ from .providers import EMBED, GEMINI, JEV, RERANK, WIZ
 
 DEFAULT_DATASET = Path(__file__).resolve().parents[1] / "eval" / "dataset.json"
 PERTURBATIONS = Path(__file__).resolve().parents[1] / "eval" / "perturbations.json"
+# Printed first in the offline report.
+OFFLINE_SCOPE = ("This offline run checks the local rules and the program's own steps with simulated answers. No model "
+                 "is asked. It says nothing about how often the models or the markers are right on real requests.")
 MAX_LIVE_REQUESTS = 20
 # Fixed seeds keep every resampled figure identical from run to run.
 BOOTSTRAP_SEED = 20261213
@@ -269,6 +272,39 @@ def _eval_intent_negation(cases: list[dict]) -> dict:
         "accuracy": round(passed / max(1, len(cases)), 4),
         "negation_false_positives": negation_fp,
         "failures": failures,
+    }
+
+
+def _eval_marker_words(cases: list[dict], no_marker: list[dict]) -> dict:
+    """Do the marker words and the examples cover each other?
+
+    Every word needs an example that loses its group without that word, so a deleted word fails that
+    example and a new word without an example is listed here. no_marker holds requests that use no
+    marker word at all. For them nothing may be found.
+    """
+    commands = [(inputs.normalize_for_scan(case["prompt"]).casefold(), case["must_include"]) for case in cases]
+    needed_by = {}
+    for group, entries in inputs.SIGNALS.items():
+        for command in [command for command, groups in commands if group in groups]:
+            found = [index for index, entry in enumerate(entries) if inputs.marker_requested(command, entry)]
+            if len(found) == 1:
+                needed_by[group, found[0]] = True
+    words = inputs.marker_words()
+    without = [{"group": group, "word": word} for group in words for index, word in enumerate(words[group])
+               if (group, index) not in needed_by]
+    unknown = sorted({group for _, groups in commands for group in groups} - set(words))
+    wrong = [{"id": case["id"], "got": sorted(found)} for case in no_marker
+             if (found := inputs.prepare(case["prompt"]).signals)]
+    return {
+        "scope": "Local word rules only. Shows that each marker word is needed by an example. It does not show how "
+                 "many real requests the markers read correctly.",
+        "groups": len(words),
+        "words": sum(map(len, words.values())),
+        "words_without_example": without,
+        "unknown_groups": unknown,
+        "no_marker_total": len(no_marker),
+        "no_marker_failures": wrong,
+        "all_pass": bool(no_marker) and not (without or unknown or wrong),
     }
 
 
@@ -1398,6 +1434,7 @@ def _eval_perturbations(path: Path = PERTURBATIONS) -> dict:
 def run_evaluation(dataset_path: Path = DEFAULT_DATASET) -> dict:
     data = json.loads(Path(dataset_path).read_text(encoding="utf-8"))
     intent = _eval_intent_negation(data["intent_negation"])
+    marker_words = _eval_marker_words(data["intent_negation"], data["no_marker"])
     privacy = _eval_privacy_unicode(data["privacy_unicode"])
     tools = _eval_tool_retrieval(data["tool_retrieval"])
     cal = _eval_calibration_cascade(data["calibration_cascade"])
@@ -1416,6 +1453,7 @@ def run_evaluation(dataset_path: Path = DEFAULT_DATASET) -> dict:
     simulation_pass = (
         intent["passed"] == intent["total"]
         and intent["negation_false_positives"] == 0
+        and marker_words["all_pass"]
         and privacy["passed"] == privacy["total"]
         and privacy["raw_leaks"] == 0
         and tools["hybrid_rrf_mrr_at_3"] > tools["dense_mrr_at_3"]
@@ -1436,6 +1474,7 @@ def run_evaluation(dataset_path: Path = DEFAULT_DATASET) -> dict:
     )
     return {
         "schema_version": data["schema_version"],
+        "scope": OFFLINE_SCOPE,
         "all_pass": simulation_pass and runtime["all_pass"] and shortlist["all_pass"],
         "runtime": runtime,
         "runtime_shortlist": shortlist,
@@ -1453,6 +1492,7 @@ def run_evaluation(dataset_path: Path = DEFAULT_DATASET) -> dict:
             "description_lint": "Hand-written regression wording. No claim about real attack detection rates.",
         },
         "intent_negation": intent,
+        "marker_words": marker_words,
         "privacy_unicode": privacy,
         "tool_retrieval": tools,
         "calibration_cascade": cal,
