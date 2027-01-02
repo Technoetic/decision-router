@@ -4,7 +4,8 @@
   python eval/label-many/measure.py ask heads      ask again about one set (needs BIZROUTER_API_KEY) and count
 
 Sets: heads (1,000 Korean news headlines, 7 sections), movies (1,000 Korean film reviews), bank (400 English
-questions to a bank, 10 topics) and the made-up sets shop, bugs, safety and feedback (100 texts each). The three
+questions to a bank, 10 topics) and the made-up sets shop, bugs, safety and feedback (100 texts each). `count` also
+counts two cheap chat models that were asked about the first 500 headlines and reviews, 50 in one request. The three
 public sets are downloaded and are not part of this repository: KLUE-YNAT v1.1 dev (CC BY-SA 4.0), the test part
 of NSMC (CC0) and the test part of Banking77 (PolyAI, CC BY 4.0). Which rows were drawn from the first two follows
 from the hash of their ids, see draw(). Of Banking77, all test questions of 10 topics drawn with a fixed seed.
@@ -76,6 +77,15 @@ def count(name, rows, answers):
     return line + (f"; where all three people agreed {len(agree & right)} of {len(agree)}" if agree else "")
 
 
+def beside(name, rows, answers):
+    """The rows that chat models were asked about too: <set>-chat.csv has one column for each model."""
+    chat, right = read(HERE / f"{name}-chat.csv"), {r["id"]: r["label"] for r in rows}
+    good = {"label-many": sum(answers[i]["label"] == right[i] for i in chat)}
+    for model in [column for column in next(iter(chat.values())) if column != "id"]:
+        good[model] = sum(row[model] == right[i] for i, row in chat.items())
+    return f"  the first {len(chat)}: " + ", ".join(f"{who} {n}" for who, n in good.items()) + " right"
+
+
 def ask(name, rows):
     with tempfile.TemporaryDirectory() as folder:
         with open(Path(folder) / "items.csv", "w", encoding="utf-8", newline="") as file:
@@ -90,7 +100,10 @@ def ask(name, rows):
 def main(args):
     if args == ["count"]:
         for name in SETS:
-            print(count(name, rows_of(name), read(HERE / f"{name}-answers.csv")))
+            rows, answers = rows_of(name), read(HERE / f"{name}-answers.csv")
+            print(count(name, rows, answers))
+            if (HERE / f"{name}-chat.csv").exists():
+                print(beside(name, rows, answers))
     elif len(args) == 2 and args[0] == "ask" and args[1] in SETS:
         rows = rows_of(args[1])
         print(count(args[1], rows, ask(args[1], rows)))
