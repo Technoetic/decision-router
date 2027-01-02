@@ -4,6 +4,16 @@ Release notes for each version live in [`docs/releases/`](docs/releases/).
 This file is an index; the linked note is the record of what changed, what
 was verified, and what the limits are.
 
+## v0.34.0
+
+- New skill `label-many` in `decision-router`: label a file of many short texts with cheap decision models, several at a time, and mark the rows they are not sure about. Nothing is sent without `--send`.
+- The automatic hook left `decision-router` and is the separate plugin `decision-router-hook`. By default it asks a model only about text wrapped in `<route-input>`, and only when `allow_selected_text` is on. `"ask_without_text": true` restores the old default.
+- Hook fixes: starts without a shell on Claude Code, ends at once on turns a program started, no `clarify` advice, notices in Korean or English once per session, intent markers that misread ordinary words, more forms of passwords and codes held back, misspelled limits stop sending.
+- The four agentic-vault commands are no longer in the default tool list; `"catalog": "agentic-vault"` adds them.
+- Removed: `decision_basis_record`, `assess_operational_reliability`, `OnlineConformalAbstainer`, `conformal_tool_cutoff`, `select_diverse_tools`, `pseudoinverse_slate_ope`, `cascade_dr_ranking_ope`, `distributional_slate_summary`, which neither the hook nor a command reached.
+- `SECURITY.md`, private vulnerability reporting, an English README, and tests on macOS and Python 3.15.
+- [Release notes](docs/releases/v0.34.0.md)
+
 ## v0.33.0
 
 - Add opt-in compound tool coverage preservation, offline incomplete judgment audit and evidence-bound fixed/finite-look review validation. Default routing and locked spec unchanged.

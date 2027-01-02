@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="362" viewBox="0 0 640 362" role="img" aria-labelledby="t" font-family="'Segoe UI','Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif">
+<title id="t">뉴스 제목 1,000건을 7개 섹션으로: 41초, 8.1원. 확신한 599건 가운데 563건이 맞고 36건이 틀렸다. 사람이 볼 401건은 255건이 맞고 146건이 틀렸다. 영화평 1,000건을 긍정·부정으로: 35초, 3.5원. 확신한 814건 가운데 785건이 맞고 29건이 틀렸다. 사람이 볼 186건은 125건이 맞고 61건이 틀렸다.</title>
+<rect x=".5" y=".5" width="639" height="361" rx="10" fill="#ffffff" stroke="#d0d7de"/>
+<text x="24" y="38" font-size="20" font-weight="700" text-anchor="start" fill="#1f2328">짧은 글을 한꺼번에 나누고, 사람이 볼 행을 골라 줍니다</text>
+<text x="24" y="63" font-size="15" font-weight="400" text-anchor="start" fill="#59636e">도구를 고칠 때 보지 않은 글로 2027-01-02에 한 번 잰 값</text>
+<text x="24" y="100" font-size="17" font-weight="700" text-anchor="start" fill="#1f2328">뉴스 제목 1,000건을 7개 섹션으로</text>
+<text x="616" y="100" font-size="16" font-weight="600" text-anchor="end" fill="#1f2328">41초 · 8.1원</text>
+<rect x="24.0" y="138" width="326.8" height="28" rx="2" fill="#2a78d6"/>
+<text x="187.396" y="184" font-size="15" font-weight="600" text-anchor="middle" fill="#1f2328">563</text>
+<rect x="352.8" y="138" width="21.0" height="28" rx="2" fill="#cf222e"/>
+<text x="363.304" y="184" font-size="15" font-weight="600" text-anchor="middle" fill="#1f2328">36</text>
+<text x="24" y="128" font-size="15" font-weight="400" text-anchor="start" fill="#59636e">확신한 599건</text>
+<text x="616" y="128" font-size="15" font-weight="400" text-anchor="end" fill="#59636e">사람이 볼 401건</text>
+<rect x="381.8" y="138" width="146.9" height="28" rx="2" fill="#afb8c1"/>
+<text x="455.276" y="184" font-size="15" font-weight="600" text-anchor="middle" fill="#1f2328">255</text>
+<rect x="530.7" y="138" width="85.3" height="28" rx="2" fill="#6e7781"/>
+<text x="573.368" y="184" font-size="15" font-weight="600" text-anchor="middle" fill="#1f2328">146</text>
+<text x="24" y="222" font-size="17" font-weight="700" text-anchor="start" fill="#1f2328">영화평 1,000건을 긍정·부정으로</text>
+<text x="616" y="222" font-size="16" font-weight="600" text-anchor="end" fill="#1f2328">35초 · 3.5원</text>
+<rect x="24.0" y="260" width="456.4" height="28" rx="2" fill="#2a78d6"/>
+<text x="252.22" y="306" font-size="15" font-weight="600" text-anchor="middle" fill="#1f2328">785</text>
+<rect x="482.4" y="260" width="16.9" height="28" rx="2" fill="#cf222e"/>
+<text x="490.908" y="306" font-size="15" font-weight="600" text-anchor="middle" fill="#1f2328">29</text>
+<text x="24" y="250" font-size="15" font-weight="400" text-anchor="start" fill="#59636e">확신한 814건</text>
+<text x="616" y="250" font-size="15" font-weight="400" text-anchor="end" fill="#59636e">사람이 볼 186건</text>
+<rect x="507.4" y="260" width="71.0" height="28" rx="2" fill="#afb8c1"/>
+<text x="542.876" y="306" font-size="15" font-weight="600" text-anchor="middle" fill="#1f2328">125</text>
+<rect x="580.4" y="260" width="35.6" height="28" rx="2" fill="#6e7781"/>
+<text x="598.188" y="306" font-size="15" font-weight="600" text-anchor="middle" fill="#1f2328">61</text>
+<rect x="24" y="329" width="12" height="12" rx="2" fill="#2a78d6"/>
+<text x="42" y="340" font-size="15" font-weight="400" text-anchor="start" fill="#59636e">확신, 맞음</text>
+<rect x="172" y="329" width="12" height="12" rx="2" fill="#cf222e"/>
+<text x="190" y="340" font-size="15" font-weight="400" text-anchor="start" fill="#59636e">확신, 틀림</text>
+<rect x="320" y="329" width="12" height="12" rx="2" fill="#afb8c1"/>
+<text x="338" y="340" font-size="15" font-weight="400" text-anchor="start" fill="#59636e">볼 차례, 맞음</text>
+<rect x="468" y="329" width="12" height="12" rx="2" fill="#6e7781"/>
+<text x="486" y="340" font-size="15" font-weight="400" text-anchor="start" fill="#59636e">볼 차례, 틀림</text>
+</svg>
