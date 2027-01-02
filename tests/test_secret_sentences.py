@@ -92,7 +92,7 @@ TALKS = (
     # "로" and "에" behind the word
     "비밀번호 1234 같은 쉬운 건 막아 주세요", "생일을 비밀번호로 쓰고 있어요", "1234를 비밀번호로 쓰지 마세요", "I use my birthday as my password",
     "1234를 비밀번호로 쓰면 안 되나요", "1234를 비밀번호로 설정할 수 있나요", "1234를 비밀번호로 쓰는 사람이 많아요", "never use 1234 as your password",
-    "비밀번호에 1234 같은 연속 숫자는 안 된대요", "You should not use 1234 as the admin password",
+    "비밀번호에 1234 같은 연속 숫자는 안 된대요", "You should not use 1234 as the admin password", "never ever use 1234 as your password",
     "kim1234 비밀번호 까먹었어요", "인증번호 보내 주세요", "OTP 번호 입력이 안 돼요", "This is your one-time password", "비밀번호 404 오류", "비밀번호를 기존 것에서 바꾸고 싶어요",
     "비밀번호로 로그인했어요", "비밀번호에 8자 넣었어요", "인증번호로 3번 시도했어요", "OTP로 1000만원까지 이체돼요", "인증번호에 30초 걸려요",
     "비밀번호에는 대문자가 들어가야 하나요", "비밀번호에는 8자 이상 필요해요", "비밀번호만 3번 틀렸어요", "비밀번호란에 아무것도 안 써져요", "비밀번호로는 2026년부터 못 들어가요",
@@ -140,7 +140,7 @@ GIVES = (
     "비번 rainbow|7 같이 너무 많이 썼나 봐요", "비밀번호는 rainbow|7 같이 쉬운 걸로 했더니 해킹당했어요", "인증번호 48|2913 같이 너무 길어요",
     # in front of the word, or behind a promise to send it
     "rainbow|7 비번입니다", "48|21 비번이에요", "12|34를 비밀번호로 쓰고 있어요", "12|34를 비밀번호로 설정해 주세요", "rainbow|7을 비밀번호로 쓰는데 안 돼요", "I use rainbow|7 as my password", "48|2913 is your one-time password",
-    "I can not use rainbow|7 is my password",
+    "I can not use rainbow|7 is my password", "I can't use rainbow|7 as my password", "인증번호 48|2913 시간 초과래요",
     "48|2913 OTP 번호입니다", "48|2913 was my verification code", "인증번호 문자 48|2913", "인증번호 알려드릴게요 48|2913", "인증 코드: K7X2PQ|9R3T",
     # an account together with its password
     "아이디 admin 비번 admin", "공용 계정 admin / Welcome|123 으로 로그인", "ID: kim / PW: 12|34", "아이디/비번 admin/admin",

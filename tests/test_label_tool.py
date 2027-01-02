@@ -965,12 +965,15 @@ class EditedCopy(Tool):
                     self.assertEqual(({r["text"]: r["label"] for r in self.sheet() if r["status"] == "corrected"}, code), (want, 0), said)
 
     def test_a_typed_question_mark_is_not_taken_for_a_lost_sign(self):
-        """왔나요? stands in a CP949 copy for itself and for 왔나요 with an emoji. Excel also writes cafe for café."""
+        """왔나요? stands in a CP949 copy for itself and for 왔나요 with an emoji. Excel also writes cafe for café and a backslash for ₩."""
         sign = "왔나요\U0001f44d"
         for name, header, rows, as_excel, want in (
             ("by its number", ["text"], [["왔나요?"], [sign]], {}, {sign: "반품"}),
             ("its name was changed", ["id", "text"], [["01", "왔나요?"], ["02", sign]], {"id": "2"}, None),
-            ("é became e", ["text"], [["cafe 예약"], ["caf\u00e9 예약"]], {"text": "cafe 예약"}, None),
+            ("é became e", ["text"], [["cafe 예약"], ["caf\u00e9 예약"]], {"text": "cafe 예약"}, {"caf\u00e9 예약": "반품"}),
+            ("é became e, its name was changed", ["id", "text"], [["01", "cafe 예약"], ["02", "caf\u00e9 예약"]], {"id": "2", "text": "cafe 예약"}, None),
+            ("₩ became a backslash", ["text"], [["\\5000 환불"], ["₩5000 환불"]], {"text": "\\5000 환불"}, {"₩5000 환불": "반품"}),
+            ("a no-break space became ?", ["text"], [["네\U0001f44d감사"], ["네\u00a0감사"]], {}, {"네\u00a0감사": "반품"}),
         ):
             with self.subTest(name):
                 for path in self.at.glob("out.csv*"):

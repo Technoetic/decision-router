@@ -231,8 +231,16 @@ def _marked(text):
 
 
 def _spoilt(text):
-    """A text as Excel leaves it in a CP949 file: ? for emoji and other signs. One sign may become one ? or more."""
-    return _marked(_plain(text).encode("cp949", "replace").decode("cp949"))
+    """What a CP949 file holds of a text: ? for emoji and other signs that CP949 lacks. One sign may become one ? or more."""
+    return _marked(nfc(text).encode("cp949", "replace").decode("cp949"))
+
+
+_NEARLY = str.maketrans("₩©«»¢£¥¬µ", "\\ⓒ≪≫￠￡￥￢μ")
+
+
+def _as_excel(text):
+    """The same as Excel writes it: a sign nearly like it where CP949 has one, as e for é or a backslash for ₩."""
+    return _spoilt(re.sub("[\u0300-\u036f]", "", unicodedata.normalize("NFD", text)).translate(_NEARLY))
 
 
 def _mark(text):
@@ -242,13 +250,10 @@ def _mark(text):
 def _signs(text):
     """What a CP949 file may hold of a text, in hashes: {(what is left of it there, the text itself, 1 if signs were lost)}.
 
-    A sign that CP949 lacks becomes ?, and Excel writes e for é. So a typed ? may look like a lost sign.
+    By these a typed ? is not taken for a lost sign.
     """
-    left, whole = _spoilt(text), _mark(_plain(text))
-    if left == _marked(text):
-        return {(_mark(left), whole, 0)}
-    bare = re.sub("[\u0300-\u036f]", "", unicodedata.normalize("NFD", text))
-    return {(_mark(left), whole, 1), (_mark(_spoilt(bare)), whole, 1)}
+    lost = int(_spoilt(text) != _marked(text))
+    return {(_mark(form(text)), _mark(_plain(text)), lost) for form in ((_spoilt, _as_excel) if lost else (_marked,))}
 
 
 def _places(texts, form=_plain):
@@ -724,12 +729,15 @@ class Answers:
         still = all(order and (order[0] == now or here and order[1] != like) for order in self.orders)
         firm = text not in columns or self.head.get("named") or still
         # A text of a CP949 copy may stand for every text, also one that has left the file, of which the same is left there.
-        forms, lossy = {}, set()
-        for left, whole, lost in self.signs.union(*(_signs(line[text]) for line in lines)):
+        forms, lossy, rows_like, present = {}, set(), {}, [_signs(line[text]) for line in lines]
+        for left, whole, lost in self.signs.union(*present):
             forms.setdefault(left, set()).add(whole)
             lossy.update([left] if lost else [])
+        for n, signs in enumerate(present):
+            for left in {left for left, *_ in signs}:
+                rows_like.setdefault(left, []).append(n)
         spoilt = all(_spoilt(row[text]) == _marked(row[text]) for row in cells)
-        ways = ((_plain, _plain, True), (_marked, _spoilt, True), (_plain, _plain, False), (_marked, _spoilt, False))
+        ways = ((_plain, _plain, True), (_marked, _spoilt, True), (_marked, _as_excel, True), (_plain, _plain, False), (_marked, _spoilt, False))
         for form, kept, by_name in ways if text in columns else ():
             if form is _marked and not (spoilt and (firm if by_name else None not in self.orders)):
                 continue
@@ -747,6 +755,9 @@ class Answers:
                     found[i] = n
             taken = set(found.values())
             ours, theirs = [n for n in ours if n not in taken], [i for i in theirs if i not in found]
+        # The one label that all rows have which a text may stand for, when no line of the copy is known to be one of them.
+        agreed = {left: {nfc(lines[n][self.head["own"]["label"]]) for n in alike} for left, alike in rows_like.items()
+                  if not any(n in found.values() for n in alike)}
         wanted = []
         for i, ((number, _), row) in enumerate(zip(copy, cells)):
             n, its_name, its_label = found.get(i), row[name].strip(), row[label].strip()
@@ -754,10 +765,9 @@ class Answers:
             if n is None and by_name is not None and firm and (
                     text not in columns or nfc(its_label) == nfc(lines[by_name][self.head["own"]["label"]])):
                 n = by_name  # Without a text the name has to do. A text that Excel has spoilt does no harm where the label is the same.
-            if n is None and its_label and text in columns:  # Nor does it where all rows that it may be have this label already.
-                alike = [m for m, line in enumerate(lines) if _spoilt(line[text]) == _marked(row[text])]
-                if alike and all(m not in taken and nfc(lines[m][self.head["own"]["label"]]) == nfc(its_label) for m in alike):
-                    n = alike[0]
+            left = _mark(_marked(row[text]))
+            if n is None and its_label and text in columns and agreed.get(left) == {nfc(its_label)}:
+                n = rows_like[left][0]  # Nor does it where all rows that it may be have this label already.
             if its_label:
                 wanted.append((f"Line {number} of {path.name}: ", its_name, its_label, n))
         return wanted

@@ -224,7 +224,7 @@ _CHANGED = re.compile(r"[" + _QUOTE + r"]?\s?(?:으로|로)\s?(?:(?:다시|새�
 _COUNTER = r"(?:글?자|번|회|개|가지|종|일|주간|달|년|월|시간?|분|초|단계|차|명|건|[억천만]|원|인[당분용]|위|배|줄|대|점|층|장|쪽|호|살|세|%)"
 _COUNTED = re.compile(
     r"[-+~]?\d*" + _COUNTER + r"(?!요)"
-    r"|\s" + _COUNTER + r"(?:리|째|간|[은는이가을를로에의도만씩]|으로|이상|이하|까지|부터|정도|쯤){0,2}(?![가-힣])"
+    r"|\s(?!시간\s?(?:초과|만료|제한))" + _COUNTER + r"(?:리|째|간|[은는이가을를로에의도만씩]|으로|이상|이하|까지|부터|정도|쯤){0,2}(?![가-힣])"
     r"|[-+~]?\d*[- ]?(?:bits?|bytes?|steps?|char\w*|digits?|letters?|words?|days?|weeks?|months?|years?|hours?|min\w*|sec\w*|ms|times?"
     r"|tries|attempts?|users?|factors?|million|billion|percent|th|[kmg]b?|px)(?![a-z])", re.I)
 # An example is no value: "1234 같은 쉬운 비밀번호". A word like 오류 behind it changes nothing: "rainbow7 오류 나요".
@@ -373,7 +373,7 @@ _CHANGE_BEFORE = re.compile(r"(?:chang|set|updat|switch)\w*\s(?:\w+\s){0,3}$", r
 _VALUE_BEFORE = re.compile(
     r"(?<![!-~])(?P<value>[!-~]{4,64})"
     r"(?:\s?[가이은는]\s(?:\S{1,8}\s)?|\s(?:is|was|as)\s(?:my|our|the|your)\s(?:[\w-]+\s){0,2})$", re.I)
-_NOT_AS = re.compile(r"(?:never|not|n['’]t)\suse\s[!-~]{4,64}\sas\s(?:my|our|the|your)\s(?:[\w-]+\s){0,2}$", re.I)
+_NOT_AS = re.compile(r"(?:never|not|n['’]t)\s(?:ever\s)?use\s[!-~]{4,64}\sas\s(?:the|your)\s(?:[\w-]+\s){0,2}$", re.I)
 # "rainbow7 비번입니다", "1234를 비밀번호로 쓰고 있어요"
 _VALUE_BARE = re.compile(r"(?<![!-~])(?P<value>[!-~]{4,64})\s$")
 _VALUE_USED = re.compile(r"(?<![!-~])(?P<value>[!-~]{4,64})\s?[을를]\s$")
