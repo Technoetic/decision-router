@@ -18,12 +18,16 @@ from .host import RETENTION_SECONDS, _is_link_or_reparse, _is_real_dir, _lstat_o
 from .inputs import contains_private, normalize_for_scan, private_tool_name
 
 
-BUILTIN = [
+# The four agentic-vault commands. Without a catalog in the settings there is no tool search;
+# "catalog": "agentic-vault" loads these.
+AGENTIC_VAULT_NAME = "agentic-vault"
+AGENTIC_VAULT = [
     {"name": "vault-recall", "description": "Search vault notes and identify source paths and evidence."},
     {"name": "vault-ingest", "description": "Integrate one source into permanent knowledge notes."},
     {"name": "vault-process-inbox", "description": "Process the inbox queue into permanent knowledge notes."},
     {"name": "vault-trace", "description": "Trace a topic over time in the vault."},
 ]
+BUILTIN = AGENTIC_VAULT  # the name that evaluate.py reads
 IDENTIFIER = re.compile(r"^[A-Za-z0-9가-힣][A-Za-z0-9가-힣_.:/-]{0,63}$")
 # IDENTIFIER in words, for settings errors.
 NAME_RULE = "1-64 ASCII letters, digits, Hangul syllables or _.:/- (first character not one of _.:/-)"
@@ -79,7 +83,7 @@ _CONFIG_RANGE = f"a UTF-8 JSON object of at most {MAX_CONFIG_BYTES} bytes"
 _HALF_PAIR = re.compile(r"(\\\\|\\u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2})"
                         r"|\\u[dD][89a-fA-F][0-9a-fA-F]{2}")
 # Never name the entry: a catalog entry is rejected exactly when private text is found in it.
-_ENTRY_RANGE = (f"a list of at most {MAX_ENTRIES} objects with unique names of {NAME_RULE} "
+_ENTRY_RANGE = (f'"{AGENTIC_VAULT_NAME}" or a list of at most {MAX_ENTRIES} objects with unique names of {NAME_RULE} '
                 "and descriptions of 1-500 characters, with no private or hidden text")
 _EXAMPLES_RANGE = (f"a list of at most {MAX_EXAMPLES} strings of 1-{MAX_EXAMPLE_LEN} characters, "
                    "with no private or hidden text")
@@ -159,6 +163,11 @@ def _resolve_config_path():
         if _path_exists_lstat(legacy):
             return legacy
     return primary
+
+
+def settings_place() -> str:
+    """Where the settings file is or would be, to name it to the person."""
+    return str(_resolve_config_path() or Path.home() / ".decision-router" / "config.json")
 
 
 def _unread_settings() -> bool:
@@ -331,9 +340,15 @@ def skipped_text(skipped) -> str:
     return text + (f" and {more} more" if more > 0 else "")
 
 
+def raw_entries(settings):
+    """The catalog as written, the named list of entries, or none."""
+    raw = settings.get("catalog", [])
+    return AGENTIC_VAULT if raw == AGENTIC_VAULT_NAME else raw
+
+
 def entries_with_examples(settings):
     """Validate catalog entries and return (canonical_records, examples_by_name)."""
-    raw = settings.get("catalog", BUILTIN)
+    raw = raw_entries(settings)
     if not isinstance(raw, list) or len(raw) > MAX_ENTRIES:
         raise SettingError("catalog", _ENTRY_RANGE)
     records = {}
@@ -871,14 +886,13 @@ def familiarity_thresholds(doc_vectors: list[list[float]], *, k: int = 5) -> dic
 def catalog_digest(settings: dict) -> str:
     """SHA-256 over the catalog's names, descriptions and schemas, for host prompt-cache diagnostics.
 
-    Settings without a `catalog` route with the built-in one, so that is what is
-    hashed. No other setting takes part.
+    No other setting takes part.
 
     Report-only: this digest is never mixed into _key/_tdwa_key embedding cache
     keys, so a description edit still invalidates only that entry's vector.
     """
     items = []
-    for entry in settings.get("catalog", BUILTIN):
+    for entry in raw_entries(settings):
         row = {"name": entry.get("name"), "description": entry.get("description")}
         for key in SCHEMA_KEYS:
             if key in entry:

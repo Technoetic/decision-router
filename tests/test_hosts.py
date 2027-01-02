@@ -173,6 +173,7 @@ class HostHooks(unittest.TestCase):
                     self.assertNotIn("errorMessage", result["injectSteps"][0])
                 else:
                     notice = result["systemMessage"]
+                    self.assertNotIn("hookSpecificOutput", result)  # a failure is not for the model
                     self.assertNotIn("decision", result)
                     self.assertNotEqual(result.get("continue"), False)
                 self.assertIn("timed out", notice)
@@ -211,7 +212,9 @@ class HostHooks(unittest.TestCase):
         for host in ("codex", "claude"):
             payload = submit(host)
             del payload["session_id"]
-            self.assertTrue(handle(host, payload, self.route)["systemMessage"])
+            result = handle(host, payload, self.route)
+            self.assertEqual(result["hookSpecificOutput"]["additionalContext"], "RESULT-PRIVATE")
+            self.assertNotIn("systemMessage", result)  # nothing for the person to do about it
         first = invocation(0, 2)
         del first["conversationId"]
         notice = handle("agy", first, self.route)["injectSteps"][0]["systemMessage"]["systemMessage"]
@@ -237,9 +240,11 @@ class HostHooks(unittest.TestCase):
         hostile.mkdir()
         (hostile / "sitecustomize.py").write_text("print('PYTHONPATH-INJECTION')", encoding="ascii")
         env = dict(os.environ, TYPESAFE_API_KEY="", BIZROUTER_API_KEY="", PYTHONPATH=str(hostile),
-                   DR_CONFIG=str(Path(self.temp.name) / "no-config.json"))
+                   DR_CONFIG=str(Path(self.temp.name) / "config.json"))
+        Path(env["DR_CONFIG"]).write_text('{"allow_selected_text": true}', encoding="utf-8")
         for host in ("claude", "codex", "agy"):
             payload = invocation(0, 1) if host == "agy" else submit(host)
+            payload["lastUserInput" if host == "agy" else "prompt"] += " <route-input>요약할 글</route-input>"
             proc = subprocess.run([sys.executable, "-I", str(ROOT / "hook.py"), host],
                                   input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
                                   cwd=hostile, capture_output=True, env=env)
@@ -248,7 +253,8 @@ class HostHooks(unittest.TestCase):
             self.assertNotIn(b"PYTHONPATH-INJECTION", proc.stdout + proc.stderr)
             notice = (result["injectSteps"][0]["systemMessage"]["systemMessage"] if host == "agy"
                       else result["systemMessage"])
-            self.assertIn("missing_api_key", notice)
+            self.assertIn("BIZROUTER_API_KEY", notice)
+            self.assertNotIn("PRIVATE", notice)
 
     def test_cli_malformed_json_is_nonblocking_and_valid_json(self):
         for host in ("claude", "codex", "agy"):

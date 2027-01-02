@@ -5,8 +5,14 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python -I -B \"${CLAUDE_PLUGIN_ROOT}/hook.py\" claude",
-            "timeout": 20
+            "command": "python",
+            "args": [
+              "-I",
+              "-B",
+              "${CLAUDE_PLUGIN_ROOT}/hook.py",
+              "claude"
+            ],
+            "timeout": 15
           }
         ]
       }

@@ -75,7 +75,7 @@ def _every_setting():
     models = ["typesafe/jev-latest", "google/gemini-decision-1", "perplexity/pplx-decider-v1.3"]
     priced = [*models, "bizrouter/wiz", "bizrouter/opentoolsearch-embed-0.6b", "bizrouter/opentoolsearch-rerank-0.6b"]
     return {
-        "allow_selected_text": True, "bandit": {"enabled": True},
+        "allow_selected_text": True, "ask_without_text": True, "bandit": {"enabled": True},
         "boundaries": {"enabled": True, "path": "boundaries.toml"}, "budget_pacing": {"enabled": True},
         "calibration": {"quality_dial": "quality"},
         "catalog": [{"name": "orders.find", "description": "Find an order", "examples": ["find order"]},

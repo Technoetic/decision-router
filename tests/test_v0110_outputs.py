@@ -570,14 +570,15 @@ class ToolFootnoteTests(unittest.TestCase):
         items, end = json.JSONDecoder().raw_decode(message, start)
         self.assertEqual([item["name"] for item in items], ["orders.lookup", "calendar.list", "notes.search"])
         self.assertEqual(message[end:], " Shown 3 of 3 kept after rerank (cap rerank_max_results=5); shortlist 3 of "
-                         "3 catalog entries (3 of 25 slots filled); no score cutoff set. Order: reranker score after "
+                         "3 catalog entries (3 of 25 slots filled); pruned 0 below rerank_min_score=0.2. Order: reranker score after "
                          "the RRF(dense, BM25, k=60) shortlist; scores compare only within this list; "
                          "not a probability.")
 
     def test_counts_for_gap_pruning_cap_and_min_score(self):
         self.assertEqual(footnote(self.detail("tool_gap_and_cap")),
                          " Shown 1 of 2 kept after rerank (cap rerank_max_results=1); shortlist 3 of 3 catalog entries "
-                         "(3 of 25 slots filled); pruned 1 below rerank_min_gap_ratio=0.9 of the best score. Order: "
+                         "(3 of 25 slots filled); pruned 1 below rerank_min_score=0.2 and 0 below rerank_min_gap_ratio=0.9 of the "
+                         "best score. Order: "
                          "reranker score after the RRF(dense, BM25, k=60) shortlist; scores compare only within this "
                          "list; not a probability.")
         self.assertIn("Shown 1 of 1 kept after rerank (cap rerank_max_results=5); shortlist 3 of 3 catalog entries "
@@ -598,9 +599,9 @@ class ToolFootnoteTests(unittest.TestCase):
                       "not a probability.", self.detail("tool_search_convex"))
         self.assertIn("Order: reranker score after the dense-only shortlist;", self.detail("tool_search_dense_only"))
         self.assertIn("Shown 2 of 2 kept after rerank (cap rerank_max_results=5); 2 candidates named in the request; "
-                      "no score cutoff set. Order: reranker score over the candidates named in the request;",
+                      "pruned 0 below rerank_min_score=0.2. Order: reranker score over the candidates named in the request;",
                       self.detail("tool_rerank_named"))
-        self.assertIn("the whole catalog of 3 entries; no score cutoff set. Order: reranker score over the whole "
+        self.assertIn("the whole catalog of 3 entries; pruned 0 below rerank_min_score=0.2. Order: reranker score over the whole "
                       "catalog;", self.detail("tool_rerank_catalog"))
 
     def test_unranked_lists_say_so(self):
@@ -622,9 +623,13 @@ class ToolFootnoteTests(unittest.TestCase):
 
     def test_all_slots_filled_with_a_large_catalog(self):
         big = [{"name": f"tool.n{i:02d}", "description": f"Search orders variant {i}."} for i in range(30)]
-        message = run_scenario({"catalog": big, "report_detail": True}, "find a tool to search orders")[0]
+        message = run_scenario({"catalog": big, "report_detail": True, "rerank_min_score": None},
+                               "find a tool to search orders")[0]
         self.assertIn("Shown 5 of 25 kept after rerank (cap rerank_max_results=5); shortlist 25 of 30 catalog "
                       "entries (all 25 slots filled); no score cutoff set.", message)
+        # The default minimum leaves out what the reranker rates low.
+        message = run_scenario({"catalog": big, "report_detail": True}, "find a tool to search orders")[0]
+        self.assertRegex(message, r"pruned [1-9][0-9]* below rerank_min_score=0\.2\.")
 
     def test_shortlist_size_matches_retrieval(self):
         class Vectors:

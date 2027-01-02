@@ -198,8 +198,6 @@ class DefaultOutputSnapshotTests(_Wire):
                                 "systemMessage": "Decision Router failed: " + JEV
                                 + " (timeout, after_send). Recovered with " + GEMINI + "."},
             ("transport", "transport"): {
-                "hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
-                                       "additionalContext": V080["total_failure"][3]},
                 "systemMessage": V080["total_failure"][3]},
         }
         for turn, (answers, output) in enumerate(expected.items()):

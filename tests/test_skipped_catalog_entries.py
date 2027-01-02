@@ -132,7 +132,7 @@ class CapTests(_Wire):
         self.settings = {"catalog": [bad for _, bad in BAD]}
         outcome = self.submit(0.95)
         for name in ("claude", "codex", "agy"):
-            shown = json.dumps(host.output(name, outcome.message, outcome.failed, outcome.notice))
+            shown = json.dumps(host.output(name, outcome.message, outcome.notice))
             self.assertIn("1 (entry), 2 (name), 3 (name), 4 (name), 5 (description) and 3 more", shown)
             for text in ("zzmark", "zzowner", SECRET, "calendar"):
                 self.assertNotIn(text, shown)

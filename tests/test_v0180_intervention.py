@@ -208,6 +208,7 @@ class InterventionRouterTests(_RouterHarness):
 
     def test_request_that_failed_can_be_sent_again(self):
         prompt = "사과 메일 초안 써 줘"
+        self.settings["catalog"] = "agentic-vault"
         self.confidence, self.failing = 0.4, (providers.GEMINI,)
         for _ in range(2):  # The review fails after the first model answered.
             outcome = router.route(prompt, session="A")

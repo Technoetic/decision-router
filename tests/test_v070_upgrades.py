@@ -174,7 +174,14 @@ class _Wire(unittest.TestCase):
 
 
 class FirstAttemptSliceTests(_Wire):
-    def test_default_gives_the_first_model_the_whole_budget(self):
+    def test_default_leaves_time_for_a_second_model(self):
+        self.submit("timeout", 0.95)
+        self.assertEqual(self.calls, [JEV, GEMINI])
+        self.assertLess(self.left[0], 3.501)
+        self.assertGreater(self.deadlines[1] - self.started, 5.5)
+
+    def test_null_gives_the_first_model_the_whole_budget(self):
+        self.config["first_attempt_seconds"] = None
         self.submit(0.95)
         self.assertEqual(self.calls, [JEV])
         self.assertGreater(self.deadlines[0] - self.started, 5.5)
@@ -198,7 +205,7 @@ class FirstAttemptSliceTests(_Wire):
         self.submit(0.95)
         self.assertGreater(self.deadlines[0] - self.started, 5.5)
         # An open circuit on the only fallback also leaves nothing to save time for.
-        self.config = {"first_attempt_seconds": 2.0, "fallback_models": [GEMINI]}
+        self.config = {"first_attempt_seconds": 2.0, "fallback_models": [GEMINI], "circuit_failure_threshold": 1}
         with patch.object(cache, "circuit_is_open", return_value=True):
             self.submit(0.95)
         self.assertGreater(self.deadlines[0] - self.started, 5.5)
@@ -222,7 +229,8 @@ class FirstAttemptSliceTests(_Wire):
         self.assertEqual(client.deadline, outer)
 
     def test_setting_is_validated(self):
-        self.assertIsNone(router._policy({}).first_attempt_seconds)
+        self.assertEqual(router._policy({}).first_attempt_seconds, 3.5)
+        self.assertIsNone(router._policy({"first_attempt_seconds": None}).first_attempt_seconds)
         self.assertEqual(router._policy({"first_attempt_seconds": 2}).first_attempt_seconds, 2.0)
         for bad in (0.1, 6.0, True, "2", float("nan")):
             with self.assertRaises(ValueError, msg=repr(bad)):
@@ -443,7 +451,7 @@ class DescriptionLintTests(unittest.TestCase):
             self.assertEqual(catalog.lint_description(text), kinds, text)
 
     def test_plain_descriptions_pass(self):
-        for item in catalog.BUILTIN:
+        for item in catalog.AGENTIC_VAULT:
             self.assertEqual(catalog.lint_description(item["description"]), ())
         self.assertEqual(catalog.lint_catalog(catalog.entries({})), {})
         self.assertEqual(catalog.lint_description("Always returns UTC times. Use this tool to list meetings."), ())

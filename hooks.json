@@ -4,14 +4,14 @@
       {
         "type": "command",
         "command": "python -I -B ./hook.py agy",
-        "timeout": 20
+        "timeout": 15
       }
     ],
     "Stop": [
       {
         "type": "command",
         "command": "python -I -B ./hook.py agy",
-        "timeout": 20
+        "timeout": 15
       }
     ]
   }
