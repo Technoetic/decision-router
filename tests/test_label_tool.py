@@ -9,6 +9,7 @@ import io
 import json
 import os
 from pathlib import Path
+import socketserver
 import subprocess
 import sys
 import tempfile
@@ -269,12 +270,16 @@ class Stopping(Tool):
 
     def test_a_burst_of_too_many_requests_keeps_the_model(self):
         self.many(24)
-        together = threading.Barrier(12)
-        self.service.rule = lambda text, n, model: (together.wait(20), refused("rate_limit", retry_after=1))[1] if n <= 12 else None
-        code, said = self.run_all("--workers", "12")
-        self.assertEqual(code, 0, said)
-        self.assertEqual({json.loads(body)["model"] for body in self.service.bodies}, {bulk.MODEL})
-        self.assertEqual(len(self.service.bodies), 24 + 12)
+        for name, wait in (("says-one-second", 1), ("says-nothing", None)):
+            with self.subTest(name), mock.patch.object(bulk, "FIRST_WAIT", 0.05):
+                together, start = threading.Barrier(12), time.monotonic()
+                self.service = Service(
+                    lambda text, n, model: (together.wait(20), refused("rate_limit", retry_after=wait))[1] if n <= 12 else None)
+                code, said = self.run_all("--workers", "12", out=name + ".csv")
+                self.assertEqual(code, 0, said)
+                self.assertEqual({json.loads(body)["model"] for body in self.service.bodies}, {bulk.MODEL})
+                self.assertEqual(len(self.service.bodies), 24 + 12)
+                self.assertLess(time.monotonic() - start, 15)  # Twelve answers at once make one wait, not twelve doublings.
 
     def test_nothing_but_too_many_requests_ends_the_run(self):
         n = self.many()
@@ -329,7 +334,8 @@ class Stopping(Tool):
         with mock.patch.object(bulk, "PAUSE", 0):
             code, said = self.run_all("--workers", "4")
         self.assertEqual(code, 2)
-        self.assertLessEqual(len(self.service.bodies), bulk.GIVE_UP_AT_ONCE + bulk.SILENT_AT_ONCE + 4)
+        both = bulk.GIVE_UP_AT_ONCE + bulk.SILENT_AT_ONCE  # The count starts again with the other model.
+        self.assertTrue(both <= len(self.service.bodies) <= both + 4, len(self.service.bodies))
         self.assertIn("did not answer 15 calls in a row (transport). Check the connection", said)
         self.assertLessEqual({r["status"] for r in self.sheet()}, {"waiting", "failed: transport"})
 
@@ -736,6 +742,18 @@ class Corrections(Tool):
                 self.assertEqual(f"corrections that no longer fit any row: 1, made for rows {lost}" in said, bool(lost), said)
                 self.assertEqual(set(asked) - seen, {new} - seen if any(new in cells for cells in after) else set())
 
+    def test_it_does_not_take_the_place_of_another_correction(self):
+        """Two equal texts were both corrected, and the one that was corrected last has left the file."""
+        parcel, back = "배송 언제 와요", "반품할래요"
+        self.items([["a", parcel], ["b", parcel], ["c", back]], "before.csv")
+        self.items([["b", parcel], ["c", back]], "after.csv")
+        self.assertEqual(self.run_all(items="before.csv")[0], 0)
+        for pair in ("b=반품", "a=기타"):
+            self.assertEqual(self.tool("fix", "out.csv", pair)[0], 0)
+        said = self.run_all(items="after.csv")[1]
+        self.assertEqual([(r["id"], r["label"], r["status"]) for r in self.sheet()], [("b", "반품", "corrected"), ("c", "반품", "ok")])
+        self.assertIn("corrections that no longer fit any row: 1, made for rows a.", said)
+
     def test_it_stays_with_its_text_in_a_text_file(self):
         self.write("before.txt", "배송 언제 와요\n반품할래요\n")
         self.write("after.txt", "반품 새 글\n배송 언제 와요\n반품할래요\n")
@@ -897,6 +915,7 @@ port, scripts = int(sys.argv.pop(1)), sys.argv.pop(1)
 http.client.HTTPSConnection = lambda host, timeout: http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
 sys.path.insert(0, scripts)
 import label
+label.bulk.CALL_SECONDS = 60  # The service waits for the other process, which may start slowly.
 sys.exit(label.main())
 """
 
@@ -922,10 +941,11 @@ class Together(Tool):
         super().setUp()
         self.go_on = threading.Event()
         self.service.rule = lambda *a: self.go_on.wait(60) and None
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Local)
+        server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Local)  # HTTPServer would look up the name of this machine.
+        server.daemon_threads = True
         server.answer = lambda body: self.service("", "", "", body, None)
         server.handle_error = lambda *a: None  # A process that is killed hangs up.
-        self.port = server.server_port
+        self.port = server.server_address[1]
         threading.Thread(target=server.serve_forever, daemon=True).start()
         for step in (server.server_close, server.shutdown, self.go_on.set):  # The last one is done first.
             self.addCleanup(step)
