@@ -39,6 +39,14 @@ def _load(args):
     return job, table
 
 
+def _names(table):
+    """Name a column that could name the rows, when none was found: the person may mean its numbers."""
+    for column in () if table.named or table.unfit else table.columns:
+        values = [row.cells[column].strip() for row in table.rows]
+        if column not in (table.text_column, table.id_column) and all(values) and len(set(values)) == len(values) > 1:
+            return print(f"To name the rows by column {column} instead, add --id-column {column}")
+
+
 def _notes(table):
     if table.blank:
         print(f"{table.blank:,} blank rows left out")
@@ -66,6 +74,7 @@ def _open(table, answers):
 def check(args):
     job, table = _load(args)
     print(f"{len(table.rows):,} rows, text in column {table.text_column}, rows named by column {table.id_column}")
+    _names(table)
     _notes(table)
     _held(table)
     texts = {row.key: row.send for row in table.rows if row.key}
@@ -94,8 +103,8 @@ def _known(table, answers, column, sure):
                 certain.append(same)
     if not both:
         return print(f"column {column}: no row with a known label was answered")
-    print(f"against column {column}: {both - len(other)} of {both} the same ({100 * (both - len(other)) / both:.0f} %)"
-          + (f"; of the {len(certain)} sure rows {sum(certain)} ({100 * sum(certain) / len(certain):.0f} %)" if certain else ""))
+    print(f"against column {column}: {both - len(other)} of {both} the same ({100 * (both - len(other)) / both:.1f} %)"
+          + (f"; of the {len(certain)} sure rows {sum(certain)} ({100 * sum(certain) / len(certain):.1f} %)" if certain else ""))
     for line in other[:10]:
         print(line)
 
@@ -197,7 +206,9 @@ def fix(args):
     with contextlib.closing(bulk.Answers(args.out)) as answers:
         answers.load(hold=True)
         done, same = answers.fix(labels, args.file)
-    print(f"{done:,} rows corrected in {args.out}" + (f", {same:,} already had their label" if args.file else ""))
+    print(f"{len(done):,} rows corrected in {args.out}" + (f", {same:,} already had their label" if args.file else ""))
+    for row_id, old, new, text in done[:SHOW]:
+        print(f"  {row_id}\t{old or '(none)'} -> {new}\t{' '.join(text.split())[:160]}")
     return DONE
 
 
@@ -223,8 +234,16 @@ def _cost(value):
     return number
 
 
+class _Parser(argparse.ArgumentParser):
+    """A mistyped option ends with 1, like every other fault that kept the program from starting."""
+
+    def error(self, message):
+        self.print_usage(sys.stderr)
+        self.exit(WRONG, f"{self.prog}: {message}\n")
+
+
 def parser():
-    top = argparse.ArgumentParser(prog="label.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    top = _Parser(prog="label.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = top.add_subparsers(dest="command", required=True, metavar="check | run | unsure | fix")
     for name, what in (("check", "look at the file; sends nothing"), ("run", "ask about every row")):
         p = sub.add_parser(name, help=what)

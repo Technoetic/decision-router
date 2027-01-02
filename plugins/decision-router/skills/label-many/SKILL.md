@@ -35,7 +35,7 @@ Do not read the whole file of texts, and do not label the rows yourself. Your pa
    ```
 
 3. **Check.** `check` sends nothing. It reports how many texts there are, which rows stay here and why, and a rough cost. When the
-   person has already agreed to sending this file (step 4), run steps 3 and 5 in one command: `… check … && … run … --limit 20`.
+   person has already agreed to sending this file (step 4), run steps 3 and 5 in one command, joined with `&&` (with `;` in Windows PowerShell).
 4. **Get permission.** The texts go to BizRouter (api.bizrouter.ai), an outside service that passes them to the company that runs the model.
    If the person has not already agreed to that for this file, tell them the number of texts, where they go and the rough cost, and ask.
    Without a yes, do not use `--send`.
@@ -57,7 +57,7 @@ answers agree. Without such a column, say in the report that nobody has checked 
 `sure` is `yes` when the model gives its label a probability of 0.9 or more. Say how many are `no` and leave them to the person. Do not go
 through them yourself unless the person asks: on 400 news headlines Claude was right on fewer of those rows than the cheap model was.
 When the person decides about some rows, `fix labels.csv 17=배송 52=기타` puts that in, or `fix labels.csv --file fixes.csv`
-with the columns `id` and `label`. Such a label stays with its text when rows are added to the input file or change places.
+with the columns `id` and `label`. It prints the rows it changed: see that they are the ones the person meant. Such a label stays with its text when rows are added to the input file or change places.
 
 If the person typed labels into the output file itself, for example in Excel, rename that file and give the same `run` command again: it
 writes the output file anew from the kept answers. Then `fix labels.csv --file RENAMED.csv` takes over the labels that differ.

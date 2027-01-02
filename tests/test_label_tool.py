@@ -15,6 +15,7 @@ import sys
 import tempfile
 import threading
 import time
+import _thread
 import unicodedata
 import unittest
 from unittest import mock
@@ -179,7 +180,7 @@ class Sending(Tool):
     def test_known_labels_are_compared_and_never_sent(self):
         self.items([["1", "배송 언제 와요", "배송"], ["2", "반품할래요", "기타"], ["3", "안녕하세요", ""]], header=("id", "text", "right"))
         said = self.run_all("--known", "right")[1]
-        self.assertIn("against column right: 1 of 2 the same (50 %); of the 2 sure rows 1 (50 %)", said)
+        self.assertIn("against column right: 1 of 2 the same (50.0 %); of the 2 sure rows 1 (50.0 %)", said)
         self.assertIn("row 2: 기타 in the file, 반품 (0.950) here", said)
         self.assertNotIn("right", "".join(self.service.bodies))
 
@@ -237,6 +238,31 @@ class Stopping(Tool):
         self.assertEqual(len(self.service.bodies), n - 20)
         self.assertFalse(answered & set(self.service.texts()))
         self.assertEqual({r["status"] for r in self.sheet()}, {"ok"})
+
+    def test_a_stop_by_hand_keeps_the_answers_on_their_way(self):
+        for turn in range(4):
+            with self.subTest(turn):
+                self.many()
+
+                def rule(text, number, model):
+                    if number == 9:
+                        _thread.interrupt_main()
+                    time.sleep(0.3)
+                self.service = Service(rule)
+                code, said = self.run_all("--workers", "4", out=f"out{turn}.csv")
+                self.assertEqual(code, 2)
+                self.assertIn("stopped early: Stopped by hand.", said)
+                self.assertLess(len(self.service.bodies), 20)
+                self.assertEqual(sum(r["status"] == "ok" for r in self.sheet(f"out{turn}.csv")), len(self.service.bodies))
+
+    def test_a_mistyped_option_ends_with_1_like_a_wrong_file(self):
+        self.items([["1", "배송 언제 와요"]])
+        for more in (("--sure", "90"), ("--sned",)):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as end:
+                self.run_all(*more)
+            self.assertEqual(end.exception.code, 1)
+        self.assertEqual(self.service.bodies, [])
 
     def test_a_bad_key_stops_at_once(self):
         self.many()
@@ -501,6 +527,14 @@ class Files(Tool):
                 with self.subTest(name):
                     self.assertEqual("repeated values" in said, words is not None, said)
                     self.assertIn(words or "", said)
+
+    def test_a_column_that_could_name_the_rows_is_mentioned(self):
+        self.items([["3", "배송 언제 와요", "a"], ["1", "반품할래요", "a"]], header=("접수번호", "문의", "채널"))
+        said = self.tool("check", "items.csv", "--job", "job.json")[1]
+        self.assertIn("rows named by column row\nTo name the rows by column 접수번호 instead, add --id-column 접수번호\n", said)
+        self.assertNotIn("To name", self.tool("check", "items.csv", "--job", "job.json", "--id-column", "접수번호")[1])
+        self.items([["a", "배송 언제 와요"], ["a", "반품할래요"]], header=("채널", "문의"))
+        self.assertNotIn("To name", self.tool("check", "items.csv", "--job", "job.json")[1])
 
     def test_an_empty_value_of_json_is_an_empty_text(self):
         self.write("a.jsonl", '{"id": 1, "text": null}\n{"id": 2, "text": "배송 언제 와요"}\n')
@@ -813,7 +847,8 @@ class EditedCopy(Tool):
         self.assertEqual(len(self.service.bodies), 3)
         code, said = self.tool("fix", "out.csv", "--file", "mine.csv")
         self.assertEqual(code, 0, said)
-        self.assertRegex(said, r"^2 rows corrected in .*out\.csv, 2 already had their label\n$")
+        self.assertRegex(said, r"^2 rows corrected in .*out\.csv, 2 already had their label\n"
+                               r"  003\t기타 -> 반품\t안녕하세요\n  004\t\(none\) -> 배송\t전화는 <PHONE>\n$")
         want = [("배송", "ok"), ("반품", "ok"), ("반품", "corrected"), ("배송", "corrected")]
         self.assertEqual(self.labels(), want)
         self.assertEqual(self.run_all()[0], 0)
@@ -1021,10 +1056,13 @@ class Screening(Tool):
         "bank account": (f"급여 계좌 110-123-{A}56 (신한)로 바꿔 주세요", f"계좌번호는 국민은행 123456-78-{A}01 입니다", f"110-123-{A}56 신한은행 홍길동",
                          f"110123{A}56로 입금해 주세요", f"통장 사본: 1002-123-{A}56", f"3333-01-{A}567로 송금 부탁", f"my account 110-123-{A}56 please",
                          f"입금계좌:\n신한 110-123-{A}56", f"Account No. {A}567890", f"입금은 110-123-{A}56 또는 220-123-{A}56 또는 330-123-{A}56",
-                         f"계좌번호 : 110 - 123 - {A}56", f"110–123–{A}56 계좌로", f"농협 302-{A}-{B}-11 홍길동", f"2034-12-{A}56 통장"),
+                         f"계좌번호 : 110 - 123 - {A}56", f"110–123–{A}56 계좌로", f"농협 302-{A}-{B}-11 홍길동", f"2034-12-{A}56 통장",
+                         f"계좌번호는 {A} {B} {A} 56입니다", f"계좌 신한은행 110 234 {A}90 으로"),
         "passport number": (f"여권번호 M{A}{B} 입니다", f"M123A{A} 이 제 여권번호예요", f"passport no. M{A}{B}", f"여권: m{A}{B}", f"여권번호 M {A}{B}"),
         "driving licence number": (f"운전면허 11-12-{A}56-01", f"11-12-{A}56-01 면허증", f"면허 11–12–{A}56–01"),
-        "address": ("부산시 해운대구 우동 " + "1408", "서울 강남구 역삼동 " + "123-4로 보내 주세요", "경북 의성군 의성읍 후죽리 " + "123입니다",
+        "address": ("서울 테헤란로 " + "152 로 보내 주세요", "부산 중앙대로 " + "1001로", "경기 성남 정자일로 " + "95", "경기도 판교역로 " + "166",
+                    "서울 역삼동 " + "123-4로 보내 주세요", "강남구 테헤란로 " + "152인데 배송되나요",
+                    "종로구 종로 1가 " + "120", "인천 남동구 남동대로 " + "774번길 21", "부산시 해운대구 우동 " + "1408", "서울 강남구 역삼동 " + "123-4로 보내 주세요", "경북 의성군 의성읍 후죽리 " + "123입니다",
                     "수원시 팔달구 인계동 " + "1122 3층", "제주시 애월읍 고내리 " + "123번지", "화성시 봉담읍 상리 산 " + "123-3", "강남구 역삼동" + "123-4",
                     "중구 을지로3가 " + "302-1", "종로구 종로1가 " + "120", "강남구 역삼동 " + "123 개나리아파트", "강남구 역삼동 " + "123-4, 2층"),
     }
@@ -1048,7 +1086,10 @@ class Screening(Tool):
             "강남구 역삼동 2개 매장", "서초구 방배동 5명 모집", "강남구 역삼동 24시간 카페", "강남구 역삼동 10분 거리", "강남구 역삼동 10:30 모임", "강남구 역삼동 3.5km",
             "강남구 역삼동 100% 당첨", "강남구 역삼동 1,000원 빵집", "강남구 역삼동 3~4명", "강남구 역삼동 2단지", "서울시 공동 1위", "수원시 영통동 2026년 행사",
             "해운대구 우동 맛집", "친구 우동 2000원", "친구 활동 3회", "다시 작동 1초 뒤에 꺼져요", "다시 정리 2건", "혹시 이동 3일 걸리나요", "버튼을 누르면 다시 화면 1로 돌아가요",
-            "누르면 화면 2 표시", "역시 우리 1등")
+            "누르면 화면 2 표시", "역시 우리 1등", "주문하면 바로 3일 안에 와요", "구매하면 추가로 10% 할인되나요", "비교하면 별로 1점 주고 싶어요",
+            "화면 가로 1920 세로 1080", "친구 추천으로 2개 샀어요", "대전시 올해로 3번째 축제", "서울시 도보로 5분", "결제하면 카드로 3 개월 할부",
+            "열면 바로 2,000원 할인 쿠폰", "서울 지하철로 20분 걸려요", "경기 도로 4중 추돌", "서울 출근길 30분 지연", "서울 배송 되나요",
+            "서울 종로 3가 5번 출구")
 
     def test_secrets_are_never_sent_and_personal_data_only_masked(self):
         rows = [*self.SECRET, *self.PERSONAL]
@@ -1064,6 +1105,13 @@ class Screening(Tool):
         for part in ("5678", "someone", "152", "1203", "id=77", "0187", "Acre"):
             self.assertNotIn(part, "".join(sent))
 
+    def test_the_most_private_numbers_are_never_sent_with_any_sign_between(self):
+        card, birth = ("41" + "11", *["1" * 4] * 3), ("9001" + "01", "1234" + "567")
+        for sign in ("-", " ", "", " - ", "\u2013", "\u2014", "\u3161", "  ", "."):
+            for text in (f"주민번호 {sign.join(birth)}", f"카드 {sign.join(card)} 로 결제"):
+                with self.subTest(text):
+                    self.assertEqual(bulk.screen(text, mask=True), ("", "password, key or personal number"))
+
     def test_numbers_are_found_in_all_the_ways_people_write_them(self):
         for kind, texts in self.NUMBERS.items():
             for text in texts:
@@ -1075,6 +1123,12 @@ class Screening(Tool):
                     self.assertEqual(held, "")
                     self.assertRegex(sent, "<(PHONE|ACCOUNT|PASSPORT|LICENCE|ADDRESS)>")
                     self.assertNotRegex(sent, r"\d{3}")
+
+    def test_an_address_is_found_with_a_flat_behind_it(self):
+        for end in (", 302호로 보내 주세요", ",302호", ",101동 1203호", ", 5층", " 3층", "(302호)"):
+            for road in ("강남구 테헤란로 " + "152", "서울 세종대로 " + "110"):
+                self.assertEqual(bulk.screen(road + end), ("", "personal data: address"), road + end)
+                self.assertTrue(bulk.screen(road + end, mask=True)[0].startswith("<ADDRESS>"), road + end)
 
     def test_everyday_texts_are_not_held(self):
         for text in self.FREE:
@@ -1090,15 +1144,22 @@ class Screening(Tool):
         self.assertEqual(bulk.screen(" \u200b ")[1], "empty")
         self.assertIn("longer than", bulk.screen("가" * (bulk.MAX_TEXT + 1))[1])
 
+    def test_a_list_of_numbers_is_replaced_to_its_end(self):
+        for n in (1, 2, 30):
+            listed = "입금 계좌: " + ", ".join(f"110-{100 + i}-{A}56" for i in range(n))
+            self.assertEqual(bulk.screen(listed, mask=True), ("입금 계좌: " + ", ".join(["<ACCOUNT>"] * n), ""))
+        self.assertEqual(bulk.screen("강남구 가읍 가리 1" * 300, mask=True), ("", "personal data: address"))
+
     def test_screening_stays_quick_on_odd_input(self):
-        start = time.perf_counter()
+        start = time.process_time()
         for junk in ("1" * 4000, "1 " * 2000, "a@" * 2000, "가로 1" * 1000, "http://" * 570, "비밀번호는 " * 600, "A b " * 1000, "1-" * 2000,
                      "가시 가" * 800, "계좌 " * 1300, f"입금{A}567890" * 280, "은행 1-2-3-4-5-6-7-8-9-" * 190, "여권 A" * 900, "강남구 역삼동 " * 480,
                      "가시 " * 1300, "010-" * 1000, "82 " * 1300, "+1 2" * 1000, "구 " + " " * 3990, "가구" + " " * 3990 + "가동",
-                     "강남구 가읍 가리 1" * 300, "._-" * 1300, "0" + "-" * 3900):
+                     "강남구 가읍 가리 1" * 300, "._-" * 1300, "0" + "-" * 3900, "서울 " * 1300, "서울 가나 가로 1" * 400, "가시 가로 1가 1" * 400,
+                     "으로" * 2000, "가시 으로 1" * 500, "1 - " * 1000, "1  " * 1300, "계좌 " + "1 " * 1900):
             bulk.screen(junk)
             bulk.screen(junk, mask=True)
-        self.assertLess(time.perf_counter() - start, 5)
+        self.assertLess(time.process_time() - start, 10)
 
 
 class Program(unittest.TestCase):

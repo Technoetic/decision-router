@@ -71,16 +71,31 @@ _KEY_SHAPES = re.compile(
 _RUN = re.compile(r"[A-Za-z0-9_+/=-]{30,}")
 _TURN = re.compile(r"(?<=[A-Za-z])(?=[0-9])|(?<=[0-9])(?=[A-Za-z])")
 _LINK = re.compile(r"https?://\S+", re.I)
-# A Korean resident number: six digits that are a date, then 1-8 and six more.
-_RESIDENT = re.compile(r"(?<!\d)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[-\s]{0,3}[1-8]\d{6}(?!\d)")
 # A number may follow a dot or a dash and have a dash behind it, but must not be a part of a longer number. Up to three
 # signs may stand between its groups. \u1173 is what normalize_for_scan() makes of ㅡ, which people type for a dash.
 _FREE, _END = r"(?<!\d)(?<!\d[.-])", r"(?!-?\d)"
 _DASH = r"-\u2010-\u2015\u2212\u2500\u1173"  # Comes first in a class.
 _SIGN = rf"[{_DASH}\u00b7 ._()]"
 _GAP, _SPLIT = _SIGN + "{0,3}", _SIGN + "{1,3}"
+# A Korean resident number: six digits that are a date, then 1-8 and six more.
+_RESIDENT = re.compile(rf"(?<!\d)\d{{2}}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:\s|{_SIGN}){{0,3}}[1-8]\d{{6}}(?!\d)")
+# What people put between the groups of a card number besides one blank or "-", which the check for cards knows.
+_CARD_GAP = re.compile(rf"(?<=\d) ?[{_DASH}] ?(?=\d)|(?<=\d) {{2,3}}(?=\d)")
 # An order number is no account number: 주문번호 110..., 주문 번호: 110...
 _NO_ORDER = "".join(rf"(?<!(?:주문|송장|접수|예약|승인|거래|등기){blank}번호{gap})" for blank in ("", " ") for gap in ("", ".", ".."))
+
+
+# A province, or a large city without 시 behind its name, and perhaps one more name: "서울 ", "경기 성남 ".
+_LARGE = (r"(?<![가-힣])(?:서울|부산|대구|인천|광주|대전|울산|세종|제주|경기|강원|충북|충남|전북|전남|경북|경남"
+          r"|(?:경기|강원|제주|(?:충청|전라|경상)[남북]|(?:강원|전북|제주)특별자치)도)(?:\s+[가-힣]{2,4})?")
+# A road and its number. "바로 3일", "추천으로 2개" and "가로 1920" look the same: no road is called so, and what counts
+# something has a word like 일 or 개 behind it.
+_ROAD = (r"(?!(?:바로|별로|따로|새로|실제로|최대로|최고로|추가로|별도로|가로|세로|위로|아래로|뒤로|하나로|무료로|올해로|도보로|차로|버스로"
+         r"|택시로|기차로|지하철로|카드로|전화로|문자로|대로|그대로|도로|고속도로|[가-힣]{1,11}으로)\s?\d)"
+         r"[가-힣0-9]{1,12}(?:로|길)\s?\d{1,4}(?:-\d{1,4})?(?:(?:(?:번[가-힣]?|[가-힣])?길|가)\s{0,2}\d{1,4}(?:-\d{1,4})?)?"
+         r"(?!-?\d|[.:~]\d|,\d{3}(?!\d|[-호동층])|\s?[%℃])"
+         r"(?:(?!\w)|(?=(?:번[가-힣]?|[가-힣])?길|번지|호(?!점|선)|에|으?로|이|입|예|인데|은|는|을|를|의|까지|도(?!\w)|앞|옆))"
+         r"(?!\s(?:층|호점|번\s?출구|개월|시간|번째|[개명분일점번회년월주배위원대](?!\w)))")
 
 
 def _near(words, number):
@@ -97,16 +112,17 @@ _PERSONAL = (
         rf"|{_FREE}\(?[2-9]\d{{2}}{_SPLIT}\d{{3}}{_SPLIT}\d{{4}}{_END}(?!\s?(?:원|명|개))")),
     ("bank account", r"\1<ACCOUNT>", _near(  # 10 to 16 digits that are no order number, no two dates and no sum.
         "계좌|통장|입금|송금|은행|뱅크|농협|수협|신협|새마을금고|account",
-        rf"(?<!\d)(?<!\d-){_NO_ORDER}(?!20\d\d-\d\d-\d\d(?!\d))\d(?:\s?[{_DASH}]\s?\d|\d){{9,15}}(?!-?\d|\s?원)")),
+        rf"(?<!\d)(?<!\d-){_NO_ORDER}(?!20\d\d-\d\d-\d\d(?!\d))\d(?:\s?[{_DASH}]\s?\d| ?\d){{9,15}}(?!-?\d|\s?원)")),
     ("passport number", r"\1<PASSPORT>", _near("여권|passport", r"(?<![A-Za-z0-9])[A-Z]\s?(?:\d{8}|\d{3}[A-Z]\d{4})(?![A-Za-z0-9])")),
     ("driving licence number", "<LICENCE>", re.compile(
         rf"(?<!\d)(?<!\d-)\d\d[{_DASH} ]\d\d[{_DASH} ]\d{{6}}[{_DASH} ]\d\d(?!-?\d)")),
     ("address", "<ADDRESS>", re.compile(
         # A lot number behind the name of a quarter or village, unless it counts something: 역삼동 3층, 역삼동 2호점.
-        r"(?<![가-힣])(?!(?:다시|역시|혹시|즉시|잠시|표시|동시|택시|친구|누구|입구|출구|가구|요구|청구)\s)[가-힣]{1,12}[시군구]\s+"
+        r"(?:(?<![가-힣])(?!(?:다시|역시|혹시|즉시|잠시|표시|동시|택시|친구|누구|입구|출구|가구|요구|청구)\s)[가-힣]{1,12}[시군구]|"
+        + _LARGE + r")\s+"
         r"(?:[가-힣]{1,7}[읍면]\s+)?[가-힣0-9]{1,8}(?:동|읍|면|리|\d가)\s{0,3}(?:산\s?)?\d{1,4}(?:-\d{1,4})?(?![-.,:/~]?\d|\s?%)"
         r"(?:(?!\w)|(?=번지|호(?!점|선)|에|으?로|이|입|은|는|의|까지))(?!\s(?:층|호점|번\s?출구|[개명](?!\w)))"
-        r"|[가-힣]{1,8}(?:시|군|구|읍|면)\s+[가-힣0-9]{1,12}(?:로|길)\s?\d{1,4}(?:-\d{1,4})?(?!\d)"
+        r"|(?:[가-힣]{1,8}[시군구읍면]|" + _LARGE + r")\s+" + _ROAD +
         r"|[가-힣]{1,8}(?:동|리|가)\s?\d{1,4}(?:-\d{1,4})?\s?번지"
         r"|(?<!\d)\d{1,4}동\s?\d{1,5}호"
         r"|(?<!\d)\d{1,5}[ \t]+(?:[A-Z][a-z]+[ \t]+){1,3}(?:Street|Road|Avenue|Boulevard|Lane|Drive)\b")),
@@ -116,7 +132,7 @@ _PERSONAL = (
 
 def _has_secret(text):
     if (_KEY_SHAPES.search(text) or _SELECTED_TOKENS.search(text) or _URI_CREDENTIALS.search(text)
-            or has_secret_value(text) or _RESIDENT.search(text) or _has_luhn_card(text)):
+            or has_secret_value(text) or _RESIDENT.search(text) or _has_luhn_card(text) or _has_luhn_card(_CARD_GAP.sub("-", text))):
         return True
     # A long run of letters and digits that change places often is a key, a token or an identifier.
     return any(len(_TURN.findall(re.sub(r"[_+/=-]", "", run))) >= 4 for run in _RUN.findall(_LINK.sub(" ", text)))
@@ -142,8 +158,12 @@ def screen(text, *, mask=False):
     if not mask:
         return "", "personal data: " + ", ".join(found)
     for _, word, pattern in _PERSONAL:
-        while pattern.search(scan):  # In a list of account numbers each one that is replaced shows the next.
-            scan = pattern.sub(word, scan)
+        for _ in range(50):  # In a list of account numbers each one that is replaced shows the next.
+            scan, count = pattern.subn(word, scan)
+            if not count:
+                break
+        else:
+            return "", "personal data: " + ", ".join(found)
     return ("", "password, key or personal number") if _has_secret(scan) else (scan, "")
 
 
@@ -605,7 +625,8 @@ class Answers:
     def fix(self, labels, path=None):
         """Put a person's labels into the output file: {name: label} and those in the file at `path`. All of them or none.
 
-        Returns how many rows got a label and how many of the file had theirs already.
+        Returns the rows that got a label as (name, old label, new label, text as it may be shown), and how many of the
+        file had theirs already.
         """
         lines = self._sheet()
         self.untouched()
@@ -630,11 +651,13 @@ class Answers:
             # Noted first: should writing the file fail, the next `run` puts them in.
             self._add(*({"fix": lines[n][self.head["id"]].strip(), "text": places[n][0], "nth": places[n][1], "label": label}
                         for n, label in chosen.items()))
+            done = [(lines[n][self.head["id"]].strip(), lines[n][own["label"]], label, screen(lines[n][self.head["text"]], mask=True)[0])
+                    for n, label in chosen.items()]
             for n, label in chosen.items():
                 lines[n].update({own["label"]: label, own["sure"]: "yes", own["probability"]: "", own["second_label"]: "",
                                  own["status"]: "corrected"})
             self._save(lines)
-        return len(chosen), same
+        return done if chosen else [], same
 
     def _edited(self, path, lines, rows):
         """The labels in an edited copy of the output file, or in one with the columns id and label: [(where, name, label, row)].
@@ -862,8 +885,7 @@ def ask_all(job, texts, answers, *, workers=WORKERS, max_won=None, progress=None
         thread.start()
     try:
         while any(thread.is_alive() for thread in crew):
-            for thread in crew:
-                thread.join(0.1)
+            time.sleep(0.1)  # Not join(): a thread whose join() is interrupted counts as ended, and its answer would be lost.
     except KeyboardInterrupt:
         stop("Stopped by hand.")
         for thread in crew:
