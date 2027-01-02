@@ -224,7 +224,7 @@ agy plugin uninstall decision-router-hook
 | `circuit_failure_threshold` | `0` | 0~20의 정수 | 이만큼 잇달아 실패하면 잠시 부르지 않습니다. 0이면 쓰지 않습니다. |
 | `circuit_cooldown_seconds` | `20` | 1~300의 수 | 위에서 부르지 않는 시간(초)입니다. |
 | `circuit_allowed_fails` | `null` | `null`, 0~20의 정수 | 이 수를 넘게 실패해야 멈춥니다. `circuit_failure_threshold`가 0보다 클 때만 쓰고, `null`이면 그 값을 따릅니다. |
-| `decision_cache_ttl` | `0` | 0~86400의 수 | 같은 질문의 답을 다시 쓰는 시간(초)입니다. 표시한 글이 든 답은 저장하지 않습니다. `require_model_attempt`가 `false`일 때만 호출이 줄어듭니다. |
+| `decision_cache_ttl` | `0` | 0~86400의 수 | 같은 질문의 답을 다시 쓰는 시간(초)입니다. 표시한 글에 대한 답은 저장하지 않으므로, `ask_without_text`를 켜고 `require_model_attempt`를 `false`로 했을 때만 호출이 줄어듭니다. |
 | `decision_cache_delta` | `0.05` | 0보다 크고 0.5 이하인 수 | 저장한 답을 얼마나 까다롭게 다시 쓸지 정합니다. 작을수록 드물게 씁니다. |
 
 ### 도구 찾기
@@ -251,7 +251,7 @@ agy plugin uninstall decision-router-hook
 | `catalog_digest` | `false` | `true`, `false` | 도구 목록이 지난번과 달라졌으면 알립니다. |
 | `score_axes` | `false` | `true`, `false` | 점수 옆에 설명 길이의 영향을 뺀 점수를 함께 적습니다. |
 | `score_bands` | `null` | `null` 또는 `high`와 `medium`(각각 -1000000~1000000의 수, `high`가 `medium` 이상) | 위 점수를 높음, 중간, 낮음으로 나누는 기준입니다. |
-| `code_search` | `false` | `false` 또는 객체 | 함수의 정의나 호출한 곳을 찾는 부탁에 쓸 도구를 정합니다([사용법](evaluation.md#3-코드-탐색-도구-연결하기)). |
+| `code_search` | `false` | `false` 또는 객체 | 함수의 정의나 호출한 곳을 찾는 부탁에 쓸 도구를 정합니다. 표시한 글에는 쓰지 않으므로 `ask_without_text`를 켰을 때만 효과가 있습니다([사용법](evaluation.md#3-코드-탐색-도구-연결하기)). |
 
 ### 결과 표시와 기록
 
