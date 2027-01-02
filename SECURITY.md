@@ -20,7 +20,7 @@ Both plugins send to one service only, BizRouter (`https://api.bizrouter.ai`), a
 
 If you register tools or labels for the hook, their names, descriptions and examples can go along with the question.
 
-They never send the rest of your submission, the conversation, other files, or your settings. The key goes only into the sign-in header of the request. Rows and marked text that look like a password, key, contact, address or personal link are held back, or sent with that part replaced if you ask for it (`--mask`, `sanitize_selected_text`). This check knows patterns only and can miss things, and it cannot find names. Do not rely on it for private data. What BizRouter and the model makers do with the text is set by their own terms.
+They never send the rest of your submission, the conversation, other files, or your settings. The key goes only into the sign-in header of the request. Rows and marked text that look like a password, a key or a card or resident number are never sent. Those with a contact, address or personal link are held back, or sent with that part replaced if you ask for it (`--mask`, `sanitize_selected_text`). This check knows patterns only and can miss things, and it cannot find names. Do not rely on it for private data. What BizRouter and the model makers do with the text is set by their own terms.
 
 ## Out of scope
 
@@ -34,4 +34,4 @@ One kind of report is always welcome: private text of a common form that the che
 
 ## 한국어
 
-최신 릴리스만 고칩니다. 보안 문제는 공개 이슈로 쓰지 말고, 이 저장소의 [Security 탭](https://github.com/Technoetic/decision-router/security)에서 **Report a vulnerability**를 눌러 비공개로 알려 주세요. 실제 키나 비밀번호, 개인 정보는 넣지 마세요. 두 플러그인은 BizRouter 한 곳에만 보냅니다. `label-many`는 `--send`를 붙였을 때 지정한 파일의 글 한 열과 질문, 분류표 설명을, 훅은 설정에서 `"allow_selected_text": true`를 켰을 때 `<route-input>`으로 표시한 글만 보냅니다. 비밀번호나 연락처처럼 보이는 글은 보내지 않지만, 정해 둔 모양만 찾으므로 놓칠 수 있습니다.
+최신 릴리스만 고칩니다. 보안 문제는 공개 이슈로 쓰지 말고, 이 저장소의 [Security 탭](https://github.com/Technoetic/decision-router/security)에서 **Report a vulnerability**를 눌러 비공개로 알려 주세요. 실제 키나 비밀번호, 개인 정보는 넣지 마세요. 두 플러그인은 BizRouter 한 곳에만 보냅니다. `label-many`는 `--send`를 붙였을 때 지정한 파일의 글 한 열과 질문, 라벨 설명을, 훅은 설정에서 `"allow_selected_text": true`를 켰을 때 `<route-input>`으로 표시한 글만 보냅니다. 비밀번호나 연락처처럼 보이는 글은 보내지 않지만, 정해 둔 모양만 찾으므로 놓칠 수 있습니다.

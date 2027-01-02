@@ -1,7 +1,7 @@
 {
   "name": "decision-router",
   "version": "0.34.0",
-  "description": "Label hundreds of short texts with cheap decision models through one BizRouter key, and read only the rows that are unsure.",
+  "description": "Label hundreds of short texts with cheap decision models through one BizRouter key, and see which rows are unsure.",
   "author": {
     "name": "Technoetic"
   },
