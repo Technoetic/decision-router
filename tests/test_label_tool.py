@@ -152,12 +152,46 @@ class Sending(Tool):
         self.assertEqual(self.run_all("--sure", "0.8")[0], 0)
         self.assertEqual((self.sheet()[0]["sure"], len(self.service.bodies)), ("yes", 1))
 
+    def test_masking_can_be_turned_on_later(self):
+        self.items([["1", "배송 언제 와요"], ["2", f"반품 문의는 {PHONE} 로"]])
+        self.assertIn("1 answered, 1 held back", self.run_all()[1])
+        code, said = self.run_all("--mask")
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.service.texts(), ["배송 언제 와요", "반품 문의는 <PHONE> 로"])
+        code, said = self.run_all()
+        self.assertEqual((code, len(self.service.bodies)), (1, 2))
+        self.assertIn("Nothing was sent. out.csv belongs to a run with --mask. Add --mask again.", said)
+        self.assertEqual(self.run_all("--mask")[0], 0)
+        self.assertEqual(([r["status"] for r in self.sheet()], len(self.service.bodies)), (["ok", "ok"], 2))
+
+    def test_what_was_masked_is_not_printed_either(self):
+        self.service.rule = lambda text, n, model: ("배송", 0.6)
+        self.items([[str(n), f"배송 전화 {PHONE} 로 {n}"] for n in range(40)])
+        for more in (("--limit", "2"), ()):  # A first look shows its rows, a long run the least sure ones.
+            said = self.run_all("--mask", *more)[1]
+            self.assertIn("배송 전화 <PHONE> 로", said)
+            self.assertNotIn(A, said)
+        said = self.tool("unsure", "out.csv")[1]
+        self.assertIn("배송 전화 <PHONE> 로", said)
+        self.assertNotIn(A, said)
+
     def test_known_labels_are_compared_and_never_sent(self):
         self.items([["1", "배송 언제 와요", "배송"], ["2", "반품할래요", "기타"], ["3", "안녕하세요", ""]], header=("id", "text", "right"))
         said = self.run_all("--known", "right")[1]
         self.assertIn("against column right: 1 of 2 the same (50 %); of the 2 sure rows 1 (50 %)", said)
         self.assertIn("row 2: 기타 in the file, 반품 (0.950) here", said)
         self.assertNotIn("right", "".join(self.service.bodies))
+
+    def test_labels_are_the_same_in_every_way_of_writing_them(self):
+        def apart(text):
+            return unicodedata.normalize("NFD", text)
+        self.assertNotEqual(apart("배송"), "배송")
+        self.items([["1", "배송 언제 와요", apart("배송")], ["2", "안녕하세요", ""]], header=("id", "text", "right"))
+        self.assertIn("against column right: 1 of 1 the same", self.run_all("--known", "right")[1])
+        self.assertEqual(self.tool("fix", "out.csv", "2=" + apart("반품"))[0], 0)
+        self.items([["1", apart("기타")]], "fixes.csv", ("id", "label"))
+        self.assertEqual(self.tool("fix", "out.csv", "--file", "fixes.csv")[0], 0)
+        self.assertEqual([r["label"] for r in self.sheet()], ["기타", "반품"])
 
     def test_the_key_is_trimmed_and_never_shown(self):
         self.items([["1", "배송 언제 와요"]])
@@ -364,8 +398,7 @@ class Files(Tool):
         before, calls = (self.at / "out.csv").read_bytes(), len(self.service.bodies)
         (self.at / "other.json").write_text(json.dumps({**JOB, "question": "Another question?"}), encoding="utf-8")
         for args, words in ((("run", "items.csv", "--job", "other.json", "--out", "out.csv", "--send"), "another question"),
-                            (("run", "items.csv", "--job", "job.json", "--out", "items.csv", "--send"), "another file than ITEMS"),
-                            (("run", "items.csv", "--job", "job.json", "--out", "out.csv", "--send", "--mask"), "another question")):
+                            (("run", "items.csv", "--job", "job.json", "--out", "items.csv", "--send"), "another file than ITEMS")):
             code, said = self.tool(*args)
             self.assertEqual(code, 1, said)
             self.assertIn(words, said)
@@ -374,7 +407,8 @@ class Files(Tool):
         for args in (("run", "items.csv", "--job", "job.json", "--out", "out.csv", "--send"), ("fix", "out.csv", "1=기타")):
             code, said = self.tool(*args)
             self.assertEqual(code, 1)
-            self.assertIn("was changed after it was written", said)
+            self.assertIn("out.csv was changed after it was written, for example in Excel. Rename it and give the same `run` command", said)
+            self.assertIn("`fix out.csv --file RENAMED.csv`", said)
         (self.at / "mine.csv").write_text("id,label\n1,x\n", encoding="utf-8")
         code, said = self.run_all(out="mine.csv")
         self.assertEqual(code, 1)
@@ -387,7 +421,7 @@ class Files(Tool):
         self.items([["1", "셋"], ["2", "둘"], ["3", "하나"], ["4", "제 번호는 010-" + "1234-5678"]])
         self.run_all()
         said = self.tool("unsure", "out.csv")[1].splitlines()
-        self.assertEqual([line.split("\t")[0].strip() for line in said], ["3 rows are not sure:", "3", "2", "4"])
+        self.assertEqual([line.split("\t")[0].strip() for line in said], ["unsure: 2", "3", "2", "held back: 1", "4"])
         self.assertNotIn("1234", "".join(said))
         before = (self.at / "out.csv").read_bytes()
         for bad in ("9=기타", "3=없는 이름", "3"):
@@ -415,10 +449,200 @@ class Files(Tool):
         self.assertEqual(self.run_all()[0], 0)
         self.assertEqual((len(self.service.bodies), self.sheet()[0]["label"]), (1, "배송"))
 
+    def test_the_numbers_of_run_and_unsure_agree(self):
+        self.service.rule = lambda text, n, model: ("기타", 0.6) if "음" in text else refused("malformed_response") if "x" in text else None
+        self.items([[str(n), f"{text} {n}"] for n, text in enumerate(["음"] * 12 + ["배송"] * 5 + [PHONE] * 3 + ["x"])])
+        with mock.patch.object(bulk, "PAUSE", 0):
+            said = self.run_all()[1]
+        self.assertIn("21 rows: 17 answered, 3 held back, 1 failed", said)
+        self.assertIn("unsure: 12", said)
+        listed = self.tool("unsure", "out.csv")[1].splitlines()
+        self.assertEqual([line for line in listed if not line.startswith("  ")], ["unsure: 12 (10 shown)", "held back: 3", "failed: 1"])
+        self.assertEqual(len(listed), 3 + 10 + 3 + 1)
+        self.assertEqual(self.tool("fix", "out.csv", "17=기타")[0], 0)
+        with mock.patch.object(bulk, "PAUSE", 0):
+            said = self.run_all()[1]
+        self.assertIn("17 answered, 1 corrected by hand, 2 held back, 1 failed", said)
+        self.assertIn("held back: 2 (personal data: phone", said)
+        self.assertIn("held back: 2", self.tool("unsure", "out.csv")[1])
+
     def test_the_answers_file_holds_no_text(self):
         self.items([["1", "배송 언제 와요"]])
         self.run_all()
+        self.tool("fix", "out.csv", "1=기타")
         self.assertNotIn("언제", (self.at / "out.csv.answers.jsonl").read_text(encoding="utf-8"))
+
+    def test_blank_rows_are_left_out_and_counted(self):
+        self.write("a.csv", "번호,text\n101,배송 언제 와요\n,\n\n102,반품할래요\n ,  \n")
+        self.write("b.txt", "배송 언제 와요\n\n반품할래요\r\n  \n\n")
+        self.write("c.jsonl", '{"text": "배송 언제 와요"}\n\n{"text": "반품할래요"}\n{}\n{"text": null}\n')
+        self.write("d.csv", "text\n배송 언제 와요\n")
+        for name, count, names in (("a.csv", 3, ["101", "102"]), ("b.txt", 3, ["1", "2"]), ("c.jsonl", 3, ["1", "2"]), ("d.csv", 0, ["1"])):
+            with self.subTest(name):
+                for said in (self.tool("check", name, "--job", "job.json")[1], self.run_all(items=name, out="out-" + name[0] + ".csv")[1]):
+                    self.assertEqual(f"{count} blank rows left out" in said, count > 0, said)
+                    self.assertIn(f"{len(names)} rows", said)
+                self.assertEqual([next(iter(r.values())) for r in self.sheet("out-" + name[0] + ".csv")], names)
+
+    def test_a_name_column_that_names_no_row_is_mentioned(self):
+        self.items([["1", "배송 언제 와요"], ["1", "반품할래요"]], "twice.csv")
+        self.items([["1", "배송 언제 와요"], ["", "반품할래요"]], "empty.csv", ("row", "text"))
+        self.items([["1", "배송 언제 와요"], ["2", "반품할래요"]], "good.csv")
+        for name, words in (("twice.csv", "column id has empty or repeated values, so the rows are named by their number, in column row"),
+                            ("empty.csv", "column row has empty or repeated values, so the rows are named by their number, in column new"),
+                            ("good.csv", None)):
+            for said in (self.tool("check", name, "--job", "job.json")[1], self.run_all(items=name, out="out-" + name)[1]):
+                with self.subTest(name):
+                    self.assertEqual("repeated values" in said, words is not None, said)
+                    self.assertIn(words or "", said)
+
+    def test_an_empty_value_of_json_is_an_empty_text(self):
+        self.write("a.jsonl", '{"id": 1, "text": null}\n{"id": 2, "text": "배송 언제 와요"}\n')
+        self.assertEqual(self.run_all(items="a.jsonl")[0], 0)
+        self.assertEqual(([r["status"] for r in self.sheet()], self.service.texts()), (["held: empty", "ok"], ["배송 언제 와요"]))
+
+    def test_long_cells_and_names_with_blanks(self):
+        self.items([[" 1", "가" * 200_000], ["2 ", "배송 언제 와요"]])
+        self.assertEqual(self.run_all()[0], 0)
+        self.assertIn("held: longer than", self.tool("unsure", "out.csv")[1])
+        self.assertEqual(self.tool("fix", "out.csv", "1=기타", " 2=반품")[0], 0)
+        self.assertEqual([(r["id"], r["label"]) for r in self.sheet()], [(" 1", "기타"), ("2 ", "반품")])
+        self.assertEqual(self.run_all()[0], 0)
+        self.assertEqual([r["label"] for r in self.sheet()], ["기타", "반품"])
+
+    def test_a_column_that_comes_later_is_not_overwritten(self):
+        self.items([["1", "배송 언제 와요"], ["2", "반품할래요"]])
+        self.run_all()
+        self.items([["1", "배송 언제 와요", "KEEP"], ["2", "반품할래요", "THIS"]], header=("id", "text", "label"))
+        self.assertEqual(self.run_all()[0], 0)
+        with open(self.at / "out.csv", encoding="utf-8-sig", newline="") as file:
+            self.assertEqual(next(csv.reader(file)), ["id", "text", "label", "new_label", "sure", "probability", "second_label", "status"])
+        self.assertEqual([(r["label"], r["new_label"]) for r in self.sheet()], [("KEEP", "배송"), ("THIS", "반품")])
+        self.assertEqual(self.tool("fix", "out.csv", "2=기타")[0], 0)
+        self.assertEqual([(r["label"], r["new_label"]) for r in self.sheet()], [("KEEP", "배송"), ("THIS", "기타")])
+        self.items([["1", "배송 언제 와요"], ["2", "반품할래요"]])  # And away again.
+        self.assertEqual(self.run_all()[0], 0)
+        self.assertEqual([(r["label"], r["status"]) for r in self.sheet()], [("배송", "ok"), ("기타", "corrected")])
+        self.assertEqual(len(self.service.bodies), 2)
+
+    def test_a_file_that_does_not_fit_the_last_run_is_said_in_words(self):
+        unfinished = "The run that writes out.csv has not finished. Give the same `run` command again; the answers so far are kept."
+        self.items([["배송 언제 와요"], ["반품할래요"]], header=["text"])
+        self.service.rule = lambda *a: ("기타", 0.6)
+        self.run_all()
+        self.items([["a", "배송 언제 와요"], ["b", "반품할래요"]])
+        with mock.patch.object(bulk.Answers, "write", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.run_all()  # Killed before the output file was written anew.
+        for args in (("unsure", "out.csv"), ("fix", "out.csv", "1=기타")):
+            self.assertEqual(self.tool(*args), (1, unfinished + "\n"))
+        self.assertEqual(self.run_all()[0], 0)
+        self.assertIn("\n  a\t", self.tool("unsure", "out.csv")[1])
+        (self.at / "out.csv").unlink()
+        for args in (("unsure", "out.csv"), ("fix", "out.csv", "a=기타")):
+            self.assertEqual(self.tool(*args), (1, unfinished + "\n"))
+        self.assertEqual(self.run_all()[0], 0)
+        self.assertEqual(self.tool("fix", "out.csv", "a=기타")[0], 0)
+        self.assertEqual(self.tool("unsure", "none.csv"), (1, "none.csv was not written by `run`.\n"))
+        self.assertEqual(self.tool("fix", "none.csv", "a=기타"), (1, "none.csv was not written by `run`.\n"))
+        self.assertFalse((self.at / "none.csv.answers.jsonl").exists())
+
+    def test_a_run_killed_while_it_replaces_the_file_goes_on(self):
+        self.items([["1", "배송 언제 와요"]])
+        self.run_all()
+        replace = os.replace
+
+        def killed_before(*names):
+            raise KeyboardInterrupt
+
+        def killed_after(*names):
+            replace(*names)
+            raise KeyboardInterrupt
+        # Another limit for `sure` makes another file each time.
+        for kill, sure in ((killed_after, 0.96), (killed_before, 0.9), (killed_before, 0.9), (killed_after, 0.9), (killed_before, 0.96)):
+            with mock.patch.object(bulk.os, "replace", kill), self.assertRaises(KeyboardInterrupt):
+                self.run_all("--sure", sure)
+        self.assertEqual(self.run_all()[0], 0)
+        self.assertEqual((self.sheet()[0]["sure"], len(self.service.bodies)), ("yes", 1))
+
+    def test_a_file_that_others_keep_open_is_said_in_words(self):
+        self.items([["1", "배송 언제 와요"]])
+        self.run_all()
+        with contextlib.ExitStack() as stack:
+            if os.name == "nt":
+                import msvcrt
+                file = stack.enter_context(open(self.at / "out.csv", "r+b"))
+                msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+            elif os.geteuid() == 0:
+                self.skipTest("nothing is closed to root")
+            else:
+                (self.at / "out.csv").chmod(0)
+                stack.callback((self.at / "out.csv").chmod, 0o600)
+            for args in (("run", "items.csv", "--job", "job.json", "--out", "out.csv", "--sure", "0.8"), ("fix", "out.csv", "1=기타"),
+                         ("unsure", "out.csv")):
+                with self.subTest(args[0]):
+                    code, said = self.tool(*args)
+                    self.assertEqual(code, 1)
+                    self.assertRegex(said, r"Cannot (read|write) .*out\.csv")
+        self.assertEqual(self.run_all("--sure", "0.8")[0], 0)
+
+    def test_an_answers_file_that_cannot_be_written_stops_the_run_before_it_asks(self):
+        self.items([["1", "배송 언제 와요"]])
+        self.run_all()
+        self.items([["1", "배송 언제 와요"], ["2", "반품할래요"]])
+        kept = self.at / "out.csv.answers.jsonl"
+        kept.chmod(0o444)
+        self.addCleanup(kept.chmod, 0o644)
+        if os.name != "nt" and os.geteuid() == 0:
+            self.skipTest("nothing is read-only to root")
+        code, said = self.run_all()
+        self.assertEqual((code, len(self.service.bodies)), (1, 1))
+        self.assertIn("Nothing was sent. Cannot write", said)
+
+    def test_half_a_line_costs_nothing_but_itself(self):
+        """A full disk or a power cut can leave half a line at the end of the answers file."""
+        for n, rest in enumerate(('{"key": "abc", "lab'.encode(), '{"key": "abc", "label": "배'.encode()[:-1], b"\0\0\0\0")):
+            with self.subTest(rest):
+                out, self.service = f"out{n}.csv", Service()
+                self.items([["1", "배송 언제 와요"], ["2", "반품할래요"], ["3", "안녕하세요"]])
+                self.run_all("--limit", "1", out=out)
+                with open(self.at / (out + ".answers.jsonl"), "ab") as file:
+                    file.write(rest)
+                self.assertEqual(self.run_all("--limit", "1", out=out)[0], 0)
+                self.assertEqual(self.run_all(out=out)[0], 0)
+                self.assertEqual(self.service.texts(), ["배송 언제 와요", "반품할래요", "안녕하세요"])
+                with open(self.at / (out + ".answers.jsonl"), "ab") as file:
+                    file.write(rest)
+                self.assertEqual(self.tool("fix", out, "1=기타")[0], 0)
+                code, said = self.run_all(out=out)
+                self.assertEqual((code, len(self.service.bodies)), (0, 3), said)
+                self.assertEqual([r["label"] for r in self.sheet(out)], ["기타", "반품", "기타"])
+
+    def test_half_a_first_line_counts_as_an_empty_file(self):
+        self.items([["1", "배송 언제 와요"]])
+        for n, rest in enumerate((b"", b'{"j', b'{"job": "0123', b'{"job": "0123\n', b"\0\0\0\0")):
+            with self.subTest(rest):
+                (self.at / f"out{n}.csv.answers.jsonl").write_bytes(rest)
+                code, said = self.run_all(out=f"out{n}.csv")
+                self.assertEqual(code, 0, said)
+                self.assertEqual(self.run_all(out=f"out{n}.csv")[0], 0)
+                self.assertEqual(len(self.service.bodies), n + 1)
+        for strange in (b"my notes\n", b'{"text": 1}\n', b"[1]"):
+            with self.subTest(strange):
+                (self.at / "mine.csv.answers.jsonl").write_bytes(strange)
+                code, said = self.run_all(out="mine.csv")
+                self.assertEqual((code, len(self.service.bodies)), (1, 5))
+                self.assertIn("was not written by this program", said)
+                self.assertEqual((self.at / "mine.csv.answers.jsonl").read_bytes(), strange)
+
+    def test_a_late_failure_does_not_hide_an_answer(self):
+        self.items([["1", "배송 언제 와요"]])
+        self.run_all()
+        kept = self.at / "out.csv.answers.jsonl"
+        key = next(json.loads(line)["key"] for line in kept.read_text(encoding="utf-8").splitlines() if '"key"' in line)
+        with open(kept, "a", encoding="utf-8") as file:
+            file.write(json.dumps({"key": key, "error": "timeout"}) + "\n")
+        self.assertEqual(self.run_all()[0], 0)
+        self.assertEqual((self.sheet()[0]["status"], len(self.service.bodies)), ("ok", 1))
 
     def test_kinds_of_files(self):
         (self.at / "a.txt").write_text("배송 언제 와요\n\n반품할래요\n", encoding="utf-8")
@@ -464,6 +688,299 @@ class Files(Tool):
                 self.assertEqual(code, 1)
                 self.assertIn(words, said)
         self.assertEqual(self.service.bodies, [])
+
+
+class Corrections(Tool):
+    """A person's label stays with the text it was given to, whatever happens to the input file."""
+
+    def change(self, before, pair, after, *more, out="out.csv"):
+        """Run, correct a row, run again with another input. Returns the rows, what the last run said and what it asked."""
+        code, said = self.run_all(items=before, out=out)
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.tool("fix", out, pair)[0], 0)
+        asked = len(self.service.bodies)
+        code, said = self.run_all(*more, items=after, out=out)
+        self.assertEqual(code, 0, said)
+        return [(r["text"], r["label"], r["status"]) for r in self.sheet(out)], said, self.service.texts()[asked:]
+
+    def test_it_stays_with_its_text(self):
+        parcel, back, hello, new = "배송 언제 와요", "반품할래요", "안녕하세요", "반품 새 글"
+        fixed = (parcel, "기타", "corrected")
+        for n, (why, before, row, after, want, lost) in enumerate((
+                ("a row on top, no names", [[parcel], [back]], "1", [[new], [parcel], [back]],
+                 [(new, "반품", "ok"), fixed, (back, "반품", "ok")], ""),
+                ("names in another order", [["1", hello], ["2", back], ["3", parcel]], "3", [["3", parcel], ["1", hello], ["2", back]],
+                 [fixed, (hello, "기타", "ok"), (back, "반품", "ok")], ""),
+                ("the name has another text now", [["1", back], ["2", parcel]], "2", [["1", back], ["2", new]],
+                 [(back, "반품", "ok"), (new, "반품", "ok")], "2"),
+                ("the text has another name now", [["1", back], ["2", parcel]], "2", [["1", back], ["2", new], ["9", parcel]],
+                 [(back, "반품", "ok"), (new, "반품", "ok"), fixed], ""),
+                ("a name that comes twice", [["3", back], ["2", hello], ["1", parcel]], "1",
+                 [["3", back], ["2", hello], ["1", parcel], ["1", new]],
+                 [(back, "반품", "ok"), (hello, "기타", "ok"), fixed, (new, "반품", "ok")], ""),
+                ("names that come later", [[back], [parcel]], "2", [["2", back], ["1", parcel]], [(back, "반품", "ok"), fixed], ""),
+                ("names that go", [["7", back], ["1", parcel]], "1", [[back], [parcel]], [(back, "반품", "ok"), fixed], ""),
+                ("a blank row at the end", [["101", back], ["102", parcel]], "102", [["101", back], ["102", parcel], ["", ""]],
+                 [(back, "반품", "ok"), fixed], ""),
+                ("one of two equal texts, no names", [[parcel], [back], [parcel]], "3", [[new], [parcel], [back], [parcel]],
+                 [(new, "반품", "ok"), (parcel, "배송", "ok"), (back, "반품", "ok"), fixed], ""),
+                ("one of two equal texts, with names", [["1", parcel], ["2", back], ["3", parcel]], "3",
+                 [["3", parcel], ["2", back], ["1", parcel]], [fixed, (back, "반품", "ok"), (parcel, "배송", "ok")], ""),
+                ("the text is gone", [[parcel], [back]], "1", [[back]], [(back, "반품", "ok")], "1"))):
+            with self.subTest(why):
+                names = [self.items(rows, f"{n}-{step}.csv", ("id", "text") if len(rows[0]) == 2 else ("text",))
+                         for step, rows in (("before", before), ("after", after))]
+                seen = set(self.service.texts())
+                rows, said, asked = self.change(names[0], row + "=기타", names[1], out=f"{n}-out.csv")
+                self.assertEqual(rows, want)
+                self.assertEqual(f"corrections that no longer fit any row: 1, made for rows {lost}" in said, bool(lost), said)
+                self.assertEqual(set(asked) - seen, {new} - seen if any(new in cells for cells in after) else set())
+
+    def test_it_stays_with_its_text_in_a_text_file(self):
+        self.write("before.txt", "배송 언제 와요\n반품할래요\n")
+        self.write("after.txt", "반품 새 글\n배송 언제 와요\n반품할래요\n")
+        rows, _, asked = self.change("before.txt", "1=기타", "after.txt")
+        self.assertEqual(rows, [("반품 새 글", "반품", "ok"), ("배송 언제 와요", "기타", "corrected"), ("반품할래요", "반품", "ok")])
+        self.assertEqual(asked, ["반품 새 글"])
+
+    def test_it_stays_with_a_text_that_is_held_back(self):
+        held = f"전화는 {PHONE} 입니다"
+        self.items([[held], ["반품할래요"]], "before.csv", ["text"])
+        self.items([["배송 언제 와요"], [held], ["반품할래요"]], "after.csv", ["text"])
+        rows, said, asked = self.change("before.csv", "1=기타", "after.csv", "--mask")
+        self.assertEqual(rows, [("배송 언제 와요", "배송", "ok"), (held, "기타", "corrected"), ("반품할래요", "반품", "ok")])
+        self.assertEqual(asked, ["배송 언제 와요"])
+        self.assertNotIn(A, said)
+
+    def test_blanks_and_ways_of_writing_do_not_part_them(self):
+        self.items([["배송  언제\n와요"], ["반품할래요"]], "before.csv", ["text"])
+        self.items([["새 글"], [unicodedata.normalize("NFD", "배송 언제 와요 ")], ["반품할래요"]], "after.csv", ["text"])
+        rows = self.change("before.csv", "1=기타", "after.csv")[0]
+        self.assertEqual([row[1:] for row in rows], [("기타", "ok"), ("기타", "corrected"), ("반품", "ok")])
+
+    def test_the_last_word_about_a_row_counts(self):
+        rows = [["a", "배송 언제 와요"], ["b", "반품할래요"]]
+        self.items(rows, "named.csv")
+        self.items([row[1:] for row in rows], "plain.csv", ["text"])
+        self.change("named.csv", "a=기타", "plain.csv")
+        rows, said, _ = self.change("plain.csv", "1=반품", "named.csv")
+        self.assertEqual(rows[0], ("배송 언제 와요", "반품", "corrected"))
+        self.assertNotIn("no longer fit", said)
+
+
+class EditedCopy(Tool):
+    """Labels a person typed into the output file in Excel, or into a small file with the columns id and label."""
+
+    def start(self, rows, header=("id", "text")):
+        self.items(rows, header=header)
+        self.assertEqual(self.run_all()[0], 0)
+
+    def labels(self):
+        return [(r["label"], r["status"]) for r in self.sheet()]
+
+    def test_the_whole_way_back_from_excel(self):
+        self.start([["001", "배송 언제 와요 👍"], ["002", "반품할래요"], ["003", "안녕하세요"], ["004", f"전화는 {PHONE}"]])
+
+        def change(rows):
+            for row in rows[1:]:
+                row[0] = row[0].lstrip("0")  # Excel takes 001 for the number 1.
+            rows[3][2], rows[4][2] = "반품", "배송"
+            rows.append([""] * len(rows[0]))
+        self.copy_as_excel("out.csv", change)
+        code, said = self.run_all()
+        self.assertEqual(code, 1)
+        self.assertIn("was changed after it was written", said)
+        (self.at / "out.csv").rename(self.at / "mine.csv")
+        self.assertEqual(self.run_all()[0], 0)
+        self.assertEqual(len(self.service.bodies), 3)
+        code, said = self.tool("fix", "out.csv", "--file", "mine.csv")
+        self.assertEqual(code, 0, said)
+        self.assertRegex(said, r"^2 rows corrected in .*out\.csv, 2 already had their label\n$")
+        want = [("배송", "ok"), ("반품", "ok"), ("반품", "corrected"), ("배송", "corrected")]
+        self.assertEqual(self.labels(), want)
+        self.assertEqual(self.run_all()[0], 0)
+        self.assertEqual((self.labels(), len(self.service.bodies)), (want, 3))
+        code, said = self.tool("fix", "out.csv", "--file", "mine.csv")
+        self.assertIn("0 rows corrected", said)
+
+    def test_a_file_that_was_edited_while_the_run_went_on_is_not_lost(self):
+        self.start([["1", "배송 언제 와요"]])
+        self.items([["1", "배송 언제 와요"], ["2", "반품할래요"]])
+        mine = "my own notes".encode()
+        self.service.rule = lambda *a: (self.at / "out.csv").write_bytes(mine) and None
+        code, said = self.run_all()
+        self.assertEqual((code, (self.at / "out.csv").read_bytes()), (2, mine))
+        self.assertIn("was changed after it was written", said)
+        (self.at / "out.csv").rename(self.at / "mine.csv")
+        self.assertEqual((self.run_all()[0], len(self.service.bodies)), (0, 2))
+
+    def test_the_labels_find_their_texts_when_the_rows_have_moved(self):
+        texts = ["좋아요!", "좋아요", "배송 언제 와요 🚚", "반품할래요", "🚚🚚"]
+        for encoding in ("utf-8-sig", "cp949"):
+            for twins in (True, False):
+                with self.subTest(encoding, twins=twins):
+                    for path in self.at.glob("out.csv*"):
+                        path.unlink()
+                    rows = [[text] for text in texts + texts[2:3] * twins]
+                    typed = {1: "반품", 5: "반품", 6 if twins else 3: "기타"}
+                    self.start(rows, ["text"])
+
+                    def change(rows):
+                        for n, label in typed.items():
+                            rows[n][2] = label
+                        if not twins:
+                            rows[1:] = rows[:0:-1]  # Sorted another way.
+                    self.copy_as_excel("mine.csv", change, encoding)
+                    self.items([["새 글"], *rows], header=["text"])
+                    self.assertEqual(self.run_all()[0], 0)
+                    code, said = self.tool("fix", "out.csv", "--file", "mine.csv")
+                    self.assertEqual(code, 0, said)
+                    self.assertEqual({int(r["row"]) - 1: r["label"] for r in self.sheet() if r["status"] == "corrected"}, typed)
+
+    def test_a_row_that_cannot_be_told_apart_is_not_guessed(self):
+        """Excel has changed the names, CP949 has no signs for the thumbs, and the rows stand in another order."""
+        self.start([["01", "좋아요 👍"], ["02", "좋아요 👎"], ["03", "좋아요"], ["04", "배송 언제 와요"], ["A5", "배송 언제 와요"]])
+
+        def change(rows):
+            rows[1:] = [[row[0].lstrip("0"), *row[1:]] for row in reversed(rows[1:])]
+            rows[1][2], rows[2][2], rows[4][2] = "반품", "기타", "반품"
+        code, said = self.tool("fix", "out.csv", "--file", self.copy_as_excel("mine.csv", change))
+        self.assertEqual(code, 1)
+        self.assertIn("Line 5 of mine.csv: There is no row 2 in out.csv. Nothing was changed.", said)
+        code, said = self.tool("fix", "out.csv", "--file", self.copy_as_excel("mine.csv", change, "utf-8-sig"))
+        self.assertEqual(code, 0, said)
+        self.assertEqual([label for label, _ in self.labels()], ["기타", "반품", "기타", "기타", "반품"])
+
+    def test_a_small_file_with_id_and_label(self):
+        self.start([["7", "배송 언제 와요"], ["8", "반품할래요"], ["9", "안녕하세요"]], ("번호", "text"))
+        for n, text in enumerate(("id,label\n7,기타\n8,반품\n9,\n,\n\n", "번호;label\n 7 ; 기타 \n8;반품\n", "id\tlabel\r\n7\t기타\r\n8\t반품")):
+            with self.subTest(text):
+                self.write("fixes.csv", text, ("cp949", "utf-8-sig", "utf-16")[n])
+                code, said = self.tool("fix", "out.csv", "--file", "fixes.csv")
+                self.assertEqual(code, 0, said)
+                self.assertIn(f"{int(not n)} rows corrected", said)
+                self.assertEqual(self.labels(), [("기타", "corrected"), ("반품", "ok"), ("기타", "ok")])
+
+    def test_what_cannot_be_used_is_named_by_its_line_and_changes_nothing(self):
+        self.start([["1", "배송 언제 와요"], ["2", "반품할래요"]])
+        before = (self.at / "out.csv").read_bytes(), (self.at / "out.csv.answers.jsonl").read_bytes()
+        (self.at / "mine.xlsx").write_bytes(b"PK")
+        self.write("row.csv", "id,label\n1,기타\n\n5,기타\n")
+        self.write("label.csv", "id,label\n1,기타\n2,없는 이름\n")
+        self.write("names.csv", "name,label\n1,기타\n")
+        self.write("empty.csv", "id,label\n")
+        self.copy_as_excel("text.csv", lambda rows: rows[2].__setitem__(slice(1, 3), ["다른 글", "기타"]))
+        for name, words in (("row.csv", "Line 4 of row.csv: There is no row 5 in out.csv. Nothing was changed."),
+                            ("label.csv", "Line 3 of label.csv: Row 2: 없는 이름 is not one of the labels (배송, 반품, 기타). Nothing was changed."),
+                            ("text.csv", "Line 3 of text.csv: There is no row 2 with this text in out.csv. Nothing was changed."),
+                            ("names.csv", "names.csv needs the columns id and label"), ("empty.csv", "no rows below"),
+                            ("mine.xlsx", "Save the sheet as CSV"), ("none.csv", "Cannot read")):
+            with self.subTest(name):
+                code, said = self.tool("fix", "out.csv", "--file", name)
+                self.assertEqual(code, 1)
+                self.assertIn(words, said)
+                self.assertEqual(((self.at / "out.csv").read_bytes(), (self.at / "out.csv.answers.jsonl").read_bytes()), before)
+
+    def test_an_id_column_that_names_no_row_is_not_taken_for_the_names(self):
+        self.start([["1", "배송 언제 와요"], ["2", "반품할래요"], ["2", "안녕하세요"]])
+        self.write("fixes.csv", "id,label\n2,기타\n")
+        code, said = self.tool("fix", "out.csv", "--file", "fixes.csv")
+        self.assertEqual(code, 1)
+        self.assertIn("needs the columns row and label", said)
+        self.write("fixes.csv", "row,label\n2,기타\n")
+        self.assertEqual(self.tool("fix", "out.csv", "--file", "fixes.csv")[0], 0)
+        self.assertEqual(self.labels()[1], ("기타", "corrected"))
+
+
+CHILD = """import http.client, sys
+port, scripts = int(sys.argv.pop(1)), sys.argv.pop(1)
+http.client.HTTPSConnection = lambda host, timeout: http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
+sys.path.insert(0, scripts)
+import label
+sys.exit(label.main())
+"""
+
+
+class Local(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"  # The connection stays open, as with the real service.
+
+    def do_POST(self):
+        reply = json.dumps(self.server.answer(self.rfile.read(int(self.headers["Content-Length"])))).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(reply)))
+        self.end_headers()
+        self.wfile.write(reply)
+
+    def log_message(self, *args):
+        pass
+
+
+class Together(Tool):
+    """Real processes that write the same output file, and a service on this machine that answers when the test says so."""
+
+    def setUp(self):
+        super().setUp()
+        self.go_on = threading.Event()
+        self.service.rule = lambda *a: self.go_on.wait(60) and None
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Local)
+        server.answer = lambda body: self.service("", "", "", body, None)
+        server.handle_error = lambda *a: None  # A process that is killed hangs up.
+        self.port = server.server_port
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        for step in (server.server_close, server.shutdown, self.go_on.set):  # The last one is done first.
+            self.addCleanup(step)
+        self.texts = [f"배송 {n}" for n in range(8)]
+        self.items([[str(n), text] for n, text in enumerate(self.texts)])
+
+    def start(self):
+        process = subprocess.Popen([sys.executable, "-I", "-B", "-c", CHILD, str(self.port), str(SCRIPTS), "run", "items.csv", "--job",
+                                    "job.json", "--out", "out.csv", "--send", "--workers", "2"], cwd=self.at, stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, text=True, encoding="utf-8")
+        self.addCleanup(process.stdout.close)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        return process
+
+    def until(self, ready):
+        end = time.monotonic() + 30
+        while not ready():
+            self.assertLess(time.monotonic(), end, "it did not happen in time")
+            time.sleep(0.02)
+
+    def test_of_two_runs_at_the_same_moment_one_goes_on(self):
+        both = [self.start(), self.start()]
+        self.until(lambda: any(process.poll() is not None for process in both))
+        both.sort(key=lambda process: process.poll() is None)
+        said = both[0].communicate(timeout=30)[0]
+        self.assertEqual(both[0].returncode, 1, said)
+        busy = "Another run is still writing out.csv. Wait until it has ended, then give the same command again.\n"
+        self.assertEqual(said, "Nothing was sent. " + busy)
+        self.assertEqual(self.tool("fix", "out.csv", "1=기타"), (1, busy))
+        self.assertEqual(self.run_all(), (1, "Nothing was sent. " + busy))
+        self.go_on.set()
+        said = both[1].communicate(timeout=30)[0]
+        self.assertEqual(both[1].returncode, 0, said)
+        self.assertEqual(sorted(self.service.texts()), self.texts)
+        self.assertEqual({r["status"] for r in self.sheet()}, {"ok"})
+        self.assertEqual(self.tool("fix", "out.csv", "1=기타")[0], 0)
+
+    def test_a_run_that_was_killed_keeps_nobody_out(self):
+        process = self.start()
+        self.until(lambda: self.service.bodies)
+        self.assertEqual(self.run_all()[0], 1)
+        process.kill()
+        process.wait(30)
+        self.go_on.set()
+        self.until(lambda: self.run_all()[0] == 0)
+        self.assertEqual({r["status"] for r in self.sheet()}, {"ok"})
+
+    def test_a_file_system_without_locks_does_not_stop_the_run(self):
+        self.go_on.set()
+        system, name = (bulk.fcntl, "flock") if bulk.fcntl else (bulk.msvcrt, "locking")
+        with mock.patch.object(system, name, side_effect=OSError(errno.EINVAL, "no locks here")) as lock:
+            self.assertEqual(self.run_all()[0], 0)
+            self.assertEqual(self.tool("fix", "out.csv", "1=기타")[0], 0)
+        self.assertEqual(lock.call_count, 2)
 
 
 class Screening(Tool):

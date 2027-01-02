@@ -4,14 +4,14 @@
   label.py run    ITEMS --job JOB.json --out OUT.csv --send    ask about every row; run it again to go on
   label.py unsure OUT.csv                                      show the rows the model was least sure about
   label.py fix    OUT.csv ID=LABEL ...                         put a person's labels into the output file
+  label.py fix    OUT.csv --file COPY.csv                      take them from a copy of it that was edited in Excel
 
 ITEMS is a .csv, .tsv, .jsonl or .txt file. JOB.json is {"question": "...", "labels": {"name": "sentence", ...}}.
 """
 
 import argparse
 from collections import Counter
-import csv
-import io
+import contextlib
 import os
 import sys
 
@@ -39,10 +39,17 @@ def _load(args):
     return job, table
 
 
+def _notes(table):
+    if table.blank:
+        print(f"{table.blank:,} blank rows left out")
+    if table.unfit:
+        print(f"column {table.unfit} has empty or repeated values, so the rows are named by their number, in column {table.id_column}")
+
+
 def _held(table):
-    reasons = Counter(row.held for row in table.rows if row.held)
-    for reason, count in reasons.most_common():
-        ids = [row.id for row in table.rows if row.held == reason][:5]
+    held = [row for row in table.rows if row.held and not row.fixed]
+    for reason, count in Counter(row.held for row in held).most_common():
+        ids = [row.id for row in held if row.held == reason][:5]
         hint = "; --mask sends them with that part replaced" if reason.startswith("personal data") else ""
         print(f"held back: {count} ({reason}{hint}), rows {', '.join(ids)}{' ...' if count > 5 else ''}")
 
@@ -51,7 +58,7 @@ def _open(table, answers):
     """The texts still to be asked, each once: [(key, text)]."""
     texts = {}
     for row in table.rows:
-        if row.key and not answers.done(row.key) and row.id not in answers.by_row:
+        if row.key and not row.fixed and not answers.done(row.key):
             texts.setdefault(row.key, row.send)
     return list(texts.items())
 
@@ -59,6 +66,7 @@ def _open(table, answers):
 def check(args):
     job, table = _load(args)
     print(f"{len(table.rows):,} rows, text in column {table.text_column}, rows named by column {table.id_column}")
+    _notes(table)
     _held(table)
     texts = {row.key: row.send for row in table.rows if row.key}
     print(f"{len(job.labels)} labels: {', '.join(job.labels)}")
@@ -74,20 +82,22 @@ def _known(table, answers, column, sure):
     """Compare with the rows whose right label the file already holds."""
     if column not in table.columns:
         raise bulk.JobError(f"There is no column {column}. Columns: {', '.join(table.columns)}.")
-    both = []
+    both, other, certain = 0, [], []
     for row in table.rows:
         want, mine = row.cells[column].strip(), answers.result(row, sure)
         if want and mine["status"] == "ok":
-            both.append((row.id, want, mine))
+            both += 1
+            same = bulk.nfc(want) == bulk.nfc(mine["label"])
+            if not same:
+                other.append(f"  row {row.id}: {want} in the file, {mine['label']} ({mine['probability']}) here")
+            if mine["sure"] == "yes":
+                certain.append(same)
     if not both:
         return print(f"column {column}: no row with a known label was answered")
-    same = [item for item in both if item[1] == item[2]["label"]]
-    certain = [item for item in both if item[2]["sure"] == "yes"]
-    good = [item for item in certain if item[1] == item[2]["label"]]
-    print(f"against column {column}: {len(same)} of {len(both)} the same ({100 * len(same) / len(both):.0f} %)"
-          + (f"; of the {len(certain)} sure rows {len(good)} ({100 * len(good) / len(certain):.0f} %)" if certain else ""))
-    for row_id, want, mine in [item for item in both if item not in same][:10]:
-        print(f"  row {row_id}: {want} in the file, {mine['label']} ({mine['probability']}) here")
+    print(f"against column {column}: {both - len(other)} of {both} the same ({100 * (both - len(other)) / both:.0f} %)"
+          + (f"; of the {len(certain)} sure rows {sum(certain)} ({100 * sum(certain) / len(certain):.0f} %)" if certain else ""))
+    for line in other[:10]:
+        print(line)
 
 
 def _line(row_id, mine, text):
@@ -103,23 +113,25 @@ def run(args):
         raise bulk.JobError("--out must be a .csv file.")
     if args.known and args.known not in table.columns:
         raise bulk.JobError(f"There is no column {args.known}. Columns: {', '.join(table.columns)}.")
-    answers = bulk.Answers(args.out)
-    answers.check(job)
-    todo = _open(table, answers)
-    now = todo[:args.limit] if args.limit else todo
-    if now and not args.send:
-        print(f"Nothing was sent. Add --send to send {len(now):,} texts, the question and the label sentences to {HOST}, "
-              f"model {job.model}, roughly {_won(bulk.rough_won(job, [text for _, text in now]))} won.")
-        return UNFINISHED
-    if now and bulk.key_problem():
-        raise bulk.JobError(bulk.key_problem())
-    answers.start(job, table)
-    report = None
-    if now:
-        args.asked = True
-        report = bulk.ask_all(job, now, answers, workers=args.workers, max_won=args.max_cost,
-                              progress=lambda done: print(f"  {done:,} of {len(now):,}", file=sys.stderr, flush=True))
-    answers.write(table, args.sure)
+    _notes(table)
+    with contextlib.closing(bulk.Answers(args.out)) as answers:
+        answers.load(hold=True)
+        answers.check(job)
+        lost = answers.settle(table)
+        now = _open(table, answers)[:args.limit]
+        if now and not args.send:
+            print(f"Nothing was sent. Add --send to send {len(now):,} texts, the question and the label sentences to {HOST}, "
+                  f"model {job.model}, roughly {_won(bulk.rough_won(job, [text for _, text in now]))} won.")
+            return UNFINISHED
+        if now and bulk.key_problem():
+            raise bulk.JobError(bulk.key_problem())
+        answers.start(job, table)
+        report = None
+        if now:
+            args.asked = True
+            report = bulk.ask_all(job, now, answers, workers=args.workers, max_won=args.max_cost,
+                                  progress=lambda done: print(f"  {done:,} of {len(now):,}", file=sys.stderr, flush=True))
+        answers.write(table, args.sure)
     results = [answers.result(row, args.sure) for row in table.rows]
     state = Counter(r["status"].split(":")[0] for r in results)
     print(f"{len(results):,} rows: " + ", ".join(f"{state[name]:,} {word}" for name, word in (
@@ -130,17 +142,20 @@ def run(args):
     named = Counter(r["label"] for r in results if r["label"])
     print("labels: " + ", ".join(f"{label} {named[label]:,}" for label in job.labels))
     _held(table)
+    if lost:
+        print(f"corrections that no longer fit any row: {len(lost):,}, made for rows {', '.join(lost[:SHOW])}"
+              f"{' ...' if len(lost) > SHOW else ''}. Their texts have left the file or changed.")
     both = [(row, mine) for row, mine in zip(table.rows, results) if mine["status"] == "ok"]
     if now and len(now) <= SHOW:
         asked = {key for key, _ in now}
         print("asked now:")
         for row, mine in both:
             if row.key in asked:
-                _line(row.id, mine, row.text)
+                _line(row.id, mine, row.send)
     elif state["ok"] > sure:
         print("least sure (`unsure` shows more):")
         for row, mine in sorted(both, key=lambda item: float(item[1]["probability"]))[:5]:
-            _line(row.id, mine, row.text)
+            _line(row.id, mine, row.send)
     if args.known:
         _known(table, answers, args.known, args.sure)
     if report:
@@ -159,10 +174,14 @@ def run(args):
 
 
 def unsure(args):
-    rows = bulk.Answers(args.out).unsure()
-    print(f"{len(rows):,} rows are not sure" + (f"; the {args.limit} least sure:" if len(rows) > args.limit else ":" if rows else "."))
-    for row_id, mine, text in rows[:args.limit]:
-        _line(row_id, mine, text)
+    with contextlib.closing(bulk.Answers(args.out)) as answers:
+        answers.load()
+        found = answers.unsure()
+    for kind, rows in found.items():
+        if rows or kind == "unsure":
+            print(f"{kind}: {len(rows):,}" + (f" ({args.limit} shown)" if len(rows) > args.limit else ""))
+            for row in rows[:args.limit]:
+                _line(*row)
     return DONE
 
 
@@ -173,15 +192,12 @@ def fix(args):
         if not mark or not row_id.strip() or not label.strip():
             raise bulk.JobError(f"Write ID=LABEL, not {pair}.")
         labels[row_id.strip()] = label.strip()
-    if args.file:
-        lines = list(csv.DictReader(io.StringIO(bulk.read_text(args.file), newline="")))
-        if not lines or not {"id", "label"} <= set(lines[0]):
-            raise bulk.JobError(f"{args.file} needs the columns id and label and at least one row.")
-        labels.update({(line["id"] or "").strip(): (line["label"] or "").strip() for line in lines})
-    if not labels:
+    if not labels and not args.file:
         raise bulk.JobError("Name at least one row: ID=LABEL, or --file with the columns id and label.")
-    bulk.Answers(args.out).fix(labels)
-    print(f"{len(labels):,} rows corrected in {args.out}")
+    with contextlib.closing(bulk.Answers(args.out)) as answers:
+        answers.load(hold=True)
+        done, same = answers.fix(labels, args.file)
+    print(f"{done:,} rows corrected in {args.out}" + (f", {same:,} already had their label" if args.file else ""))
     return DONE
 
 
@@ -220,7 +236,8 @@ def parser():
         p.add_argument("--model", default=bulk.MODEL, choices=providers.DECISION_MODELS, help=f"default {bulk.MODEL}")
         p.add_argument("--max-items", type=_count(1, 1_000_000), default=20_000, help="stop when the file has more rows (20000)")
         if name == "run":
-            p.add_argument("--out", required=True, help="CSV file to write: your columns and label, sure, probability, second_label, status")
+            p.add_argument("--out", required=True,
+                           help="CSV file to write: your columns and label, sure, probability, second_label, status")
             p.add_argument("--send", action="store_true", help=f"really send the texts to {HOST}")
             p.add_argument("--limit", type=_count(1, 1_000_000), help="ask about this many texts only, for a first look")
             p.add_argument("--sure", type=_share, default=bulk.SURE, help=f"probability that counts as sure ({bulk.SURE})")
@@ -229,11 +246,11 @@ def parser():
             p.add_argument("--workers", type=_count(1, bulk.MAX_WORKERS), default=bulk.WORKERS, help=f"calls at a time ({bulk.WORKERS})")
     p = sub.add_parser("unsure", help="show the rows the model was least sure about")
     p.add_argument("out", help="the file `run` wrote")
-    p.add_argument("--limit", type=_count(1, 100_000), default=10, help="how many rows (10)")
+    p.add_argument("--limit", type=_count(1, 100_000), default=10, help="how many rows of each kind (10)")
     p = sub.add_parser("fix", help="put a person's labels into the output file")
     p.add_argument("out", help="the file `run` wrote")
     p.add_argument("labels", nargs="*", metavar="ID=LABEL")
-    p.add_argument("--file", help="CSV file with the columns id and label")
+    p.add_argument("--file", help="CSV file with the columns id and label, or an edited copy of the output file")
     return top
 
 
