@@ -7,7 +7,7 @@
 
 ## 버전 PR 만들기
 
-1. 두 플러그인의 매니페스트에 있는 `version`을 모두 올립니다. `decision-router`의 것은 `plugins/decision-router/` 안에, `decision-router-hook`의 것은 저장소 맨 위의 `.claude-plugin`, `.codex-plugin`, `.antigravity-plugin`에 있습니다. 이어서 `decision_router/evidence.py`의 `RELEASE`, `CHANGELOG.md`의 맨 위 항목, README의 릴리스 링크와 대체 글, `docs/references.md` 첫 문단의 버전, 배지 그림 `docs/art/release.svg`를 올립니다. `docs/installation.md`에는 업데이트하면 달라지는 점을 적고, Antigravity 설치 주소의 버전도 고칩니다. 버전은 `0.24.0`처럼 숫자 세 개만 씁니다.
+1. 두 플러그인의 매니페스트에 있는 `version`을 모두 올립니다. `decision-router`의 것은 `plugins/decision-router/` 안에, `decision-router-hook`의 것은 저장소 맨 위의 `.claude-plugin`, `.codex-plugin`, `.antigravity-plugin`에 있습니다. 이어서 `decision_router/evidence.py`의 `RELEASE`, `CHANGELOG.md`의 맨 위 항목, README의 릴리스 링크와 대체 글, README 두 개와 `docs/installation.md`의 Antigravity 설치 주소, `README.en.md`의 릴리스 노트 링크, `docs/references.md` 첫 문단의 버전, 배지 그림 `docs/art/release.svg`를 올립니다. `docs/installation.md`에는 업데이트하면 달라지는 점을 적습니다. 버전은 `0.24.0`처럼 숫자 세 개만 씁니다.
 2. `docs/releases/v<버전>.md`를 씁니다. 이 파일이 그대로 릴리스 본문이 되고, 첫 줄의 `# ` 제목이 릴리스 제목이 됩니다. 제목에는 버전 번호가 들어가야 하고, 본문의 링크는 모두 `https://`로 시작해야 합니다. 상대 경로 링크는 릴리스 페이지에서 열리지 않습니다. 이전 노트를 베껴 썼다면 링크와 명령에 남은 옛 버전도 고치세요. 이 부분은 자동으로 검사하지 않습니다.
 3. PR의 **Trial Build** 결과를 봅니다. 병합하면 어떤 버전이 공개되는지, 버전 표기가 서로 맞는지 나옵니다. 어긋난 표기가 있으면 그 위치를 알려 주고 실패합니다. 이 작업은 읽기 권한만 쓰고 아무것도 공개하지 않습니다. 실패해도 GitHub이 병합을 막지는 않으니 직접 확인하세요.
 4. 소유자의 답을 받고 병합합니다.
@@ -29,12 +29,12 @@ python -B scripts/verify_hosts.py --host agy --agy /path/to/antigravity
 
 첫 명령은 세 프로그램을 모두 시험합니다. 임시 홈 폴더에 설치하고, 등록된 훅과 설치된 파일을 확인한 뒤 제거합니다. 키 없이 지어낸 입력을 훅에 넣어 오류 없이 끝나는지도 봅니다. 모델은 부르지 않고, 내 설정과 훅 신뢰 상태도 바꾸지 않습니다.
 
-GitHub의 **Actions > Plugin tests > Run workflow**에서 `verify_hosts`를 고르면 Ubuntu에서 같은 시험을 합니다. 평소의 푸시와 PR에서는 돌지 않으므로 버전을 올릴 때 직접 실행하세요.
+PR을 열면 Ubuntu에서도 같은 시험(`native-hosts`)을 합니다. 세 프로그램의 판은 [test.yml](../.github/workflows/test.yml)에 적어 둔 것입니다. 필수 검사는 아니므로 결과를 직접 보세요. **Actions > Plugin tests > Run workflow**에서 `verify_hosts`를 골라 따로 돌릴 수도 있습니다.
 
 ## 병합한 뒤에 일어나는 일
 
 1. 이미 공개된 버전이면 아무것도 바꾸지 않고 성공으로 끝납니다. 아니라면 버전 표기가 모두 같고 릴리스 노트가 있는지 봅니다.
-2. 같은 커밋의 `test.yml`이 끝나기를 기다립니다. 모든 작업이 성공하고, 그 뒤로 `main`의 `.claude-plugin/plugin.json` 파일이 바뀌지 않았어야 다음으로 갑니다. 손으로만 돌리는 `native-hosts` 작업은 건너뛰어도 됩니다.
+2. 같은 커밋의 `test.yml`이 끝나기를 기다립니다. 모든 작업이 성공하고, 그 뒤로 `main`의 `.claude-plugin/plugin.json` 파일이 바뀌지 않았어야 다음으로 갑니다. `main`에서는 돌지 않는 `native-hosts` 작업은 건너뛴 것으로 나옵니다.
 3. 첨부 파일 없이 초안을 만들고, 다시 읽어 제목과 본문을 비교합니다. 초안은 쓰기 권한이 있는 사람에게만 보입니다.
 4. 주석 태그를 붙이고 초안을 공개합니다. 태그 메시지는 릴리스 제목과 같습니다.
 
