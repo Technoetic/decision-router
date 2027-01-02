@@ -89,6 +89,6 @@ Up to v0.33.0 a hook at every submission was the main feature. With its default 
 - One label per text. No scores, summaries or reasons.
 - Texts up to 4,000 characters, 2 to 40 labels.
 - For a few dozen texts, asking the assistant directly is simpler.
-- Measured on Korean texts only, on one PC.
+- Measured almost only on Korean texts, on one PC. 86 of the made-up texts were English, and 85 of those were right.
 
 [Installation](docs/installation.md) · [Measurements](docs/measurements.md) · [Release notes](docs/releases/v0.34.0.md) · [Security](SECURITY.md) · MIT [License](LICENSE)
