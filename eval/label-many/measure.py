@@ -3,16 +3,19 @@
   python eval/label-many/measure.py count          count the saved answers of 2027-01-02; no key, no cost
   python eval/label-many/measure.py ask heads      ask again about one set (needs BIZROUTER_API_KEY) and count
 
-Sets: heads (1,000 Korean news headlines, 7 sections), movies (1,000 Korean film reviews) and the made-up sets
-shop, bugs, safety and feedback (100 texts each). The two public sets are downloaded into a temporary folder and
-are not part of this repository: KLUE-YNAT v1.1 dev (CC BY-SA 4.0) and the test part of NSMC (CC0). Which rows
-were drawn follows from the hash of their ids, see draw().
+Sets: heads (1,000 Korean news headlines, 7 sections), movies (1,000 Korean film reviews), bank (400 English
+questions to a bank, 10 topics) and the made-up sets shop, bugs, safety and feedback (100 texts each). The three
+public sets are downloaded and are not part of this repository: KLUE-YNAT v1.1 dev (CC BY-SA 4.0), the test part
+of NSMC (CC0) and the test part of Banking77 (PolyAI, CC BY 4.0). Which rows were drawn from the first two follows
+from the hash of their ids, see draw(). Of Banking77, all test questions of 10 topics drawn with a fixed seed.
 """
 
 import csv
 import hashlib
+import io
 import json
 from pathlib import Path
+import random
 import subprocess
 import sys
 import tempfile
@@ -24,8 +27,10 @@ HEADS = ("https://raw.githubusercontent.com/KLUE-benchmark/KLUE/main/klue_benchm
          "608c7cab523aea7c3bab25c5dd4adba2458d4cae77322c523617ed3c4712433b")
 MOVIES = ("https://raw.githubusercontent.com/e9t/nsmc/master/ratings_test.txt",
           "8ac9f64052f11dbf6ae0acb5e038f03d90a76f0eda7820cfb3a92d02edfcebda")
+BANK = ("https://raw.githubusercontent.com/PolyAI-LDN/task-specific-datasets/master/banking_data/test.csv",
+        "d12d6e3bc4c3103966ae786dc435913c0c563dfa328f5a3646d0e62cfeeb474d")
 MADE_UP = ("shop", "bugs", "safety", "feedback")
-SETS = ("heads", "movies", *MADE_UP)
+SETS = ("heads", "movies", "bank", *MADE_UP)
 
 
 def fetch(source):
@@ -50,6 +55,11 @@ def rows_of(name):
         cells = [line.split("\t") for line in fetch(MOVIES).split("\n")[1:]]
         return draw([{"id": c[0], "text": c[1].strip(), "label": "positive" if c[2] == "1" else "negative"}
                      for c in cells if len(c) == 3 and len(c[1].strip()) >= 8])
+    if name == "bank":
+        cells = list(csv.DictReader(io.StringIO(fetch(BANK), newline="")))
+        topics = random.Random(20270102).sample(sorted({c["category"] for c in cells}), 10)
+        return [{"id": f"b77-{n:04d}", "text": c["text"].strip(), "label": c["category"]}
+                for n, c in enumerate(cells, 1) if c["category"] in topics]
     return [json.loads(line) for line in (HERE / f"{name}.jsonl").read_text(encoding="utf-8").splitlines()]
 
 
