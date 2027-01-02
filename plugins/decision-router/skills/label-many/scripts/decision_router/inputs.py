@@ -83,9 +83,34 @@ _SELECTED_KEYWORDS = re.compile(r"(?<![A-Za-z0-9/])(?:passwd|pwd)\s*[:=]|(?:비�
 _URI_CREDENTIALS = re.compile(r"(?<!http)(?<!https)://[^\s:/@]{0,256}:[^\s:/@]{1,256}@", re.I)
 
 
+# A word that announces a secret together with a value behind it: "비밀번호는 Abc123! 입니다", "암호: 무지개",
+# "PW: x", "my password is hunter2". After ":" or "=" anything counts as the value. After a particle, "is" or a
+# space it must look like one: four or more characters with a digit, a symbol or, in a Korean sentence, Latin
+# letters. So "비밀번호를 바꾸고 싶어요", "비밀번호 10자리" and "password reset" are only mentions.
+_SECRET_WORD = (r"(?:비밀\s?번호|비번|패스워드|암호|핀\s?번호|인증\s?키|(?:api|액세스|access|시크릿|secret)[ _-]?(?:키|토큰)"
+                r"|(?<![A-Za-z0-9/])(?:password|passwd|passcode|pass\s?phrase|pwd|pw|pin|(?:api|access|secret)[ _-]?(?:key|token))"
+                r"(?![A-Za-z0-9]))")
+_COUNTED = r"\d+\s?(?:자|번|회|개|일|분|초|시|년|월|글자|단계|차|명|건|원|%|characters?|digits?|days?|times?)"
+_SECRET_VALUE = re.compile(
+    _SECRET_WORD + r"(?:\s?(?:는|은|가|이|를|을|로|으로))?\s*(?:[:=]\s*\S"
+    r"|(?:\s(?:is|was)\s+|\s+|(?<=[는은가이를을로]))(?!" + _COUNTED + r")"
+    r"(?=\S{0,60}[0-9!@#$%^&*])(?=\S{4})[!-~]{3})"
+    r"|" + _SECRET_WORD + r"(?:는|은)\s+(?=[!-~]{4})(?=\S{0,40}[A-Za-z])[!-~]{4,64}\s?(?:입니다|이에요|예요|이야|야|임)"
+    # A one-time code: the digits stand close behind the word.
+    r"|(?:인증\s?(?:번호|코드)|확인\s?코드|일회용\s?(?:번호|비밀번호)|\botp\b|(?:verification|security|one[- ]time|login)\s+code)"
+    r"[^0-9\n]{0,8}(?<![0-9])[0-9](?:[ -]?[0-9]){3,7}(?![0-9])",
+    re.I,
+)
+
+
+def has_secret_value(normalized: str) -> bool:
+    """True when a password, key or one-time code stands in the text, not only the word for it."""
+    return bool(_SECRET_VALUE.search(normalized))
+
+
 def _selected_secret(normalized: str) -> bool:
     return bool(_SELECTED_TOKENS.search(normalized) or _SELECTED_KEYWORDS.search(normalized)
-                or _URI_CREDENTIALS.search(normalized))
+                or _URI_CREDENTIALS.search(normalized) or has_secret_value(normalized))
 
 
 # Redactable contextual PII patterns for opt-in Minim 3-tier sanitization (keep / abstract / prune).
