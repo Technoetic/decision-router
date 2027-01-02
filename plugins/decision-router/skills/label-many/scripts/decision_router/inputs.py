@@ -227,8 +227,8 @@ _COUNTED = re.compile(
     r"|\s" + _COUNTER + r"(?:리|째|간|[은는이가을를로에의도만씩]|으로|이상|이하|까지|부터|정도|쯤){0,2}(?![가-힣])"
     r"|[-+~]?\d*[- ]?(?:bits?|bytes?|steps?|char\w*|digits?|letters?|words?|days?|weeks?|months?|years?|hours?|min\w*|sec\w*|ms|times?"
     r"|tries|attempts?|users?|factors?|million|billion|percent|th|[kmg]b?|px)(?![a-z])", re.I)
-# Only an example is no value: "1234 같은 쉬운 비밀번호". Any other word behind it changes nothing: "rainbow7 오류 나요".
-_LIKE = re.compile(r"[" + _QUOTE + r"]?\s?(?:같은|처럼|같이)\s?(?:쉬운|쉽|간단|단순|뻔한|흔한|약한|너무|아주)")
+# An example is no value: "1234 같은 쉬운 비밀번호". A word like 오류 behind it changes nothing: "rainbow7 오류 나요".
+_LIKE = re.compile(r"[" + _QUOTE + r"]?\s?(?:같은|처럼)\s?(?:쉬운|쉽|간단|단순|뻔한|흔한|약한|연속|반복|너무|아주)")
 _EXAMPLE = re.compile(r"(?:최악의|가장\s\S{1,6}\s|흔한|흔히|worst|(?:most|very)\s(?:common|used|popular))[^.!?\n]{0,30}$", re.I)
 _YEAR = re.compile(r"(?:19|20)\d\d")
 _THING = re.compile(
@@ -371,11 +371,14 @@ _BOTH_BEFORE = re.compile(_ACCOUNT + r"\s?[/,&·+]\s?$", re.I)
 _BOTH = re.compile(r"\s?[은는이가]?\s?\(?(?P<one>[A-Za-z0-9][\w.@-]{1,30})\s?[/,]\s?(?P<two>[!-~]{2,64})")
 _CHANGE_BEFORE = re.compile(r"(?:chang|set|updat|switch)\w*\s(?:\w+\s){0,3}$", re.I)
 _VALUE_BEFORE = re.compile(
-    r"(?<![!-~])(?P<value>[!-~]{4,64})(?:\s?[가이은는]\s(?:\S{1,8}\s)?|\s(?:is|was|as)\s(?:my|our|the|your)\s(?:[\w-]+\s){0,2})$", re.I)
+    r"(?<![!-~])(?<!never\suse\s)(?<!not\suse\s)(?<!n['’]t\suse\s)(?P<value>[!-~]{4,64})"
+    r"(?:\s?[가이은는]\s(?:\S{1,8}\s)?|\s(?:is|was|as)\s(?:my|our|the|your)\s(?:[\w-]+\s){0,2})$", re.I)
 # "rainbow7 비번입니다", "1234를 비밀번호로 쓰고 있어요"
 _VALUE_BARE = re.compile(r"(?<![!-~])(?P<value>[!-~]{4,64})\s$")
 _VALUE_USED = re.compile(r"(?<![!-~])(?P<value>[!-~]{4,64})\s?[을를]\s$")
-_USED = re.compile(r"\s?(?:으로|로)\s?(?:쓰(?!지\s?[마말않]|는\s?사람)|써|썼|사용(?!하지)|설정|지정|정했|등록|했|해\s?[놨두뒀])")
+_USED = re.compile(
+    r"\s?(?:으로|로)\s?(?:쓰(?:고(?!\s?있는(?!데))|는데|던)|써(?:요|왔|서|\s?[주줘])|썼|사용\s?(?:중|하고(?!\s?있는(?!데))|했|하는데|합니다|해요)"
+    r"|(?:설정|지정|등록)\s?(?:했|해\s?[주줘놨두뒀서])|정했|했|해\s?[주줘놨두뒀])")
 _VALUE_LATER = re.compile(r"(?P<gap>[^\n.?!]{1,20}?\s)(?=[!-~]{4})")
 _OTHER_NUMBER = re.compile(r"(?:[은는이가번]|번호|코드|계정|아이디|오류|에러|주문|회원|담당)\s$")
 _TWO_DIGITS = re.compile(r"\s?[앞뒤]\s?(?:두|네|[24])\s?자리(?:\s?숫자)?[은는이가]?\s?[:=]?\s?\d{2,4}(?!\d)")

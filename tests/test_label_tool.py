@@ -929,6 +929,51 @@ class EditedCopy(Tool):
         self.assertEqual(code, 0, said)
         self.assertEqual({r["id"]: r["label"] for r in self.sheet() if r["id"] in "ab"}, {"a": "반품", "b": "기타"})
 
+    def test_two_emoji_rows_that_changed_places_are_not_taken_for_each_other(self):
+        """In a CP949 copy both are ?. What was noted at every writing tells whether the numbers still hold."""
+        up, fire, words, more = "\U0001f44d", "\U0001f525", "배송 언제 와요", "안녕하세요"
+        new = {up: "반품"}
+        for name, before, after, typed, want in (
+            ("changed places", [up, fire, words], [fire, up, words], 1, None),
+            ("changed places, with words", ["좋아요 " + up, "좋아요 " + fire], ["좋아요 " + fire, "좋아요 " + up], 1, None),
+            ("another one in its place", [up, words], [fire, words], 1, None),
+            ("another one in its place, with words", ["좋아요 " + up, words], ["좋아요 " + fire, words], 1, None),
+            ("the only one has moved", [words, up], [more, up, words], 2, new),
+            ("nothing moved", [up, fire, words], None, 1, new),
+            ("run again unchanged", [up, fire, words], [up, fire, words], 1, new),
+            ("a row on top, words that stand once", [words + " " + up, more], ["반품할래요", words + " " + up, more], 1, {words + " " + up: "반품"}),
+            ("a row at the end, the sign keeps its label", [up, words], [up, words, more], 2, {words: "반품"}),
+        ):
+            with self.subTest(name):
+                for path in self.at.glob("out.csv*"):
+                    path.unlink()
+                self.start([[text] for text in before], ["text"])
+                self.copy_as_excel("mine.csv", lambda rows, n=typed: rows[n].__setitem__(rows[0].index("label"), "반품"))
+                if after:
+                    self.items([[text] for text in after], header=["text"])
+                    self.assertEqual(self.run_all()[0], 0)
+                old = (self.at / "out.csv").read_bytes()
+                code, said = self.tool("fix", "out.csv", "--file", "mine.csv")
+                if want is None:
+                    self.assertEqual((code, (self.at / "out.csv").read_bytes()), (1, old), said)
+                else:
+                    self.assertEqual(({r["text"]: r["label"] for r in self.sheet() if r["status"] == "corrected"}, code), (want, 0), said)
+
+    def test_a_copy_of_the_present_rows_is_taken_after_an_earlier_change(self):
+        up, fire = "\U0001f44d", "\U0001f525"
+        self.start([[up], [fire], ["배송 언제 와요"]], ["text"])
+        self.items([["배송 언제 와요"], [up], [fire]], header=["text"])
+        self.assertEqual(self.run_all()[0], 0)
+        self.copy_as_excel("mine.csv", lambda rows: rows[2].__setitem__(rows[0].index("label"), "반품"))
+        self.assertEqual(self.tool("fix", "out.csv", "--file", "mine.csv")[0], 0)
+        self.assertEqual([(r["text"], r["label"]) for r in self.sheet() if r["status"] == "corrected"], [(up, "반품")])
+        kept = self.at / "out.csv.answers.jsonl"  # v0.34.0 noted no order. Then a row that lost its signs is not known again.
+        lines = [json.loads(line) for line in kept.read_text(encoding="utf-8").splitlines()]
+        kept.write_text("".join(json.dumps({k: v for k, v in item.items() if k not in ("rows", "signs")}) + "\n" for item in lines), encoding="utf-8")
+        self.copy_as_excel("mine.csv", lambda rows: rows[3].__setitem__(rows[0].index("label"), "반품"))
+        code, said = self.tool("fix", "out.csv", "--file", "mine.csv")
+        self.assertEqual(code, 1, said)
+
     def test_a_small_file_with_id_and_label(self):
         self.start([["7", "배송 언제 와요"], ["8", "반품할래요"], ["9", "안녕하세요"]], ("번호", "text"))
         for n, text in enumerate(("id,label\n7,기타\n8,반품\n9,\n,\n\n", "번호;label\n 7 ; 기타 \n8;반품\n", "id\tlabel\r\n7\t기타\r\n8\t반품")):
@@ -1167,9 +1212,11 @@ class Screening(Tool):
     def test_a_word_that_begins_like_a_unit_hides_no_number(self):
         for text, kind in (("212-555-" + "0187 개인 번호예요", "phone"), ("212-555-" + "0187 명의자 확인", "phone"), ("계좌 110-123-" + "123456 원래 쓰던 거예요", "bank account"),
                            ("입금 110-123-" + "123456 원인 확인", "bank account"), ("강남구 역삼동 123-4 층간소음이 심해요", "address"),
-                           ("강남구 테헤란로 152 시간당 주차비가 얼마예요", "address")):
+                           ("강남구 테헤란로 152 시간당 주차비가 얼마예요", "address"), ("212-555-" + "0187 명의 변경해 주세요", "phone")):
             self.assertEqual(bulk.screen(text), ("", f"personal data: {kind}"), text)
-        for text in ("합계 212 555 " + "0187개 나왔어요", "입금액 123456789" + "012원 확인", "서울 테헤란로 3층 식당", "강남구 학동로 2 시간"):
+        for text in ("합계 212 555 " + "0187개 나왔어요", "입금액 123456789" + "012원 확인", "서울 테헤란로 3층 식당", "강남구 학동로 2 시간",
+                     "입금 123456" + "7890원을 확인해 주세요", "계좌 잔액 1000000" + "0000원이 맞나요", "합계 212 555 " + "0187개입니다", "강남구 학동로 2 시간이 걸려요",
+                     "서울 강남대로 2 시간에 한 번 버스가 와요"):
             self.assertEqual(bulk.screen(text), (text, ""), text)
 
     def test_an_address_is_found_whatever_ending_stands_behind_it(self):
