@@ -104,7 +104,7 @@ _COUNTS = (r"[명분년월위초층평살천억권잔벌쌍팀승패골등종곳
            r"|입(?![니구주])|(?<!\d\d)(?<!\d-\d)[가도]|도(?:[로를였가에C]|까지|씨)|만\s?[\d천여원명개대건장톤달가표인]|(?<!\d\d\d)(?<!\d-\d)(?<!\d-\d\d)만")
 _LAST = (r"\d{1,4}(?:-\d{1,4})?(?!-?\d|[.:~]\d|,\d{3}(?!\d|[-호동층])|\s?[%℃])"
          rf"(?:(?!\w)|(?=[A-Z]동)|(?=[가-힣\u1100-\u11ff\u3130-\u318f])(?!{_COUNTS}))"
-         r"(?!\s(?:층|호점|번\s?출구|개월|시간|번째|[개명분일점번회년월주배위원대](?!\w)))")
+         r"(?!\s(?:층(?!간)|호점|번\s?출구|개월|번째|(?:시간|[개명분일점번회년월주배위원대])(?!\w)))")
 
 
 def _near(words, number):
@@ -118,10 +118,10 @@ _PERSONAL = (
     ("phone", "<PHONE>", re.compile(
         rf"{_FREE}(?:(?:\+|00)?82{_GAP}0?{_GAP}|0)(?:1[016789]|2|[3-6][1-5]|70|80|50\d){_GAP}\d{{3,4}}{_GAP}\d{{4}}{_END}"
         rf"|{_FREE}(?<!\+)\+[1-9]\d{{0,2}}(?:{_SPLIT}\d{{2,4}}){{2,5}}(?!\d)"
-        rf"|{_FREE}\(?[2-9]\d{{2}}{_SPLIT}\d{{3}}{_SPLIT}\d{{4}}{_END}(?!\s?(?:원|명|개))")),
+        rf"|{_FREE}\(?[2-9]\d{{2}}{_SPLIT}\d{{3}}{_SPLIT}\d{{4}}{_END}(?!\s?(?:원|명|개)(?!\w))")),
     ("bank account", r"\1<ACCOUNT>", _near(  # 10 to 16 digits that are no order number, no two dates and no sum.
         "계좌|통장|입금|송금|은행|뱅크|농협|수협|신협|새마을금고|account",
-        rf"(?<!\d)(?<!\d-){_NO_ORDER}(?!20\d\d-\d\d-\d\d(?!\d))\d(?:\s?[{_DASH}]\s?\d| {{0,2}}\d){{9,15}}(?!-?\d|\s?원)")),
+        rf"(?<!\d)(?<!\d-){_NO_ORDER}(?!20\d\d-\d\d-\d\d(?!\d))\d(?:\s?[{_DASH}]\s?\d| {{0,2}}\d){{9,15}}(?!-?\d|\s?원(?!\w))")),
     ("passport number", r"\1<PASSPORT>", _near("여권|passport", r"(?<![A-Za-z0-9])[A-Z]\s?(?:\d{8}|\d{3}[A-Z]\d{4})(?![A-Za-z0-9])")),
     ("driving licence number", "<LICENCE>", re.compile(
         rf"(?<!\d)(?<!\d-)\d\d[{_DASH} ]\d\d[{_DASH} ]\d{{6}}[{_DASH} ]\d\d(?!-?\d)")),
@@ -224,9 +224,13 @@ def _plain(text):
     return " ".join(nfc(text).split())
 
 
-def _letters(text):
-    """What is left of a text when Excel saves it as CP949 and writes ? for emoji and other signs."""
-    return "".join(ch for ch in nfc(text).encode("cp949", "ignore").decode("cp949") if ch.isalnum())
+def _marked(text):
+    return re.sub(r"\?+", "?", _plain(text))
+
+
+def _spoilt(text):
+    """A text as Excel leaves it in a CP949 file: ? for emoji and other signs. One sign may become one ? or more."""
+    return _marked(_plain(text).encode("cp949", "replace").decode("cp949"))
 
 
 def _places(texts, form=_plain):
@@ -504,7 +508,8 @@ class Answers:
             self.load(hold=True, new=True)
         own = {c: _free(c, table.columns) for c in OWN_COLUMNS}
         head = {"job": job.digest, "labels": list(job.labels), "model": job.model, "mask": job.mask,
-                "id": table.id_column, "text": table.text_column, "own": own, "columns": [*table.columns, *own.values()]}
+                "id": table.id_column, "named": table.named, "text": table.text_column, "own": own,
+                "columns": [*table.columns, *own.values()]}
         if head != self.head:
             self.head = head
             self._add(head)
@@ -683,14 +688,22 @@ class Answers:
         cells = [{**dict.fromkeys((name, label, text), ""), **dict(zip(columns, line))} for _, line in copy]
         names = [line[self.head["id"]].strip() for line in lines]
         ours, theirs, found = range(len(lines)), range(len(cells)), {}
-        for form, by_name in ((_plain, True), (_plain, False), (_letters, True), (_letters, False)) if text in columns else ():
+        # Row numbers count only while every row of the copy still fits the row with its number. Else rows have moved.
+        firm = text not in columns or self.head.get("named") or all(
+            n is not None and (_plain(row[text]) == _plain(lines[n][text]) or _marked(row[text]) == _spoilt(lines[n][text]))
+            for row in cells for n in [rows.get(row[name].strip())])
+        ways = ((_plain, _plain, True), (_plain, _plain, False), *([(_marked, _spoilt, True)] if firm else []), (_marked, _spoilt, False))
+        for form, kept, by_name in ways if text in columns else ():
             index, texts = {}, {}  # Of the rows that are not found yet.
-            for n, (mark, nth) in zip(ours, _places((lines[n][text] for n in ours), form)):
+            more = Counter(form(cells[i][text]) for i in theirs)
+            more.subtract(kept(lines[n][text]) for n in ours)
+            for n, (mark, nth) in zip(ours, _places((lines[n][text] for n in ours), kept)):
                 index[(names[n], mark) if by_name else (mark, nth)] = n
                 texts.setdefault(mark, set()).add(_plain(lines[n][text]))
             for i, (mark, nth) in zip(theirs, _places((cells[i][text] for i in theirs), form)):
                 n = index.get((cells[i][name].strip(), mark) if by_name else (mark, nth))
-                if n is not None and (by_name or len(texts[mark]) == 1):  # Texts that differ in lost signs only are not guessed.
+                # Texts that differ in lost signs only are not guessed, nor is one of them that has left the file.
+                if n is not None and (by_name or len(texts[mark]) == 1 and (form is _plain or more[form(cells[i][text])] <= 0)):
                     found[i] = n
             taken = set(found.values())
             ours, theirs = [n for n in ours if n not in taken], [i for i in theirs if i not in found]
@@ -698,7 +711,7 @@ class Answers:
         for i, ((number, _), row) in enumerate(zip(copy, cells)):
             n, its_name, its_label = found.get(i), row[name].strip(), row[label].strip()
             by_name = rows.get(its_name)
-            if n is None and by_name is not None and (
+            if n is None and by_name is not None and firm and (
                     text not in columns or nfc(its_label) == nfc(lines[by_name][self.head["own"]["label"]])):
                 n = by_name  # Without a text the name has to do. A text that Excel has spoilt does no harm where the label is the same.
             if its_label:

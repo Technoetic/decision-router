@@ -90,6 +90,8 @@ TALKS = (
     "비밀번호(8~16)를 입력하세요", "비밀번호(4자리)가 뭔가요", "비밀번호(영문+숫자)를 넣어도 안 돼요", "비밀번호(SHA256)로 저장하나요",
     "password (min. 8) is too short", "비밀번호( 8~16 )를 넣으세요", "Wi-Fi 비밀번호(WPA2)를 어떻게 바꾸나요", "비밀번호(최대20자)가 너무 짧아요",
     # "로" and "에" behind the word
+    "비밀번호 1234 같은 쉬운 건 막아 주세요", "생일을 비밀번호로 쓰고 있어요", "1234를 비밀번호로 쓰지 마세요", "I use my birthday as my password",
+    "kim1234 비밀번호 까먹었어요", "인증번호 보내 주세요", "OTP 번호 입력이 안 돼요", "This is your one-time password", "비밀번호 404 오류", "비밀번호를 기존 것에서 바꾸고 싶어요",
     "비밀번호로 로그인했어요", "비밀번호에 8자 넣었어요", "인증번호로 3번 시도했어요", "OTP로 1000만원까지 이체돼요", "인증번호에 30초 걸려요",
     "비밀번호에는 대문자가 들어가야 하나요", "비밀번호에는 8자 이상 필요해요", "비밀번호만 3번 틀렸어요", "비밀번호란에 아무것도 안 써져요", "비밀번호로는 2026년부터 못 들어가요",
 )
@@ -130,6 +132,12 @@ GIVES = (
     "48|2913 is your verification code", "Your verification code for the shop is 48|2913", "G-48|2913 is your Google verification code",
     "Your one-time code is 482| 913", "one-time passcode: 48|29", "인증 코드: K7X|2PQ", "인증번호가 48|2913으로 왔어요",
     "[Web발신]\n인증번호 48|2913\n타인에게 알려 주지 마세요", "48|2913 is your shop OTP. Do not share it with anyone.", "Your WhatsApp code: 482|-913",
+    # whatever word stands behind a value, it stays one
+    "비번 rainbow|7 오류 나요", "인증번호 48|2913 에러", "비번 rainbow|7에서 안 넘어가요", "비번 rainbow|7 계정 확인 부탁해요", "my pw rainbow|7 error",
+    "비번을 love|1004에서 love|2004로 바꿨어요", "비밀번호 12|34까지 넣었는데 안 돼요", "인증번호는 48|2913 같은데 안 돼요", "비밀번호를 기존 12|34에서 바꿨어요",
+    # in front of the word, or behind a promise to send it
+    "rainbow|7 비번입니다", "48|21 비번이에요", "12|34를 비밀번호로 쓰고 있어요", "I use rainbow|7 as my password", "48|2913 is your one-time password",
+    "48|2913 OTP 번호입니다", "48|2913 was my verification code", "인증번호 문자 48|2913", "인증번호 알려드릴게요 48|2913", "인증 코드: K7X2PQ|9R3T",
     # an account together with its password
     "아이디 admin 비번 admin", "공용 계정 admin / Welcome|123 으로 로그인", "ID: kim / PW: 12|34", "아이디/비번 admin/admin",
     "테스트 계정 test01 / test|1234 입니다", "admin/Welcome|123으로 접속하세요", "user: admin pass: admin", "login admin / hunter|2",
@@ -191,6 +199,14 @@ class SentenceTests(unittest.TestCase):
                 item = inputs.prepare(f"<route-input>{sentence}</route-input>", allow_excerpt=True, sanitize_excerpt=sanitize)
                 self.assertFalse(item.selected, sentence)
                 self.assertNotIn(sentence, item.state)
+
+    def test_a_value_counts_whatever_word_stands_behind_it(self):
+        ends = (" 오류 나요", " 에러", "에서 안 넘어가요", "까지 넣었는데 안 돼요", "부터 안 돼요", " 계정 확인해 주세요", " 아이디 hong", " 같은데 안 돼요", "처럼 넣었는데 틀렸대요",
+                " 버전이 바뀐 뒤로 안 돼요", "의 철자가 맞나요", "에 문제가 있어요", " 말고 다른 걸로 해 주세요", " error", " 지렁이가 나와요")
+        for words, values in ((("비밀번호", "비번", "암호", "password", "pw", "비번이", "비밀번호를"), ("rainbow" + "7", "ab!" + "cd3", "12" + "34", "우리집10" + "04")),
+                              (("인증번호", "인증 코드", "OTP", "verification code", "인증번호:"), ("48" + "29", "48" + "2913"))):
+            for text in (f"{word} {value}{end}" for word in words for value in values for end in ends):
+                self.assertTrue(given(text), text)
 
     def test_a_code_is_found_before_and_behind_every_word(self):
         korean = ("인증번호", "인증 번호", "인증 코드", "확인 코드", "보안 코드", "일회용 번호", "OTP")

@@ -20,7 +20,7 @@ A plugin for Claude Code, Codex and Antigravity CLI (`agy`) that **labels a file
 |---|---|
 | Claude Code | `claude plugin marketplace add Technoetic/decision-router`<br>`claude plugin install decision-router@decision-router` |
 | Codex | `codex plugin marketplace add Technoetic/decision-router`<br>`codex plugin add decision-router@decision-router` |
-| Antigravity CLI | `agy plugin install https://github.com/Technoetic/decision-router/tree/v0.34.0/plugins/decision-router` |
+| Antigravity CLI | `agy plugin install https://github.com/Technoetic/decision-router/tree/v0.34.1/plugins/decision-router` |
 
 2. Create a key at BizRouter (menu 관리/설정 → API Keys → Key 만들기), put it in the environment variable `BIZROUTER_API_KEY` and restart the program. Python 3.10 or newer is needed, no packages.
 
@@ -98,4 +98,4 @@ Up to v0.33.0 a hook at every submission was the main feature. With its default 
 - Measured on about 2,300 Korean and 490 English texts, on one PC.
 - To remove it: `claude plugin uninstall decision-router@decision-router`, `codex plugin remove decision-router@decision-router` or `agy plugin uninstall decision-router`.
 
-[Installation](docs/installation.md) · [Measurements](docs/measurements.md) · [Release notes](docs/releases/v0.34.0.md) · [Security](SECURITY.md) · MIT [License](LICENSE)
+[Installation](docs/installation.md) · [Measurements](docs/measurements.md) · [Release notes](docs/releases/v0.34.1.md) · [Security](SECURITY.md) · MIT [License](LICENSE)

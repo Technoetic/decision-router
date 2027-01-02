@@ -905,6 +905,30 @@ class EditedCopy(Tool):
         self.assertEqual(code, 0, said)
         self.assertEqual([label for label, _ in self.labels()], ["기타", "반품", "기타", "기타", "반품"])
 
+    def test_a_copy_that_lost_its_emoji_gives_no_label_to_another_row(self):
+        """Without a column of names the rows have numbers only, and a new row on top has moved them. CP949 writes ? for every emoji."""
+        def change(rows):
+            at = rows[0].index("label")
+            rows[1][at], rows[2][at] = "반품", "기타"
+        signs = ["\u2764\ufe0f", "\U0001f525", "배송 언제 와요"]
+        self.start([[text] for text in signs], ["text"])
+        self.copy_as_excel("mine.csv", change)
+        self.items([["\U0001f44d"], *([text] for text in signs)], header=["text"])
+        self.assertEqual(self.run_all()[0], 0)
+        before = (self.at / "out.csv").read_bytes()
+        code, said = self.tool("fix", "out.csv", "--file", "mine.csv")
+        self.assertEqual((code, (self.at / "out.csv").read_bytes()), (1, before), said)
+        self.assertIn("Nothing was changed.", said)
+        for path in self.at.glob("out.csv*"):
+            path.unlink()
+        self.start([["a", signs[0]], ["b", signs[1]], ["c", signs[2]]])  # With names every row is known.
+        self.copy_as_excel("mine.csv", change)
+        self.items([["n", "\U0001f44d"], ["b", signs[1]], ["a", signs[0]], ["c", signs[2]]])
+        self.assertEqual(self.run_all()[0], 0)
+        code, said = self.tool("fix", "out.csv", "--file", "mine.csv")
+        self.assertEqual(code, 0, said)
+        self.assertEqual({r["id"]: r["label"] for r in self.sheet() if r["id"] in "ab"}, {"a": "반품", "b": "기타"})
+
     def test_a_small_file_with_id_and_label(self):
         self.start([["7", "배송 언제 와요"], ["8", "반품할래요"], ["9", "안녕하세요"]], ("번호", "text"))
         for n, text in enumerate(("id,label\n7,기타\n8,반품\n9,\n,\n\n", "번호;label\n 7 ; 기타 \n8;반품\n", "id\tlabel\r\n7\t기타\r\n8\t반품")):
@@ -1139,6 +1163,14 @@ class Screening(Tool):
                     self.assertEqual(held, "")
                     self.assertRegex(sent, "<(PHONE|ACCOUNT|PASSPORT|LICENCE|ADDRESS)>")
                     self.assertNotRegex(sent, r"\d{3}")
+
+    def test_a_word_that_begins_like_a_unit_hides_no_number(self):
+        for text, kind in (("212-555-" + "0187 개인 번호예요", "phone"), ("212-555-" + "0187 명의자 확인", "phone"), ("계좌 110-123-" + "123456 원래 쓰던 거예요", "bank account"),
+                           ("입금 110-123-" + "123456 원인 확인", "bank account"), ("강남구 역삼동 123-4 층간소음이 심해요", "address"),
+                           ("강남구 테헤란로 152 시간당 주차비가 얼마예요", "address")):
+            self.assertEqual(bulk.screen(text), ("", f"personal data: {kind}"), text)
+        for text in ("합계 212 555 " + "0187개 나왔어요", "입금액 123456789" + "012원 확인", "서울 테헤란로 3층 식당", "강남구 학동로 2 시간"):
+            self.assertEqual(bulk.screen(text), (text, ""), text)
 
     def test_an_address_is_found_whatever_ending_stands_behind_it(self):
         ends = ("", ".", "에서", "에는", "로", "으로", "이", "이에요", "입니다", "예요", "인데", "인가요", "은", "는", "을", "를", "의", "까지", "부터", "도", "와", "과",
