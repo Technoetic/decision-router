@@ -14,6 +14,7 @@ from . import notices
 
 
 RETENTION_SECONDS = 30 * 24 * 60 * 60
+RECORDS = "submissions.sqlite3"
 
 
 def _lstat_or_none(path):
@@ -165,7 +166,7 @@ def _agy_reserve(db, payload, now):
 
 
 def _open_records():
-    return closing(sqlite3.connect(state_db_path("submissions.sqlite3"), timeout=1.5))
+    return closing(sqlite3.connect(state_db_path(RECORDS), timeout=1.5))
 
 
 def _first_time(session, kind, values):
@@ -217,7 +218,8 @@ def _notice_text(host, session, prompt, found):
                 shown.append(notices.text(kind, prompt, **values))
         elif _first_time(session, kind, values):
             shown.append(notices.text(kind, prompt, **values))
-    return "\n".join(shown)
+    # Without records _first_time() cannot tell, and one submission can find the same thing twice.
+    return "\n".join(dict.fromkeys(shown))
 
 
 def state_folder() -> str:
@@ -240,7 +242,9 @@ def handle(host, payload, route):
     found = []
     try:
         if event == "Stop":
-            _reserve(host, payload)
+            # A Stop ends a recorded submission. It makes no record of its own.
+            if _lstat_or_none(_resolve_state_dir() / RECORDS) is not None:
+                _reserve(host, payload)
             return {}
         prompt = payload.get("lastUserInput" if host == "agy" else "prompt")
         if not isinstance(prompt, str) or not prompt.strip():

@@ -42,7 +42,8 @@ def only_marked_text(path):
     except (OSError, ValueError, RecursionError):
         return False
     return (len(data) <= MAX_SETTINGS_BYTES and isinstance(settings, dict)
-            and "boundaries" not in settings and settings.get("ask_without_text", False) is False)
+            and (settings.get("boundaries") is None or settings["boundaries"] is False)
+            and settings.get("ask_without_text", False) is False)
 
 
 def nothing_to_do(host, payload):

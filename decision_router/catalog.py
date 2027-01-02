@@ -38,7 +38,6 @@ MAX_BODY_LEN = 4000
 FUSIONS = ("rrf", "convex", "peak")
 LINT_MODES = ("off", "flag", "drop")
 USAGE_BOOST_TOP_N = 20
-FAMILIARITY_TIERS = ("familiar", "related", "novel", "unknown")
 DEFAULT_FAMILIARITY = {"k": 5, "familiar_max": 0.25, "related_max": 0.5}
 # v0.14.0 to v0.20.0 keep a digest of another kind in catalog_digest.json. A host that still runs one
 # of them can share the folder, so that file is neither read nor written.

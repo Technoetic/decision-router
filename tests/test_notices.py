@@ -165,6 +165,16 @@ class Shown(HookCase):
         self.assertIn("DR_STATE_DIR", result["systemMessage"])
         self.assertIn("task: write", result["hookSpecificOutput"]["additionalContext"])
 
+    def test_one_reason_found_twice_is_told_once(self):
+        # Neither the submission nor the daily count can be written, so nothing is sent.
+        self.settings(allow_selected_text=True, daily_call_cap=5)
+        self.state.write_text("a file in its place", encoding="utf-8")
+        for prompt, name in ((MARKED, "claude"), (ENGLISH, "codex")):
+            self.assertEqual(self.notice(prompt, host=name), notices.text("state_folder", prompt, path=str(self.state)))
+        injected = self.hook(MARKED, host="agy")["injectSteps"][0]["systemMessage"]["systemMessage"]
+        self.assertEqual(injected.count(str(self.state)), 1)
+        self.assertEqual(self.opened, 0)
+
     def test_an_error_inside_the_router_says_nothing_about_it(self):
         def broken(prompt, session=""):
             raise RuntimeError("PRIVATE")

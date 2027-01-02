@@ -11,8 +11,11 @@
 다음 순서로 찾고, 먼저 나온 하나만 읽습니다.
 
 1. 환경 변수 `DR_CONFIG`에 적은 파일(절대 경로여야 합니다)
-2. 홈 폴더의 `.decision-router/config.json`
-3. 예전 이름의 환경 변수 `AVDR_CONFIG`, `AVPR_CONFIG`와 예전 폴더 `.agentic-vault-decision-router`, `.agentic-vault-prompt-router`
+2. 예전 이름의 환경 변수 `AVDR_CONFIG`, 그다음 `AVPR_CONFIG`에 적은 파일
+3. 홈 폴더의 `.decision-router/config.json`
+4. 홈 폴더의 예전 폴더 `.agentic-vault-decision-router`, 그다음 `.agentic-vault-prompt-router`에 든 설정 파일
+
+환경 변수에 적은 자리에 파일이 없어도 다음 순서로 넘어가지 않고 기본값으로 동작합니다. 예전 이름의 환경 변수가 남아 있으면 홈 폴더의 새 설정은 읽지 않으니, 쓰지 않는 변수는 지우세요.
 
 기록은 `.decision-router/state` 폴더에 둡니다. 다른 곳에 두려면 `DR_STATE_DIR`에 절대 경로를 적습니다. 예전 이름은 `AVDR_STATE_DIR`, `AVPR_STATE_DIR`입니다.
 

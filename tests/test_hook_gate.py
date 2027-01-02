@@ -320,11 +320,33 @@ class FastEnd(HookCase):
                 path.write_text("{}", encoding="utf-8")
                 self.assertEqual((find(), catalog._resolve_config_path()), (str(path), path))
 
+    def test_the_guide_lists_the_places_in_their_order(self):
+        find = runpy.run_path(HOOK)["settings_file"]
+        guide = (ROOT / "docs" / "hook-details.md").read_text(encoding="utf-8")
+        listed = re.findall(r"^\d\. .+", guide.split("\n## 설정 파일 찾기\n")[1].split("\n## ")[0], re.M)
+        places = [place for line in listed for place in re.findall(r"`([^`]+)`", line)]
+        self.assertEqual(len(places), 6)
+        paths = {}
+        for place in places:
+            paths[place] = (self.home / (place + ".json") if place.endswith("_CONFIG")
+                            else self.home / place.removesuffix("/config.json") / "config.json")
+            paths[place].parent.mkdir(exist_ok=True)
+            paths[place].write_text("{}", encoding="utf-8")
+        with patch.dict(os.environ, {place: str(path) for place, path in paths.items() if place.endswith("_CONFIG")}):
+            for place, path in paths.items():
+                self.assertEqual((find(), catalog._resolve_config_path()), (str(path), path), place)
+                if place in os.environ:
+                    del os.environ[place]
+                else:
+                    shutil.rmtree(path.parent)
+            self.assertEqual(find(), "")
+
     def test_settings_that_need_the_full_path(self):
         only_marked = runpy.run_path(HOOK)["only_marked_text"]
         path = self.home / "config.json"
         for text, fast in (("{}", True), ('\ufeff{"allow_selected_text": true}', True), ('{"ask_without_text": false}', True),
                            ('{"ask_without_text": true}', False), ('{"ask_without_text": "yes"}', False),
+                           ('{"boundaries": null}', True), ('{"boundaries": false}', True), ('{"boundaries": 0}', False),
                            ('{"boundaries": {}}', False), ("{", False), ("[]", False), ("", False),
                            ("{" + " " * 131072 + "}", False)):
             path.write_text(text, encoding="utf-8")
@@ -513,6 +535,38 @@ class SentLine(HookCase):
         self.settings(allow_selected_text=True, report_egress=True)
         with patch.dict(os.environ, {"BIZROUTER_API_KEY": ""}):
             self.assertIsNone(self.advice(prompt=MARKED))
+        self.assertEqual(self.opened, 2)
+
+
+class NoRecordWithoutMarkedText(HookCase):
+    STOP = {"hookEventName": "Stop", "conversationId": "s1", "fullyIdle": True}
+
+    def test_settings_that_allow_only_marked_text(self):
+        guide = (ROOT / "docs" / "hook.md").read_text(encoding="utf-8")
+        every = next(block for block in map(json.loads, re.findall(r"```json\n(.*?)```", guide, re.S)) if "boundaries" in block
+                     and block["boundaries"] is None)
+        self.assertEqual(len(every), 53)
+        for settings in ({"allow_selected_text": True}, every, {**every, "allow_selected_text": True},
+                         {"allow_selected_text": True, "boundaries": False}):
+            self.settings(**settings)
+            for host in ("claude", "codex", "agy"):
+                for prompt in PLAIN:
+                    self.assertEqual(self.hook(prompt, host=host), {})
+            for idle in (True, False):
+                self.assertEqual(self.hook("", host="agy", payload={**self.STOP, "fullyIdle": idle}), {})
+            self.assertFalse(self.state.exists(), settings)
+        self.assertEqual(self.opened, 0)
+
+    def test_a_stop_ends_the_submission_with_marked_text(self):
+        self.settings(allow_selected_text=True)
+        self.answers = [choice("write"), choice("write")]
+        first = {**self.payload("agy", MARKED), "initialNumSteps": 5}
+        del first["submissionId"]
+        self.assertTrue(self.hook("", host="agy", payload=first))
+        again = {**first, "initialNumSteps": 3}
+        self.assertEqual(self.hook("", host="agy", payload=again), {})  # still the same submission
+        self.assertEqual(self.hook("", host="agy", payload=self.STOP), {})
+        self.assertTrue(self.hook("", host="agy", payload=again))
         self.assertEqual(self.opened, 2)
 
 
