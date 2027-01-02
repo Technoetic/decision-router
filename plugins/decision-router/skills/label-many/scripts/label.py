@@ -145,8 +145,8 @@ def run(args):
         _known(table, answers, args.known, args.sure)
     if report:
         cost = f", {_won(report.won)} won by the service's own count" if report.priced else ""
-        print(f"calls: {report.calls:,} in {report.seconds:.0f} s{cost}, "
-              + ", ".join(f"{model} {count:,}" for model, count in report.models.most_common()))
+        print(", ".join([f"calls: {report.calls:,} in {report.seconds:.0f} s{cost}",
+                         *(f"{model} {count:,}" for model, count in report.models.most_common())]))
         if report.failures:
             print("failed calls: " + ", ".join(f"{code} {count}" for code, count in report.failures.most_common())
                   + ". Run the same command again to ask about these rows again.")
@@ -225,7 +225,7 @@ def parser():
             p.add_argument("--limit", type=_count(1, 1_000_000), help="ask about this many texts only, for a first look")
             p.add_argument("--sure", type=_share, default=bulk.SURE, help=f"probability that counts as sure ({bulk.SURE})")
             p.add_argument("--known", metavar="COLUMN", help="compare with the right labels in this column of your file")
-            p.add_argument("--max-cost", type=_cost, metavar="WON", help="stop when the service has charged this much")
+            p.add_argument("--max-cost", type=_cost, metavar="WON", help="stop when the service has charged this much in this run")
             p.add_argument("--workers", type=_count(1, bulk.MAX_WORKERS), default=bulk.WORKERS, help=f"calls at a time ({bulk.WORKERS})")
     p = sub.add_parser("unsure", help="show the rows the model was least sure about")
     p.add_argument("out", help="the file `run` wrote")

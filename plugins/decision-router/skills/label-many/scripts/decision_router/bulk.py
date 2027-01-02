@@ -33,7 +33,10 @@ MAX_FILE = 200 * 1024 * 1024
 CALL_SECONDS = 20.0
 TRIES = 4
 PAUSE = 0.5  # Seconds before the second try; twice as long before each further one.
-MAX_WAIT = 60
+# Seconds to wait after a 429 that names no time: first, and at most after doubling.
+FIRST_WAIT, LAST_WAIT = 1, 30
+MAX_WAIT = 60  # A service that asks for a longer wait ends the run.
+ONLY_429 = 300  # So do this many seconds in which nothing but 429 came back.
 # Calls to the chosen model that fail in a row before the rest of the run goes to the other one: soon when it
 # never answered, later when it did.
 GIVE_UP_AT_ONCE, GIVE_UP_LATER = 5, 30
@@ -511,11 +514,23 @@ def _ranked(answer):
     return {"label": best, "p": round(answer["probabilities"][best], 4), "second": second}
 
 
+def _silence(codes):
+    """Why a run ends when these calls in a row brought no answer."""
+    names = ", ".join(sorted(set(codes)))
+    if set(codes) <= {"transport", "timeout"}:
+        return (f"BizRouter did not answer {len(codes)} calls in a row ({names}). Check the connection - some programs start commands "
+                "without network access - and run the same command again.")
+    return f"BizRouter gave no usable answer to {len(codes)} calls in a row ({names}). Run the same command again later."
+
+
 def ask_all(job, texts, answers, *, workers=WORKERS, max_won=None, progress=None, client=providers.Client):
     """Ask about every (key, text) pair once. Each answer goes to `answers` at once. Returns a Report."""
     report, lock, halt = Report(), threading.Lock(), threading.Event()
     waiting = iter(texts)
-    state = {"model": job.model, "pause": 0.0, "row": 0, "silent": 0, "done": 0}
+    other = FALLBACK if job.model != FALLBACK else MODEL
+    # busy: since when nothing but 429 comes back. waits: how often the run has waited since then without being told how long.
+    state = {"model": job.model, "row": 0, "pause": 0.0, "busy": None, "waits": 0, "done": 0}
+    silent = []  # The codes of the calls in a row that no model answered.
     request = job.request()
     started = time.monotonic()
 
@@ -526,7 +541,7 @@ def ask_all(job, texts, answers, *, workers=WORKERS, max_won=None, progress=None
 
     def call(link, model, text):
         """One call. Returns (answer, None) or (None, error)."""
-        before, sent = link.billed or 0.0, _sent(link)
+        link.billed, sent = None, _sent(link)
         try:
             with link.time_slice(CALL_SECONDS):
                 return _ranked(link.decide(model, text, request)["q"]), None
@@ -536,54 +551,77 @@ def ask_all(job, texts, answers, *, workers=WORKERS, max_won=None, progress=None
             with lock:
                 report.calls += _sent(link) - sent
                 report.priced = report.priced or link.billed is not None
-                report.won += (link.billed or 0.0) - before
+                report.won += link.billed or 0.0
+
+    def too_many(begun, asked):
+        """A call begun at `begun` came back with 429. Nobody asks for as long as the service says, or for 1, 2, 4 ... seconds."""
+        with lock:
+            now = time.monotonic()
+            if state["busy"] is None:
+                state["busy"] = now
+            wait = asked or 0
+            if not asked and begun >= state["pause"]:  # Calls already on their way when the wait began do not make it longer.
+                wait = min(FIRST_WAIT * 2 ** state["waits"], LAST_WAIT)
+                state["waits"] += 1
+            state["pause"] = max(state["pause"], now + wait)
+            spent = now - state["busy"]
+        if asked and asked > MAX_WAIT:
+            stop(f"BizRouter asks to wait {asked} seconds. Run the same command again later.")
+        elif spent >= ONLY_429:
+            stop(f"BizRouter answered nothing but 429 (too many requests) for {spent:.0f} seconds. Run the same command again later.")
+
+    def failed(chosen, model, code):
+        """Count a call without an answer. After too many in a row the rest goes to the other model, or the run ends."""
+        why = ""
+        with lock:
+            state["busy"], state["waits"] = None, 0
+            if state["model"] != chosen:
+                return  # Begun before the run went over to the other model.
+            silent.append(code)
+            if model == job.model:
+                state["row"] += 1
+            if chosen == job.model and state["row"] >= (GIVE_UP_LATER if report.models[job.model] else GIVE_UP_AT_ONCE):
+                state["model"] = other
+                silent.clear()
+            elif len(silent) >= (SILENT_LATER if report.models else SILENT_AT_ONCE):
+                why = _silence(silent)
+        if why:
+            stop(why)
 
     def one(link, text):
-        error = None
-        for attempt in range(TRIES):
+        """Ask until there is an answer. Returns (answer, None), (None, error) or, when the run ends, (None, None)."""
+        tries = 0
+        while True:
             while not halt.is_set() and (left := state["pause"] - time.monotonic()) > 0:
                 halt.wait(min(left, 1.0))
             if halt.is_set():
                 return None, None
-            model = state["model"]
-            if attempt == TRIES - 1 and model == job.model and error is not None and error.code != "rate_limit":
-                model = FALLBACK if job.model != FALLBACK else MODEL
+            begun, chosen = time.monotonic(), state["model"]
+            model = other if chosen == job.model and tries == TRIES - 1 else chosen
             answer, error = call(link, model, text)
             if answer is not None:
                 with lock:
-                    state["silent"] = 0
+                    silent.clear()
+                    state["busy"], state["waits"] = None, 0
                     if model == job.model:
                         state["row"] = 0
                     report.models[model] += 1
+                if max_won is not None and link.billed is None:
+                    stop("An answer came without its cost, so the limit of --max-cost cannot be kept. Leave it out to go on.")
                 return {**answer, "model": model}, None
             if error.code in _STOP:
                 stop(_STOP[error.code])
                 return None, None
             if error.code in ("sensitive_input", "invalid_input"):
                 return None, error
-            with lock:
-                if error.code != "rate_limit":
-                    state["silent"] += 1
-                    if state["silent"] >= (SILENT_LATER if report.models else SILENT_AT_ONCE):
-                        report.stopped = report.stopped or (
-                            f"BizRouter did not answer {state['silent']} calls in a row ({error.code}). Check the connection - some "
-                            "programs start commands without network access - and run the same command again.")
-                        halt.set()
-                        return None, None
-                if model == job.model:
-                    state["row"] += 1
-                    if state["row"] >= (GIVE_UP_LATER if report.models[job.model] else GIVE_UP_AT_ONCE):
-                        state["model"] = FALLBACK if job.model != FALLBACK else MODEL
-                if error.code == "rate_limit":
-                    wait = error.retry_after or 2 ** attempt
-                    if wait > MAX_WAIT:
-                        report.stopped = report.stopped or f"BizRouter asks to wait {wait} seconds. Run the same command again later."
-                        halt.set()
-                        return None, None
-                    state["pause"] = max(state["pause"], time.monotonic() + wait + random.random())
-            if error.code != "rate_limit":
-                halt.wait(PAUSE * (2 ** attempt + random.random()))
-        return None, error
+            if error.code == "rate_limit":
+                too_many(begun, error.retry_after)
+                continue
+            failed(chosen, model, error.code)
+            tries += 1
+            if tries == TRIES:
+                return None, error
+            halt.wait(PAUSE * (2 ** (tries - 1) + random.random()))
 
     def work():
         link = client(time.monotonic() + 7 * 86400.0, keep_alive=True)

@@ -222,6 +222,44 @@ class Stopping(Tool):
         self.assertIn("asks to wait 3600 seconds", said)
         self.assertEqual(self.sheet("late.csv")[0]["status"], "waiting")
 
+    def test_too_many_requests_cost_a_text_no_try(self):
+        self.items([["1", "배송 언제 와요"]])
+        at = []
+        self.service.rule = lambda text, n, model: at.append(time.monotonic()) or (refused("rate_limit") if n <= 6 else None)
+        with mock.patch.multiple(bulk, FIRST_WAIT=0.02, LAST_WAIT=0.08):
+            code, said = self.run_all()
+        self.assertEqual((code, len(at)), (0, 7), said)
+        self.assertEqual({json.loads(body)["model"] for body in self.service.bodies}, {bulk.MODEL})
+        for before, after, wait in zip(at, at[1:], (0.02, 0.04, 0.08, 0.08, 0.08, 0.08)):
+            self.assertGreaterEqual(after - before, wait - 0.016)  # A clock of Windows may be one tick behind.
+
+    def test_a_burst_of_too_many_requests_keeps_the_model(self):
+        self.many(24)
+        together = threading.Barrier(12)
+        self.service.rule = lambda text, n, model: (together.wait(20), refused("rate_limit", retry_after=1))[1] if n <= 12 else None
+        code, said = self.run_all("--workers", "12")
+        self.assertEqual(code, 0, said)
+        self.assertEqual({json.loads(body)["model"] for body in self.service.bodies}, {bulk.MODEL})
+        self.assertEqual(len(self.service.bodies), 24 + 12)
+
+    def test_nothing_but_too_many_requests_ends_the_run(self):
+        n = self.many()
+        for name, wait in (("says-nothing", None), ("says-one-second", 1)):
+            with self.subTest(name), mock.patch.multiple(bulk, FIRST_WAIT=0.01, LAST_WAIT=0.05, ONLY_429=0.5):
+                self.service = Service(lambda *a: refused("rate_limit", retry_after=wait))
+                code, said = self.run_all(out=name + ".csv")
+                self.assertEqual(code, 2)
+                self.assertIn("nothing but 429", said)
+                self.assertIn(f"{n} rows: 0 answered, {n} not asked yet", said)
+                self.assertLess(len(self.service.bodies), 12 * 20)
+
+    def test_answers_in_between_keep_a_slow_run_going(self):
+        self.many(10)
+        self.service.rule = lambda text, n, model: refused("rate_limit") if n % 2 else None
+        with mock.patch.multiple(bulk, FIRST_WAIT=0.04, LAST_WAIT=0.04, ONLY_429=0.2):  # The waits add up to 0.4 seconds.
+            code, said = self.run_all("--workers", "1")
+        self.assertEqual((code, len(self.service.bodies)), (0, 20), said)
+
     def test_a_model_that_never_answers_is_replaced(self):
         self.many(12)
         self.service.rule = lambda text, n, model: providers.ProviderError("http_error", "after_send") if model == bulk.MODEL else None
@@ -231,13 +269,33 @@ class Stopping(Tool):
         self.assertIn(f"{bulk.FALLBACK} 12", said)
         self.assertLess(sum(json.loads(b)["model"] == bulk.MODEL for b in self.service.bodies), 12)
 
+    def test_calls_on_their_way_do_not_count_against_the_other_model(self):
+        n = self.many(40)
+        together = threading.Barrier(32)
+        self.service.rule = lambda text, number, model: (
+            (number <= 32 and together.wait(20), refused())[1] if model == bulk.MODEL else None)
+        with mock.patch.object(bulk, "PAUSE", 0.2):  # Time enough for all 32 to come back before the first is asked again.
+            code, said = self.run_all("--workers", "32")
+        self.assertEqual(code, 0, said)
+        self.assertIn(f"{bulk.FALLBACK} {n}", said)
+
+    def test_answers_that_cannot_be_used_are_not_called_silence(self):
+        self.many()
+        self.service.rule = lambda *a: refused("malformed_response")
+        with mock.patch.object(bulk, "PAUSE", 0):
+            code, said = self.run_all("--workers", "4")
+        self.assertEqual(code, 2)
+        self.assertIn("gave no usable answer to 15 calls in a row (malformed_response)", said)
+        self.assertRegex(said, r"\ncalls: \d+ in \d+ s\n")
+        self.assertNotIn("did not answer", said)
+
     def test_without_a_connection_the_run_ends_soon(self):
         self.many()
         self.service.rule = lambda *a: providers.ProviderError("transport", "before_send")
         with mock.patch.object(bulk, "PAUSE", 0):
             code, said = self.run_all("--workers", "4")
         self.assertEqual(code, 2)
-        self.assertLessEqual(len(self.service.bodies), bulk.SILENT_AT_ONCE + 4)
+        self.assertLessEqual(len(self.service.bodies), bulk.GIVE_UP_AT_ONCE + bulk.SILENT_AT_ONCE + 4)
         self.assertIn("did not answer 15 calls in a row (transport). Check the connection", said)
         self.assertLessEqual({r["status"] for r in self.sheet()}, {"waiting", "failed: transport"})
 
@@ -259,6 +317,19 @@ class Stopping(Tool):
         self.assertEqual(code, 2)
         self.assertTrue(10 <= len(self.service.bodies) <= 13, len(self.service.bodies))
         self.assertIn("cost limit of 10 won", said)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            label.main(["run", "--help"])
+        self.assertIn("stop when the service has charged this much in this run", " ".join(out.getvalue().split()))
+
+    def test_a_cost_limit_that_cannot_be_kept_ends_the_run(self):
+        self.many()
+        self.service.cost = None
+        code, said = self.run_all("--max-cost", "10", "--workers", "1")
+        self.assertEqual((code, len(self.service.bodies)), (2, 1))
+        self.assertIn("without its cost", said)
+        self.assertEqual(self.run_all("--workers", "4")[0], 0)  # The answer that came is kept, and no limit needs no cost.
+        self.assertEqual(len(self.service.bodies), 60)
 
     def test_limit_asks_the_first_rows_only(self):
         self.many()
