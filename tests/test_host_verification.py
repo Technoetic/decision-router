@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -52,3 +53,32 @@ class HostVerification(unittest.TestCase):
             (copied / "hook.py").write_text("changed", encoding="utf8")
             with self.assertRaises(verify_hosts.CheckError):
                 verify_hosts.verify_copy(package, copied, root / "profile", "claude")
+
+    def test_main_plugin_copy_has_every_file_and_no_hook(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            package, home = root / "package", root / "home"
+            verify_hosts.copy_package(package)
+            installed = home / "main"
+            shutil.copytree(package / verify_hosts.MAIN_FOLDER, installed)
+            verify_hosts.verify_copy(package, installed, home, "claude", verify_hosts.NAME)
+            (installed / "hooks.json").write_text("{}", encoding="utf-8")
+            with self.assertRaises(verify_hosts.CheckError):
+                verify_hosts.verify_copy(package, installed, home, "claude", verify_hosts.NAME)
+
+    def test_components_the_programs_list(self):
+        main, hook = verify_hosts.NAME, verify_hosts.HOOK_NAME
+        details = "  Skills ({})  {}\n  Agents (0)\n  Hooks ({})  {}\n"
+        good = {main: details.format(1, "label-many", 0, ""), hook: details.format(0, "", 1, "UserPromptSubmit")}
+        for plugin, text in good.items():
+            verify_hosts.check_claude(lambda *_: text, plugin)
+            other, = set(good) - {plugin}
+            with self.assertRaises(verify_hosts.CheckError):
+                verify_hosts.check_claude(lambda *_: text, other)
+        skill = {"name": f"{main}:label-many", "enabled": True}
+        event = {"pluginId": verify_hosts.plugin_id(hook), "enabled": True, "eventName": "userPromptSubmit",
+                 "handlerType": "command", "command": 'python "x/hook.py" codex', "trustStatus": "untrusted"}
+        self.assertIsNone(verify_hosts.check_codex([event], [skill], main))
+        self.assertEqual(verify_hosts.check_codex([event], [skill], hook), "untrusted")
+        with self.assertRaises(verify_hosts.CheckError):
+            verify_hosts.check_codex([dict(event, pluginId=verify_hosts.plugin_id(main))], [skill], main)

@@ -9,6 +9,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "decision-router"
+PLUGINS = {NAME: "plugins/decision-router/", NAME + "-hook": ""}  # name: folder
 
 
 def manifest(path):
@@ -16,22 +17,20 @@ def manifest(path):
 
 
 class PackagesTest(unittest.TestCase):
-    def test_three_hosts_ship_the_same_release(self):
+    def test_three_hosts_ship_the_same_release_of_both_plugins(self):
         versions = set()
-        for path in (
-            ".claude-plugin/plugin.json",
-            ".codex-plugin/plugin.json",
-            ".antigravity-plugin/plugin.json",
-        ):
-            with self.subTest(path=path):
-                self.assertTrue((ROOT / path).is_file())
-                plugin = manifest(path)
-                self.assertEqual(plugin["name"], NAME)
-                self.assertRegex(plugin["version"], r"^[0-9]+\.[0-9]+\.[0-9]+$")
-                versions.add(plugin["version"])
+        for name, folder in PLUGINS.items():
+            for host in ("claude", "codex", "antigravity"):
+                path = f"{folder}.{host}-plugin/plugin.json"
+                with self.subTest(path=path):
+                    self.assertTrue((ROOT / path).is_file())
+                    plugin = manifest(path)
+                    self.assertEqual(plugin["name"], name)
+                    self.assertRegex(plugin["version"], r"^[0-9]+\.[0-9]+\.[0-9]+$")
+                    versions.add(plugin["version"])
         self.assertEqual(len(versions), 1)
 
-    def test_marketplaces_install_the_root_containing_the_runtime(self):
+    def test_marketplaces_list_the_main_plugin_first_and_the_hook_second(self):
         for host, path in (
             ("claude", ".claude-plugin/marketplace.json"),
             ("codex", ".agents/plugins/marketplace.json"),
@@ -40,13 +39,15 @@ class PackagesTest(unittest.TestCase):
                 self.assertTrue((ROOT / path).is_file())
                 market = manifest(path)
                 self.assertEqual(market["name"], NAME)
-                entry, = market["plugins"]
-                self.assertEqual(entry["name"], NAME)
-                source = entry["source"]
-                if host == "codex":
-                    self.assertEqual(source["source"], "local")
-                    source = source["path"]
-                self.assertEqual((ROOT / source).resolve(), ROOT)
+                self.assertEqual([entry["name"] for entry in market["plugins"]], list(PLUGINS))
+                for entry in market["plugins"]:
+                    source = entry["source"]
+                    if host == "codex":
+                        self.assertEqual(source["source"], "local")
+                        source = source["path"]
+                    self.assertTrue(source.startswith("./"))
+                    self.assertEqual((ROOT / source).resolve(), (ROOT / PLUGINS[entry["name"]]).resolve())
+                    self.assertEqual(manifest(f"{source}/.{host}-plugin/plugin.json")["name"], entry["name"])
 
     def test_registered_commands_pass_host_and_intact_stdin_from_paths_with_spaces(self):
         # Stand in for hook.py to observe the *command* consumed by a host.

@@ -1,8 +1,8 @@
 {
-  "name": "decision-router",
-  "version": "0.33.0",
+  "name": "decision-router-hook",
+  "version": "0.34.0",
   "hooks": "./.claude-plugin/hooks.json",
-  "description": "Route ordinary prompts across decision and tool-search models using one BizRouter API key and return routing context to the host.",
+  "description": "Optional hook: at each submission, ask a decision model about the text you marked with <route-input>.",
   "author": {
     "name": "Technoetic"
   },
