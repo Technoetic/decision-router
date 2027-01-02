@@ -1038,11 +1038,13 @@ def _tools(client, state, records, source, policy, examples=None, supplied=None,
                        + suffix + " | Rerank skipped (local daily cap).")
             note = guard.notice(policy.require_model_attempt)
             if guard.sent:
+                meta["_tool"] = names[0]
                 return Outcome(listing, False, note)
             if meta is not None:
                 meta["error_code"] = error.code
                 meta["_error"] = error
             return Outcome(listing + " " + note, True)
+        meta["_tool"] = names[0]
         if meta is not None:
             meta["error_code"] = error.code
             meta["_error"] = error
@@ -1967,6 +1969,13 @@ def _egress_line(log, item, prompt, records, examples, meta):
     return " | Sent this submission: " + "; ".join(parts) + "."
 
 
+def _sent_line(log, *submission):
+    """The egress line for a submission without advice to follow, or "" when nothing was sent."""
+    if log is None or all(call["delivery"] == "not_sent" for call in log.calls):
+        return ""
+    return _egress_line(log, *submission).removeprefix(" | ")
+
+
 def _verification_line(policy, client, meta):
     """Only count validated responses. Consensus cannot establish model execution."""
     if not policy.report_verification:
@@ -2028,55 +2037,67 @@ _ERROR_NOTICES = {"missing_api_key": "missing_key", "authentication": "bad_key",
                   "payment_required": "payment_required", "rate_limit": "rate_limit"}
 
 
+def _limit_notice(guard):
+    """The notice for a request that the daily limit refused as (kind, values)."""
+    reason = (guard.blocked or {}).get("reason")
+    if reason == "bucket_reached":
+        return "daily_cap", {"key": "daily_bucket_caps"}
+    if reason == "reached":
+        by_calls = guard.call_cap is not None and guard.blocked["calls"] >= guard.call_cap
+        return "daily_cap", {"key": "daily_call_cap" if by_calls else "daily_cost_cap_usd"}
+    return "state_folder", {"path": host_module.state_folder()}
+
+
 def _failure_notice(meta, guard):
     """The notice for a question without an answer as (kind, values)."""
     error = meta.get("_error")
     code = getattr(error, "code", None) or meta.get("error_code") or "transport"
     if code == "local_cap" and guard is not None:
-        reason = (guard.blocked or {}).get("reason")
-        if reason == "bucket_reached":
-            return "daily_cap", {"key": "daily_bucket_caps"}
-        if reason == "reached":
-            by_calls = guard.call_cap is not None and guard.blocked["calls"] >= guard.call_cap
-            return "daily_cap", {"key": "daily_call_cap" if by_calls else "daily_cost_cap_usd"}
-        return "state_folder", {"path": host_module.state_folder()}
+        return _limit_notice(guard)
     kind = _ERROR_NOTICES.get(code, "no_answer")
     return kind, ({"seconds": error.retry_after} if kind == "rate_limit" and error is not None
                   else {"code": code} if kind == "no_answer" else {})
 
 
-def _for_host(result, item, client, guard, meta, found, verdict):
+def _for_host(result, item, client, guard, meta, found, verdict, *, sent, tail=""):
     """What the hook hands on: advice only when it says something, and what the person has to know.
 
     The answer "clarify" says nothing. When only one of several models gave it, the answer that counts
-    stands alone. A decision whose review or tool search failed is still an answer.
+    stands alone. A decision whose review or tool search failed is still an answer, and so are the tools
+    found before the reranker failed or was refused. `result` ends with `tail`; `sent` is its egress line alone.
     """
     model, qid, final = (meta.get("_answers") or [(None, None, None)])[-1]
     tool = meta.get("_tool")
-    if result.failed and final is None:
+    if result.failed and final is None and tool is None:
         return Outcome(result.message, True, notices=(*found, _failure_notice(meta, guard)))
     unclear = [reply for _, _, reply in meta.get("_answers", ()) if reply.get("choice") == "clarify"]
     message = result.message
     if result.silent or (final is None and tool is None) or (final is not None and final in unclear):
         message, answer = "", ("nothing",)
+        meta.pop("_returned_fingerprint", None)
     else:
         if unclear:
             message = f"{ADVICE}{model} | {qid}: {_render(final)}"
             if meta.get("_follow"):
                 message += " | " + meta["_follow"]
-        if tool is not None and not result.failed:
+        if tool is not None and (final is None or not result.failed):
             answer = ("tool", tool)
         elif final["type"] == "choice":
             answer = ("choice", final["choice"], final["probabilities"][final["choice"]])
         else:
             answer = (final["type"], final[final["type"]])
     if not message:
-        message = _boundary_text(verdict)
+        message = " | ".join(filter(None, (_boundary_text(verdict), sent)))
     elif unclear:
-        message = _boundary_notice(Outcome(message), verdict).message
+        message = _boundary_notice(Outcome(message), verdict).message + tail
     if item.selected and getattr(client, "validated_replies", 1):
-        found = (*found, ("asked", {"model": model or getattr(client, "last_model", None) or RERANK,
+        found = (*found, ("asked", {"model": model or getattr(client, "last_model", None) or EMBED,
                                     "answer": answer, "cost": getattr(client, "billed", None)}))
+    if any(stage["status"] == "not_attempted:local_cap" for stage in (getattr(client, "stage_stats", None) or {}).values()):
+        found = (*found, _limit_notice(guard))
+        message = message.replace(f"{EMBED} → {RERANK} | ", f"{EMBED} | ", 1)  # the reranker was not asked
+    elif result.failed and tool is not None:
+        found = (*found, _failure_notice(meta, guard))
     return Outcome(message, notices=tuple(found), silent=not message and not found)
 
 
@@ -2200,7 +2221,9 @@ def route(prompt, session="", *, only_allowed_text=False):
                 route_impl(item, settings, policy, client, records, labels, examples, meta, aux),
                 boundary_verdict)
             if result.silent:
-                return _for_host(result, item, client, guard, meta, found, boundary_verdict) if only_allowed_text else result
+                return (_for_host(result, item, client, guard, meta, found, boundary_verdict,
+                                  sent=_sent_line(log, item, prompt, records, examples, meta))
+                        if only_allowed_text else result)
             if meta.get("_issue") and not result.failed:
                 # A failed review or tool search is not recorded, so sending the request again retries it.
                 intervention_module.record_intervention(meta["_issue"])
@@ -2227,10 +2250,11 @@ def route(prompt, session="", *, only_allowed_text=False):
             notice = " ".join(filter(None, (skip_note, notice, result.notice)))
             egress = _egress_line(log, item, prompt, records, examples, meta) if policy.report_egress else ""
             digest_tail = " | Catalog digest changed since last run." if digest_changed else ""
-            outcome = Outcome(warning + result.message + egress + digest_tail + _verification_line(policy, client, meta),
-                              bool(warning) or result.failed, notice)
+            tail = egress + digest_tail + _verification_line(policy, client, meta)
+            outcome = Outcome(warning + result.message + tail, bool(warning) or result.failed, notice)
             if only_allowed_text:
-                outcome = _for_host(outcome, item, client, guard, meta, found, boundary_verdict)
+                outcome = _for_host(outcome, item, client, guard, meta, found, boundary_verdict, tail=tail,
+                                    sent=_sent_line(log, item, prompt, records, examples, meta))
             if meta.get("_returned_fingerprint") and not outcome.failed and outcome.message:
                 # This is a recommendation constructed and returned locally.
                 # The host's display/delivery is not observed by this hook.
@@ -2250,7 +2274,8 @@ def route(prompt, session="", *, only_allowed_text=False):
                     allowed_fails=policy.circuit_allowed_fails,
                 )
             if only_allowed_text:
-                return Outcome("", True, notices=(*found, _failure_notice(meta, guard)))
+                sent = _sent_line(log, item, prompt, records, examples, meta)
+                return Outcome(sent, not sent, notices=(*found, _failure_notice(meta, guard)))
             if error.code == "local_cap" and guard is not None:
                 earlier = meta.get("_failures") or []
                 lead = ("Decision Router request failed: " + ", ".join(earlier) + ". ") if earlier else ""

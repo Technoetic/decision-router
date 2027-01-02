@@ -5,15 +5,17 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from decision_router import cache, catalog, providers, router
-from decision_router.providers import GEMINI, JEV
+from decision_router import cache, catalog, notices, providers, router
+from decision_router.providers import EMBED, GEMINI, JEV, RERANK
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -336,6 +338,182 @@ class FastEnd(HookCase):
         self.assertIn("설정 파일을 읽을 수 없습니다", self.hook("네")["systemMessage"])
         self.assertEqual(self.hook("네"), {})
         self.assertIn("cannot be read", self.hook("ok", session="other")["systemMessage"])
+
+
+def service(rerank=200, task="needs_tool"):
+    """Answer each request by its model. `rerank` is how the reranker ends: 200, another status or an exception."""
+    def reply(request):
+        listed = {"object": "list", "model": request["model"], "usage": {"prompt_tokens": 9, "total_tokens": 9}}
+        if request["model"] == EMBED:
+            # The last tool of the catalog is nearest to the question, so this step turns the catalog round.
+            query = request["input_type"] == "query"
+            return {**listed, "data": [{"object": "embedding", "index": index,
+                                        "embedding": [float(not query), index + 1.0] + [0.0] * (providers.DIMENSIONS - 2)}
+                                       for index in range(len(request["input"]))]}
+        if request["model"] == RERANK:
+            if isinstance(rerank, Exception):
+                raise rerank
+            return rerank if rerank != 200 else {**listed, "data": [
+                {"index": index, "relevance_score": 0.6 + index / 100} for index in range(len(request["documents"]))]}
+        return choice(task, model=request["model"])(request)
+    return reply
+
+
+class ToolSearch(HookCase):
+    """What the earlier steps of a tool search found is used, also when a later step gives no answer."""
+    TOOLS = [{"name": "orders.find", "description": "Search the orders of a customer by number"},
+             {"name": "calendar.list", "description": "List the events of a calendar week"},
+             {"name": "mail.send", "description": "Send a message to a customer"}]
+    CATALOG = [tool["name"] for tool in TOOLS]
+    SPAN = " <route-input>지난주 주문이 어디까지 왔는지 보고 싶다</route-input>"
+    # Every way a tool search starts, with the order of the tools before the reranker.
+    STARTS = (("도구 찾아 줘", CATALOG[::-1]), ("좋은 글이니 find a tool", CATALOG[::-1]), ("calendar.list", ["calendar.list"]),
+              ("도구를 재정렬해 줘", CATALOG), ("이 글을 봐 줘", CATALOG[::-1]))
+
+    def ask(self, prompt, host, **options):
+        """The advice and the notice. On Antigravity both are one text."""
+        result = self.hook(prompt + self.SPAN, host=host, session=host, **options)
+        if host == "agy":
+            self.assertEqual(list(result), ["injectSteps"])
+            return (result["injectSteps"][0]["systemMessage"]["systemMessage"],) * 2
+        return result["hookSpecificOutput"]["additionalContext"], result.get("systemMessage", "")
+
+    def search(self, **settings):
+        self.settings(allow_selected_text=True, catalog=self.TOOLS, hybrid_search=False, **settings)
+        shutil.rmtree(self.state, ignore_errors=True)
+        self.sent.clear()
+
+    def assert_tools(self, advice, names):
+        self.assertEqual(re.findall(r'"name": "([\w.]+)"', advice), names)
+
+    def test_the_reranker_orders_the_tools(self):
+        for start, before in self.STARTS:
+            for host in ("claude", "codex", "agy"):
+                with self.subTest(start=start, host=host):
+                    self.search()
+                    self.answers = [service()] * 4
+                    advice, notice = self.ask(start, host)
+                    self.assert_tools(advice, before[::-1])
+                    self.assertNotIn("http_error", notice)
+                    if host != "agy":
+                        self.assertIn(f"{JEV if start == '이 글을 봐 줘' else RERANK}에 보내 물었습니다. 답: 도구 {before[-1]}.",
+                                      notice)
+
+    def test_without_the_reranker_the_tools_keep_the_order_of_the_step_before(self):
+        for failure, code in ((500, "http_error"), (TimeoutError("late"), "timeout")):
+            failed = notices.text("no_answer", "가", code=code)
+            for start, before in self.STARTS:
+                for host in ("claude", "codex", "agy"):
+                    with self.subTest(start=start, host=host, code=code):
+                        self.search()
+                        self.answers = [service(failure)] * 4
+                        advice, notice = self.ask(start, host)
+                        self.assert_tools(advice, before)
+                        self.assertIn(f"Failed: {RERANK}", advice)
+                        self.assertEqual(notice.count(failed), 1)
+                        self.answers = [service(failure)] * 3
+                        advice, notice = self.ask(start, host)
+                        self.assert_tools(advice, before)
+                        self.assertNotIn(failed, notice)  # told once in a session
+
+    def test_a_failed_step_is_not_named_as_the_one_that_answered(self):
+        for start, model, answer in (("도구 찾아 줘", EMBED, "도구 mail.send"), ("이 글을 봐 줘", JEV, "needs_tool 95%"),
+                                     ("calendar.list", None, "")):
+            self.search()
+            self.answers = [service(500)] * 4
+            _, notice = self.ask(start, "claude")
+            self.assertEqual(f"{model}에 보내 물었습니다. 답: {answer}." in notice, model is not None)
+            self.assertNotIn(RERANK, notice)
+
+    def test_a_limit_in_the_middle_leaves_what_was_paid_for(self):
+        prices = dict.fromkeys((JEV, GEMINI, EMBED, RERANK, "bizrouter/wiz"), {"input": 1000, "output": 1000})
+        for start, calls, settings in (
+                ("도구 찾아 줘", 2, {"daily_call_cap": 2}), ("도구 찾아 줘", 2, {"daily_bucket_caps": {"retrieval": 2}}),
+                ("도구 찾아 줘", 2, {"daily_cost_cap_usd": 0.01, "cost_prices": prices}),
+                ("이 글을 봐 줘", 3, {"daily_call_cap": 3}), ("이 글을 봐 줘", 3, {"daily_bucket_caps": {"retrieval": 2}})):
+            limit = notices.text("daily_cap", "가", key=next(iter(settings)))
+            for host in ("claude", "codex", "agy"):
+                with self.subTest(start=start, settings=settings, host=host):
+                    self.search(**settings)
+                    self.answers = [service()] * 4
+                    advice, notice = self.ask(start, host)
+                    self.assertEqual(len(self.sent), calls)
+                    self.assert_tools(advice, self.CATALOG[::-1])
+                    self.assertIn("Rerank skipped (local daily cap).", advice)
+                    self.assertEqual(notice.count(limit), 1)
+                    self.assertNotIn(RERANK, advice + notice)
+                    self.assertNotIn("알릴 것이 없음", notice)
+
+    def test_a_limit_before_the_search_leaves_the_answer_before_it(self):
+        self.search(daily_call_cap=1)
+        self.answers = [service()]
+        advice, notice = self.ask("이 글을 봐 줘", "claude")
+        self.assertIn("task: needs_tool", advice)
+        self.assertIn(notices.text("daily_cap", "가", key="daily_call_cap"), notice)
+        self.assertNotIn(RERANK, advice + notice)
+        # Nothing was sent for the next one, so there is no answer to pass on.
+        self.assertEqual(self.hook("도구 찾아 줘" + self.SPAN, session="next"),
+                         {"systemMessage": notices.text("daily_cap", "가", key="daily_call_cap")})
+        self.assertEqual(len(self.sent), 1)
+
+
+class SentLine(HookCase):
+    """report_egress tells what was sent, also when there is no answer to pass on."""
+    LINE = "Sent this submission: route-input 18 chars; requests: decision %d; question: fixed task list."
+
+    def advice(self, *answers, prompt=MARKED, **options):
+        self.answers = list(answers)
+        return self.hook(prompt, **options).get("hookSpecificOutput", {}).get("additionalContext")
+
+    def test_an_answer_that_is_not_passed_on(self):
+        self.settings(allow_selected_text=True, report_egress=True)
+        self.assertEqual(self.advice(choice("write")), router.ADVICE + JEV + " | task: write | " + self.LINE % 1)
+        self.assertEqual(self.advice(choice("clarify")), self.LINE % 1)
+        self.assertEqual(self.advice(choice("code", 0.5), choice("clarify", 0.95, GEMINI)), self.LINE % 2)
+        self.answers = [choice("clarify")]
+        self.assertEqual(self.hook(MARKED, host="agy"),
+                         {"injectSteps": [{"systemMessage": {"systemMessage": self.LINE % 1}}]})
+
+    def test_the_second_model_alone(self):
+        self.settings(allow_selected_text=True, report_egress=True)
+        self.assertEqual(self.advice(choice("clarify", 0.5), choice("code", 0.95, GEMINI)),
+                         router.ADVICE + GEMINI + " | task: code | " + self.LINE % 2)
+
+    def test_no_answer_at_all(self):
+        self.settings(allow_selected_text=True, report_egress=True)
+        self.assertEqual(self.advice(500, 500), self.LINE % 2)
+        self.assertEqual(self.advice(401), self.LINE % 1)
+        # The limit is reached before any tool is found.
+        self.settings(allow_selected_text=True, report_egress=True, catalog=ToolSearch.TOOLS, hybrid_search=False, daily_call_cap=4)
+        self.assertRegex(self.advice(service(), prompt="도구 찾아 줘" + ToolSearch.SPAN),
+                         r"^Sent this submission: route-input 22 chars; requests: (query|catalog) embedding 1")
+
+    def test_no_tool_fits(self):
+        self.settings(allow_selected_text=True, report_egress=True, catalog=ToolSearch.TOOLS, rerank_min_score=0.99)
+        self.assertEqual(self.advice(*[service()] * 3, prompt="도구 찾아 줘" + ToolSearch.SPAN),
+                         "Sent this submission: route-input 22 chars; requests: query embedding 1, catalog embedding 1, rerank 1; "
+                         "catalog names and descriptions: 3 entries (embedded 3, reranked 3).")
+
+    def test_beside_a_rule(self):
+        path = self.home / "rules.toml"
+        path.write_text(RULES % ("mine", "ask"), encoding="utf-8")
+        self.settings(allow_selected_text=True, report_egress=True, boundaries={"enabled": True, "path": str(path)})
+        rule = "[boundary: ask (mine) — approval required before acting]"
+        self.assertEqual(self.advice(choice("clarify")), f"{rule} | {self.LINE % 1}")
+        self.assertEqual(self.advice(choice("clarify", 0.5), choice("code", 0.95, GEMINI)),
+                         f"{router.ADVICE}{GEMINI} | task: code | {rule} | {self.LINE % 2}")
+
+    def test_nothing_when_nothing_was_sent(self):
+        self.settings(allow_selected_text=True, report_egress=True, intervention_guard={"enabled": True})
+        self.assertIsNotNone(self.advice(choice("write")))
+        self.assertEqual(self.hook(MARKED), {})  # the same request again
+        self.settings(ask_without_text=True, report_egress=True, require_model_attempt=False, decision_cache_ttl=600)
+        self.assertIn("Sent this submission: intent markers:", self.advice(choice("clarify"), prompt="코드를 고쳐 줘"))
+        self.assertEqual(self.hook("코드를 고쳐 줘"), {})  # from the cache
+        self.settings(allow_selected_text=True, report_egress=True)
+        with patch.dict(os.environ, {"BIZROUTER_API_KEY": ""}):
+            self.assertIsNone(self.advice(prompt=MARKED))
+        self.assertEqual(self.opened, 2)
 
 
 class CircuitOfAModelThatWasNotAsked(HookCase):
