@@ -1,0 +1,100 @@
+{"id": "shop-001", "text": "뚜껑이 깨져서 왔어요", "label": "defect_wrong"}
+{"id": "shop-002", "text": "이 원피스 키 168이 입으면 무릎 덮나요?", "label": "pre_purchase"}
+{"id": "shop-003", "text": "지난주 화요일에 시킨 전기포트 아직도 상품준비중이던데 언제 출발해요?", "label": "delivery"}
+{"id": "shop-004", "text": "카드결제 누르면 계속 오류나요 세번째입니다", "label": "payment"}
+{"id": "shop-005", "text": "송장번호는 떴는데 사흘째 움직임이 없네요.. 어디서 멈춘 건지 확인 부탁드립니다", "label": "delivery"}
+{"id": "shop-006", "text": "방금 주문했는데 주소를 예전집으로 해버렸어요!! 바꿔주세요 급해요", "label": "order_change"}
+{"id": "shop-007", "text": "비번을 까먹었는데 재설정 메일이 안와요", "label": "account"}
+{"id": "shop-008", "text": "입어보니 좀 작네요 한치수 큰걸로 교환되나요? 택은 안뗐어요", "label": "return_exchange"}
+{"id": "shop-009", "text": "가입하면 준다던 쿠폰이 안들어왔어요", "label": "coupon_points"}
+{"id": "shop-010", "text": "전원이 아예 안켜집니다. 충전 밤새 했는데도요", "label": "defect_wrong"}
+{"id": "shop-011", "text": "품절된 베이지색 재입고 언제쯤 될까요", "label": "pre_purchase"}
+{"id": "shop-012", "text": "주문한거 취소할게요 아직 출고전이죠?", "label": "order_change"}
+{"id": "shop-013", "text": "배송완료라고 문자왔는데 문앞에 아무것도 없어요 경비실에도 없대요ㅠㅠ", "label": "delivery"}
+{"id": "shop-014", "text": "단순변심인데 반품 배송비 얼마예요? 어제 받았습니다", "label": "return_exchange"}
+{"id": "shop-015", "text": "똑같은 금액이 두번 빠져나갔어요 주문은 하나인데", "label": "payment"}
+{"id": "shop-016", "text": "흰색 시켰는데 왜 분홍이 왔죠??", "label": "defect_wrong"}
+{"id": "shop-017", "text": "조립하려고 보니 나사 봉지가 없네요 설명서엔 8개 들어있다고 돼있는데", "label": "defect_wrong"}
+{"id": "shop-018", "text": "기사님이 벨도 안 누르고 다른 동에 두고 가신 것 같아요. 사진 속 문이 저희집이 아니에요. 물건은 아직 못 찾았습니다", "label": "delivery"}
+{"id": "shop-019", "text": "회원탈퇴 어디서 해요? 아무리 찾아도 없네", "label": "account"}
+{"id": "shop-020", "text": "살까말까 고민중인 냄비인데요 식기세척기에 넣어도 되는 재질인가요?", "label": "pre_purchase"}
+{"id": "shop-021", "text": "Hi, my tracking page hasn't updated since Monday. Is the parcel lost?", "label": "delivery"}
+{"id": "shop-022", "text": "적립금 유효기간이 언제까지예요?", "label": "coupon_points"}
+{"id": "shop-023", "text": "반품 신청한지 4일째인데 수거하러 아무도 안와요", "label": "return_exchange"}
+{"id": "shop-024", "text": "검정으로 시켰는데 네이비로 바꿀 수 있을까요? 아직 준비중이라고 나와요", "label": "order_change"}
+{"id": "shop-025", "text": "취소한지 일주일 됐는데 돈이 아직 안들어왔어요", "label": "payment"}
+{"id": "shop-026", "text": "실수로 3개 눌렀네요 1개만 보내주세요", "label": "order_change"}
+{"id": "shop-027", "text": "오늘 주문하면 금요일까지 받을 수 있어요? 집들이 선물로 살까 해서요", "label": "pre_purchase"}
+{"id": "shop-028", "text": "배송은 엄청 빨라서 좋았는데요, 열어보니 세제가 다 새서 박스 안이 축축해요. 절반은 없어진 듯", "label": "defect_wrong"}
+{"id": "shop-029", "text": "취소할 생각은 없고요 그냥 언제쯤 받아볼수 있는지만 알려주세요 주문한지 열흘 됐습니다", "label": "delivery"}
+{"id": "shop-030", "text": "기사님 언제 오시나요? 돌려보낼 박스 현관에 내놓은지 이틀 됐어요", "label": "return_exchange"}
+{"id": "shop-031", "text": "한번 빨았더니 옆선이 다 터졌어요. 이런 걸 팔면 어떡합니까", "label": "defect_wrong"}
+{"id": "shop-032", "text": "환불해달라는 게 아니라요, 내일이 아이 생일이라 시킨 게 오늘 안에 도착하는지가 궁금한 거예요", "label": "delivery"}
+{"id": "shop-033", "text": "반품한 물건은 창고에 도착했다고 문자 왔던데 카드 승인취소는 언제 되나요", "label": "payment"}
+{"id": "shop-034", "text": "폰번호가 바뀌어서 인증번호를 못받아요 로그인 자체가 안됩니다", "label": "account"}
+{"id": "shop-035", "text": "제주도도 배송되나요? 된다고 하면 바로 주문하려구요", "label": "pre_purchase"}
+{"id": "shop-036", "text": "상품은 멀쩡한데 막상 놓아보니 제 방이랑 너무 안어울려요. 돌려보내고 싶습니다", "label": "return_exchange"}
+{"id": "shop-037", "text": "배송메모에 공동현관 비번을 안적었네요. 아직 출고 전이면 지금이라도 추가되나요?", "label": "order_change"}
+{"id": "shop-038", "text": "결제창에서 10% 할인코드 넣으면 사용할 수 없는 코드래요. 오늘까지라면서요", "label": "coupon_points"}
+{"id": "shop-039", "text": "선물로 산건데 받는 사람이 아직 못받았대요 출고는 된건가요", "label": "delivery"}
+{"id": "shop-040", "text": "Ordered the 2-person tent but got a 1-person one. What should I do?", "label": "defect_wrong"}
+{"id": "shop-041", "text": "15일까지 집을 비워서요, 어제 주문한 거 그 뒤에 도착하게 늦춰서 보내주실수 있나요", "label": "order_change"}
+{"id": "shop-042", "text": "Does this lamp come with a bulb or do I need to buy one separately?", "label": "pre_purchase"}
+{"id": "shop-043", "text": "현금영수증 신청을 깜빡했는데 지금이라도 발급되나요", "label": "payment"}
+{"id": "shop-044", "text": "포장을 뜯긴 했는데 사용은 안했거든요 이것도 반품 받아주시나요", "label": "return_exchange"}
+{"id": "shop-045", "text": "이거 혹시 누가 쓰던 거 보내신 거 아니죠? 모자 안쪽에 머리카락이 붙어있는데요", "label": "defect_wrong"}
+{"id": "shop-046", "text": "두 개 주문했고 앱에 따로따로 발송이라고 떠 있는데, 하나는 어제 왔고 나머지 하나는 지금 어디쯤이에요?", "label": "delivery"}
+{"id": "shop-047", "text": "주문 취소했더니 그때 쓴 쿠폰이 안돌아왔네요. 돈은 잘 들어왔어요", "label": "coupon_points"}
+{"id": "shop-048", "text": "Could you cancel my order from this morning? I picked the wrong model and it hasn't shipped yet.", "label": "order_change"}
+{"id": "shop-049", "text": "제가 발볼이 넓은 편이라 사면 나중에 교환하게 될까봐요.. 처음부터 한 사이즈 크게 사는 게 나을까요? 평소엔 245 신어요", "label": "pre_purchase"}
+{"id": "shop-050", "text": "광고문자 좀 그만 보내세요. 할인쿠폰이고 뭐고 필요없습니다", "label": "account"}
+{"id": "shop-051", "text": "I got the shoes yesterday, nothing wrong with them, just too tight. How do I swap for a 250?", "label": "return_exchange"}
+{"id": "shop-052", "text": "기다리다 목 빠지겠어요 ㅋㅋ 시킨지 벌써 2주째", "label": "delivery"}
+{"id": "shop-053", "text": "유통기한이 지난달까지인 쿠키가 왔네요 애가 먹을뻔했어요", "label": "defect_wrong"}
+{"id": "shop-054", "text": "세금계산서 끊어주세요 사업자로 구매했습니다", "label": "payment"}
+{"id": "shop-055", "text": "I was charged twice for one order. Please refund the extra payment.", "label": "payment"}
+{"id": "shop-056", "text": "두 제품 차이가 뭐예요? 만원 차이나는데 설명이 똑같아서 뭘 사야될지 모르겠어요", "label": "pre_purchase"}
+{"id": "shop-057", "text": "눈 때문에 늦는다는 공지는 봤는데요 그래도 대략 며칠쯤 오는지는 알려줘야죠", "label": "delivery"}
+{"id": "shop-058", "text": "남편이 똑같은 걸 이미 샀대요ㅋㅋㅋ 제가 한시간 전에 넣은 건 없던 걸로 해주세요", "label": "order_change"}
+{"id": "shop-059", "text": "선물받은 건데 저랑 안맞아서요.. 주문한 사람이 아니어도 다른 색으로 바꿀수 있나요?", "label": "return_exchange"}
+{"id": "shop-060", "text": "교환이고 뭐고 일단 사진부터 보세요 다리 하나가 짧아서 의자가 계속 흔들려요", "label": "defect_wrong"}
+{"id": "shop-061", "text": "후기 사진까지 올렸는데 포인트 500원은 언제 주시나요", "label": "coupon_points"}
+{"id": "shop-062", "text": "My account got locked after too many tries. How can I unlock it?", "label": "account"}
+{"id": "shop-063", "text": "예약상품 20일부터 순차발송이라더니 오늘 25일인데 제건 소식이 없네요", "label": "delivery"}
+{"id": "shop-064", "text": "박스 하나로 다 왔는데 수건이 두장뿐이에요. 거래명세서엔 3장이라고 적혀있고 돈도 세장 값 냈어요", "label": "defect_wrong"}
+{"id": "shop-065", "text": "배송이 너무 늦어서 그냥 안 받을래요. 아직 안 보내셨으면 주문 빼주세요", "label": "order_change"}
+{"id": "shop-066", "text": "후기에 잘 깨진다는 말이 많던데 이거 유리예요 플라스틱이에요? 애기 있는 집이라 아직 장바구니에 담아만 뒀어요", "label": "pre_purchase"}
+{"id": "shop-067", "text": "받은지 7일 지났는데 출장 때문에 이제야 열어봤어요. 물건에 문제는 없는데 솔직히 마음에 안 들어서.. 기간 지나면 아예 방법이 없을까요?", "label": "return_exchange"}
+{"id": "shop-068", "text": "무통장입금 했는데 아직도 입금대기로 떠요. 남편이름으로 보내서 그런가", "label": "payment"}
+{"id": "shop-069", "text": "결제는 진작에 됐고 카드값도 벌써 빠져나갔는데 정작 물건은 코빼기도 안보이네요. 언제 보내시는 거예요?", "label": "delivery"}
+{"id": "shop-070", "text": "이어폰 왼쪽만 소리가 나요 산지 2주밖에 안됐는데", "label": "defect_wrong"}
+{"id": "shop-071", "text": "강아지가 핥아도 괜찮은 성분인지 궁금합니다 아직 구매전이에요", "label": "pre_purchase"}
+{"id": "shop-072", "text": "어제 제값 다 주고 샀는데 오늘 들어와보니 30% 세일을 하네요... 하루 차이로 이러면 너무 억울한데 세일가로 맞춰주시면 안되나요? 물건은 마음에 들어요", "label": "coupon_points"}
+{"id": "shop-073", "text": "어제랑 오늘 따로 주문한 거 한 박스로 합쳐서 보내주실 수 있나요", "label": "order_change"}
+{"id": "shop-074", "text": "어제 받은 잠옷이요, 저희 엄마가 한사코 싫다시네요ㅎㅎ 새거 그대로인데 어떻게 돌려보내면 되나요", "label": "return_exchange"}
+{"id": "shop-075", "text": "주문내역 보려고 들어갔더니 없는 아이디라고 나와요 작년에 분명 가입했는데", "label": "account"}
+{"id": "shop-076", "text": "할부 3개월로 한다는걸 일시불로 긁었어요 바꿀 수 있나요", "label": "payment"}
+{"id": "shop-077", "text": "250으로 맞게 주문했고 상자에도 250이라 써있는데 신발 바닥엔 240이라고 찍혀있어요;;", "label": "defect_wrong"}
+{"id": "shop-078", "text": "it says 'out for delivery' since 어제 아침인데 아직도 안 왔어요 ㅜ can you check with the driver?", "label": "delivery"}
+{"id": "shop-079", "text": "110v에서도 쓸수있나요 해외 사는 언니한테 사주려고요", "label": "pre_purchase"}
+{"id": "shop-080", "text": "불량은 아니고 제가 창문을 잘못 쟀어요. 받은 커튼을 90센치짜리로 바꾸려면 어떻게 해야하죠", "label": "return_exchange"}
+{"id": "shop-081", "text": "주문내역엔 4만2천원인데 카드 문자엔 4만5천원으로 찍혔네요? 배송비는 무료라고 돼있었어요. 3천원은 뭔가요", "label": "payment"}
+{"id": "shop-082", "text": "운동화 사이즈 교환하고 싶어요. 아직 발송 안된 상태고 240을 245로요", "label": "order_change"}
+{"id": "shop-083", "text": "새벽 3시에 다른 기기에서 로그인했다는 알림이 왔는데 저는 자고 있었거든요. 누가 제 걸로 들어온 거 아닌가요? 주문된 건 없어 보여요", "label": "account"}
+{"id": "shop-084", "text": "택배사에 전화했더니 쇼핑몰에서 물건을 안넘겨줬다는데 뭐가 맞는 말이에요?", "label": "delivery"}
+{"id": "shop-085", "text": "VIP 등급 되려면 얼마 더 사야해요?", "label": "coupon_points"}
+{"id": "shop-086", "text": "지퍼가 처음부터 뻑뻑하더니 두번째 여는데 손잡이가 떨어져 나갔습니다", "label": "defect_wrong"}
+{"id": "shop-087", "text": "반품 박스에 붙일 송장은 제가 출력하나요 아니면 기사님이 갖고 오시나요", "label": "return_exchange"}
+{"id": "shop-088", "text": "30개 정도 단체로 사고 싶은데 재고가 그만큼 있을까요", "label": "pre_purchase"}
+{"id": "shop-089", "text": "받는사람 이름이랑 번호를 동생걸로 바꿔야하는데 주문상세에서 수정 버튼이 안눌려요. 아직 출고 전이에요", "label": "order_change"}
+{"id": "shop-090", "text": "개명해서 회원정보 이름을 바꾸고 싶은데 수정이 막혀있어요", "label": "account"}
+{"id": "shop-091", "text": "새상품이라더니 화면에 스크래치가 쫙.. 기분 좋게 쿠폰까지 써서 샀는데 속상하네요", "label": "defect_wrong"}
+{"id": "shop-092", "text": "Can I use two discount codes on one order?", "label": "coupon_points"}
+{"id": "shop-093", "text": "간편결제 비번까지 맞게 넣었는데 마지막에 하얀 화면만 나오고 결제가 안끝나요", "label": "payment"}
+{"id": "shop-094", "text": "쿠폰 적용하는 걸 깜빡해서 다시 살거예요. 아까 넣은 주문은 취소해주세요", "label": "order_change"}
+{"id": "shop-095", "text": "쿠폰 마감이라 급하게 주문한 김치통인데 일주일이 넘도록 배송조회에 아무것도 안뜨네요", "label": "delivery"}
+{"id": "shop-096", "text": "배송지 목록에 예전 살던 집 주소가 아직 남아있는데 삭제가 안돼요ㅠ 지금 주문한 건 없어요", "label": "account"}
+{"id": "shop-097", "text": "환불 말고 다른 디자인으로 받고 싶어요 어제 온 머그컵이요. 깨진 데는 없어요", "label": "return_exchange"}
+{"id": "shop-098", "text": "is the blanket machine washable? 세탁기 돌려도 되는 거면 살게요", "label": "pre_purchase"}
+{"id": "shop-099", "text": "혹시 반품하면 그 주문으로 쌓인 포인트도 도로 빠지는 건가요?", "label": "coupon_points"}
+{"id": "shop-100", "text": "해외카드도 되나요? my card was issued abroad and the checkout keeps rejecting it", "label": "payment"}

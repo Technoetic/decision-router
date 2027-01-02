@@ -1,0 +1,12 @@
+{
+ "question": "Which section of a Korean news agency carries this headline? Decide by what the event is about, not by single words.",
+ "labels": {
+  "정치": "Politics: Korean president, parliament, parties, elections, North Korea, diplomacy, defence",
+  "경제": "Economy: companies and their products, prices, stock and property markets, banks, industry, trade, economic policy",
+  "사회": "Society: accidents, crime, courts, schools, labour, health care and disease control, environment, city and province affairs, everyday weather and disasters",
+  "생활문화": "Life and culture: arts, books, film, TV, religion, travel, food, fashion, festivals, media companies, lifestyle",
+  "세계": "World: events abroad and foreign governments, without Korea as the main actor",
+  "IT과학": "IT and science: internet, software, phones, games, telecoms, research, space",
+  "스포츠": "Sports: matches, athletes, teams, transfers"
+ }
+}

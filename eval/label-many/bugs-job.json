@@ -1,0 +1,12 @@
+{
+ "question": "Which kind of problem does this bug report describe?",
+ "labels": {
+  "crash": "The app or page closes by itself, shows only a blank or error screen, or stops responding for good, whichever feature was being used; if it recovers after a wait, it is slow instead.",
+  "login": "A person cannot get into or stay in their account, or sign-up, passwords, verification codes (including codes that never arrive) or sessions behave wrongly, including letting someone in who should be kept out.",
+  "payment": "Money is handled wrongly: a charge, price, refund, coupon, subscription, plan or receipt is wrong, missing or refused; not a payment page that only looks bad, crashes or is slow.",
+  "data": "Content or settings that a user entered or uploaded are lost, not saved, duplicated, altered or different between devices.",
+  "notify": "A push message, reminder, e-mail notice or unread badge is missing, late, repeated, untrue, unwanted, sent to the wrong person or sent against the settings; not sign-in codes and not the look of the message.",
+  "display": "The feature works and the stored content is right, but the screen looks or reads wrong: overlap, cut-off text, colours, fonts, alignment, icons, orientation or translation.",
+  "slow": "The feature finishes correctly in the end but takes too long or stutters, or the app overheats the device or uses too much battery, mobile data, memory or storage space."
+ }
+}

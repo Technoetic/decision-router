@@ -1,0 +1,7 @@
+{
+ "question": "Does this note from a site's daily log report that a person was hurt or nearly hurt?",
+ "labels": {
+  "yes": "The note reports an actual event at the site in which a person was injured, burned, poisoned, overcome or otherwise physically harmed, however slightly, or in which a person only just escaped harm, for example by jumping aside, being pulled out, or being missed by a small distance.",
+  "no": "The note reports no person being harmed or narrowly escaping harm; this includes unsafe conditions or behaviour that were corrected before anything happened, damage or failures with nobody in danger, drills, training, inspections, repairs, protective equipment, warnings and ordinary work."
+ }
+}
