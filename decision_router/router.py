@@ -2097,7 +2097,8 @@ def _for_host(result, item, client, guard, meta, found, verdict, *, sent, tail="
     elif unclear:
         message = _boundary_notice(Outcome(message), verdict).message + tail
     if item.selected and getattr(client, "validated_replies", 1):
-        found = (*found, ("asked", {"model": model or getattr(client, "last_model", None) or EMBED,
+        asked = ", ".join(dict.fromkeys(name for name, _, _ in meta.get("_answers") or ()))  # a weak answer has two
+        found = (*found, ("asked", {"model": asked or getattr(client, "last_model", None) or EMBED,
                                     "answer": answer, "cost": getattr(client, "billed", None)}))
     if any(stage["status"] == "not_attempted:local_cap" for stage in (getattr(client, "stage_stats", None) or {}).values()):
         found = (*found, _limit_notice(guard))

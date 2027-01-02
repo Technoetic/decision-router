@@ -198,6 +198,13 @@ class MarkedTextIsAskedAbout(HookCase):
                          router.ADVICE + JEV + " | task: write")
         self.assertIn(f"{JEV}에 보내 물었습니다. 답: write 95%. 요금 0.012원.", result["systemMessage"])
 
+    def test_the_notice_names_both_models_that_got_the_text(self):
+        self.settings(allow_selected_text=True)
+        self.answers = [choice("write", 0.6), choice("write", 0.9, GEMINI)]
+        notice = self.hook(MARKED)["systemMessage"]
+        self.assertEqual([request["model"] for request in self.sent], [JEV, GEMINI])
+        self.assertIn(f"{JEV}, {GEMINI}에 보내 물었습니다. 답: write ", notice)
+
     def test_a_wrong_setting_is_left_out_and_the_others_apply(self):
         self.settings(allow_selected_text=True, rrf_k="many", fusion=3)
         self.answers = [choice("write"), choice("write")]

@@ -37,11 +37,11 @@ TEXTS = {
         "The marked text seems to contain a password, contact, address or link, so it was not sent. "
         "Remove that part and try again."),
     "text_form": (
-        "표시한 글을 보내지 않았습니다. <route-input>은 한 번만 쓰고, 글은 1,600자까지 넣을 수 있습니다.",
-        "The marked text was not sent. Use <route-input> once, with at most 1,600 characters."),
+        "표시한 글을 보내지 않았습니다. <route-input>과 </route-input>을 한 번씩만 쓰고, 그 사이에 글을 1,600자까지 넣으세요.",
+        "The marked text was not sent. Use <route-input> and </route-input> once each, with at most 1,600 characters between them."),
     "daily_cap": (
-        "정해 둔 하루 한도에 닿아 보내지 않았습니다. 한도는 설정 파일의 {key}에서 바꿉니다.",
-        "The daily limit you set is reached, so nothing was sent. Change it at {key} in the settings file."),
+        "정해 둔 하루 한도에 닿아 더 보내지 않았습니다. 한도는 설정 파일의 {key}에서 바꿉니다.",
+        "The daily limit you set is reached, so no further request was sent. Change it at {key} in the settings file."),
     "bad_settings": (
         "설정 파일의 {key} 값을 쓸 수 없습니다(쓸 수 있는 값: {allowed}). {then}",
         "The value of {key} in the settings file cannot be used (allowed: {allowed}). {then}"),
