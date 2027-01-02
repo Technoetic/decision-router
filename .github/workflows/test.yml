@@ -13,6 +13,8 @@ permissions:
 jobs:
   unittest:
     strategy:
+      # A failure on one system must not hide the results of the others.
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
         python: ['3.10', '3.12']
