@@ -80,21 +80,29 @@ _GAP, _SPLIT = _SIGN + "{0,3}", _SIGN + "{1,3}"
 # A Korean resident number: six digits that are a date, then 1-8 and six more.
 _RESIDENT = re.compile(rf"(?<!\d)\d{{2}}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:\s|{_SIGN}){{0,3}}[1-8]\d{{6}}(?!\d)")
 # What people put between the groups of a card number besides one blank or "-", which the check for cards knows.
-_CARD_GAP = re.compile(rf"(?<=\d) ?[{_DASH}] ?(?=\d)|(?<=\d) {{2,3}}(?=\d)")
+_CARD_GAP = re.compile(rf"(?<=\d) ?[{_DASH}\u00b7] ?(?=\d)|(?<=\d) {{2,3}}(?=\d)")
+# Two dates side by side have sixteen digits too: 2026-12-01 - 2026-12-03.
+_DATE = re.compile(r"(?<!\d)20\d\d(-?)(?:0[1-9]|1[0-2])\1(?:0[1-9]|[12]\d|3[01])(?!\d)")
 # An order number is no account number: 주문번호 110..., 주문 번호: 110...
 _NO_ORDER = "".join(rf"(?<!(?:주문|송장|접수|예약|승인|거래|등기){blank}번호{gap})" for blank in ("", " ") for gap in ("", ".", ".."))
 
 
-# A province, or a large city without 시 behind its name, and perhaps one more name: "서울 ", "경기 성남 ".
+# A province, or a large city without 시 behind its name, and up to two more names: "서울 ", "경기 성남 분당 ".
 _LARGE = (r"(?<![가-힣])(?:서울|부산|대구|인천|광주|대전|울산|세종|제주|경기|강원|충북|충남|전북|전남|경북|경남"
-          r"|(?:경기|강원|제주|(?:충청|전라|경상)[남북]|(?:강원|전북|제주)특별자치)도)(?:\s+[가-힣]{2,4})?")
-# A road and its number. "바로 3일", "추천으로 2개" and "가로 1920" look the same: no road is called so, and what counts
-# something has a word like 일 or 개 behind it.
+          r"|(?:경기|강원|제주|(?:충청|전라|경상)[남북]|(?:강원|전북|제주)특별자치)도)(?:\s+[가-힣]{2,4}){0,2}")
+# A road, up to its last number. "바로 3일", "추천으로 2개" and "가로 1920" look the same, but no road is called so.
 _ROAD = (r"(?!(?:바로|별로|따로|새로|실제로|최대로|최고로|추가로|별도로|가로|세로|위로|아래로|뒤로|하나로|무료로|올해로|도보로|차로|버스로"
-         r"|택시로|기차로|지하철로|카드로|전화로|문자로|대로|그대로|도로|고속도로|[가-힣]{1,11}으로)\s?\d)"
-         r"[가-힣0-9]{1,12}(?:로|길)\s?\d{1,4}(?:-\d{1,4})?(?:(?:(?:번[가-힣]?|[가-힣])?길|가)\s{0,2}\d{1,4}(?:-\d{1,4})?)?"
+         r"|택시로|기차로|지하철로|카드로|전화로|문자로|대로|그대로|도로|고속도로|세트로|최저가로|중고로|하루로|길이로|[가-힣]{1,11}으로)\s?\d)"
+         r"[가-힣0-9]{1,12}(?:로|길)\s?(?:지하\s?)?(?:\d{1,4}(?:-\d{1,4})?(?:(?:번[가-힣]?|[가-힣])?길|가)\s{0,2})?")
+# The last number of an address. Behind it stands nothing, a particle or a building. What counts something (3개, 20분,
+# 2호점) is missing in the first list. Behind 123-4 any Korean letter may stand, except what the second list counts.
+_BEHIND = (r"(?:번[가-힣]?|[가-힣])?길|번지|호(?!점|선|기)|에|으?로|이(?!닝)|입니|예요|인(?:데|가|지|근)|은|는|을|를|의|와|과|랑|하고|까지|부터|보다"
+           r"|도(?!\w)|(?<=\d\d)가(?!지|구|량)|쪽(?:으로|에|이)|앞|옆|뒤|근처|부근|주변|건너|맞은|사이|빌딩|건물|타워|센터|아파트|오피스텔|상가|빌라|주택"
+           r"|요|네요|나(?!노)|라고|죠|고요")
+_COUNTS = (r"[개명분점회년월배위대시초층장평살세천억차권잔병벌쌍팀조승패골등편종곳채강]|번(?!지|길)|일(?!까)|원(?!룸)|주(?!변|택|소)|건(?!물|너)"
+           r"|인(?!데|가|지|근)|호[점선기]|단[지계]|가[지구]|만\s?[\d천원명개]|마리|학년|라운드|이닝")
+_LAST = (rf"(?:\d{{1,4}}-\d{{1,4}}(?:(?!\w)|(?=[가-힣])(?!{_COUNTS}))|\d{{1,4}}(?:(?!\w)|(?={_BEHIND})))"
          r"(?!-?\d|[.:~]\d|,\d{3}(?!\d|[-호동층])|\s?[%℃])"
-         r"(?:(?!\w)|(?=(?:번[가-힣]?|[가-힣])?길|번지|호(?!점|선)|에|으?로|이|입|예|인데|은|는|을|를|의|까지|도(?!\w)|앞|옆))"
          r"(?!\s(?:층|호점|번\s?출구|개월|시간|번째|[개명분일점번회년월주배위원대](?!\w)))")
 
 
@@ -112,17 +120,15 @@ _PERSONAL = (
         rf"|{_FREE}\(?[2-9]\d{{2}}{_SPLIT}\d{{3}}{_SPLIT}\d{{4}}{_END}(?!\s?(?:원|명|개))")),
     ("bank account", r"\1<ACCOUNT>", _near(  # 10 to 16 digits that are no order number, no two dates and no sum.
         "계좌|통장|입금|송금|은행|뱅크|농협|수협|신협|새마을금고|account",
-        rf"(?<!\d)(?<!\d-){_NO_ORDER}(?!20\d\d-\d\d-\d\d(?!\d))\d(?:\s?[{_DASH}]\s?\d| ?\d){{9,15}}(?!-?\d|\s?원)")),
+        rf"(?<!\d)(?<!\d-){_NO_ORDER}(?!20\d\d-\d\d-\d\d(?!\d))\d(?:\s?[{_DASH}]\s?\d| {{0,2}}\d){{9,15}}(?!-?\d|\s?원)")),
     ("passport number", r"\1<PASSPORT>", _near("여권|passport", r"(?<![A-Za-z0-9])[A-Z]\s?(?:\d{8}|\d{3}[A-Z]\d{4})(?![A-Za-z0-9])")),
     ("driving licence number", "<LICENCE>", re.compile(
         rf"(?<!\d)(?<!\d-)\d\d[{_DASH} ]\d\d[{_DASH} ]\d{{6}}[{_DASH} ]\d\d(?!-?\d)")),
     ("address", "<ADDRESS>", re.compile(
-        # A lot number behind the name of a quarter or village, unless it counts something: 역삼동 3층, 역삼동 2호점.
-        r"(?:(?<![가-힣])(?!(?:다시|역시|혹시|즉시|잠시|표시|동시|택시|친구|누구|입구|출구|가구|요구|청구)\s)[가-힣]{1,12}[시군구]|"
-        + _LARGE + r")\s+"
-        r"(?:[가-힣]{1,7}[읍면]\s+)?[가-힣0-9]{1,8}(?:동|읍|면|리|\d가)\s{0,3}(?:산\s?)?\d{1,4}(?:-\d{1,4})?(?![-.,:/~]?\d|\s?%)"
-        r"(?:(?!\w)|(?=번지|호(?!점|선)|에|으?로|이|입|은|는|의|까지))(?!\s(?:층|호점|번\s?출구|[개명](?!\w)))"
-        r"|(?:[가-힣]{1,8}[시군구읍면]|" + _LARGE + r")\s+" + _ROAD +
+        # A lot number behind the name of a quarter or village, and the number of a house in a road.
+        r"(?:(?<![가-힣])(?!(?:다시|역시|혹시|즉시|잠시|표시|동시|택시|친구|누구|입구|출구|가구|요구|청구)[\s,])[가-힣]{1,12}[시군구]|"
+        + _LARGE + r"),?\s+(?:[가-힣]{1,7}[읍면]\s+)?[가-힣0-9]{1,8}(?:동|읍|면|리|\d가)\s{0,3}(?:산\s?)?" + _LAST + r"(?!/\d)"
+        r"|(?:[가-힣]{1,8}[시군구읍면]|" + _LARGE + r"),?\s+" + _ROAD + _LAST +
         r"|[가-힣]{1,8}(?:동|리|가)\s?\d{1,4}(?:-\d{1,4})?\s?번지"
         r"|(?<!\d)\d{1,4}동\s?\d{1,5}호"
         r"|(?<!\d)\d{1,5}[ \t]+(?:[A-Z][a-z]+[ \t]+){1,3}(?:Street|Road|Avenue|Boulevard|Lane|Drive)\b")),
@@ -131,8 +137,9 @@ _PERSONAL = (
 
 
 def _has_secret(text):
-    if (_KEY_SHAPES.search(text) or _SELECTED_TOKENS.search(text) or _URI_CREDENTIALS.search(text)
-            or has_secret_value(text) or _RESIDENT.search(text) or _has_luhn_card(text) or _has_luhn_card(_CARD_GAP.sub("-", text))):
+    numbers = _DATE.sub("/", text)
+    if (_KEY_SHAPES.search(text) or _SELECTED_TOKENS.search(text) or _URI_CREDENTIALS.search(text) or has_secret_value(text)
+            or _RESIDENT.search(text) or _has_luhn_card(numbers) or _has_luhn_card(_CARD_GAP.sub("-", numbers))):
         return True
     # A long run of letters and digits that change places often is a key, a token or an identifier.
     return any(len(_TURN.findall(re.sub(r"[_+/=-]", "", run))) >= 4 for run in _RUN.findall(_LINK.sub(" ", text)))

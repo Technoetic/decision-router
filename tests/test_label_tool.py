@@ -9,6 +9,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import socketserver
 import subprocess
 import sys
@@ -1089,7 +1090,9 @@ class Screening(Tool):
             "누르면 화면 2 표시", "역시 우리 1등", "주문하면 바로 3일 안에 와요", "구매하면 추가로 10% 할인되나요", "비교하면 별로 1점 주고 싶어요",
             "화면 가로 1920 세로 1080", "친구 추천으로 2개 샀어요", "대전시 올해로 3번째 축제", "서울시 도보로 5분", "결제하면 카드로 3 개월 할부",
             "열면 바로 2,000원 할인 쿠폰", "서울 지하철로 20분 걸려요", "경기 도로 4중 추돌", "서울 출근길 30분 지연", "서울 배송 되나요",
-            "서울 종로 3가 5번 출구")
+            "서울 종로 3가 5번 출구", "서울 을지로 3가 맛집", "출시 최저가로 9900", "다시 사면 세트로 3 살게요",
+            # Two dates are no card number.
+            "2026-12-01 - 2026-12-03", "기간 2026-12-01 2026-12-03", "20261201 - 20261203 행사")
 
     def test_secrets_are_never_sent_and_personal_data_only_masked(self):
         rows = [*self.SECRET, *self.PERSONAL]
@@ -1107,7 +1110,7 @@ class Screening(Tool):
 
     def test_the_most_private_numbers_are_never_sent_with_any_sign_between(self):
         card, birth = ("41" + "11", *["1" * 4] * 3), ("9001" + "01", "1234" + "567")
-        for sign in ("-", " ", "", " - ", "\u2013", "\u2014", "\u3161", "  ", "."):
+        for sign in ("-", " ", "", " - ", "\u2013", "\u2014", "\u3161", "  ", ".", "\u00b7"):
             for text in (f"주민번호 {sign.join(birth)}", f"카드 {sign.join(card)} 로 결제"):
                 with self.subTest(text):
                     self.assertEqual(bulk.screen(text, mask=True), ("", "password, key or personal number"))
@@ -1123,6 +1126,36 @@ class Screening(Tool):
                     self.assertEqual(held, "")
                     self.assertRegex(sent, "<(PHONE|ACCOUNT|PASSPORT|LICENCE|ADDRESS)>")
                     self.assertNotRegex(sent, r"\d{3}")
+
+    def test_an_address_is_found_whatever_ending_stands_behind_it(self):
+        ends = ("", ".", "에서", "에는", "로", "으로", "이", "이에요", "입니다", "예요", "인데", "인가요", "은", "는", "을", "를", "의", "까지", "부터", "도", "와", "과",
+                "랑", "이랑", "하고", "쪽으로", "앞", "옆", "뒤", " 근처", "빌딩", "아파트", "번지", "요", "네요", "가 맞나요", "라고 적었어요", "나 154", "보다", "맞은편")
+        for place in ("강남구 역삼동 " + "123-4", "강남구 역삼동 " + "123", "강남구 테헤란로 " + "152", "강남구, 테헤란로 " + "152-3", "서울 역삼동 " + "123-4",
+                      "서울 테헤란로 " + "152", "경기 성남 분당 판교역로 " + "235", "중구 세종대로 지하 " + "189"):
+            for end in ends:
+                with self.subTest(place + end):
+                    self.assertEqual(bulk.screen(place + end), ("", "personal data: address"))
+                    self.assertNotRegex(bulk.screen(place + end, mask=True)[0].replace("154", ""), r"\d{3}")
+
+    def test_what_counts_something_is_no_address(self):
+        for front in ("강남구 역삼동 ", "서울 매매가로 ", "역시 기대대로 ", "경기 후반부로 ", "다시 이동 "):
+            for count in ("3개", "3명", "5분", "3일", "2점", "3번", "2년", "3월", "2주", "2배", "300원", "2시", "10초", "2호점", "2호선", "3단지", "5장", "10평", "3인분",
+                          "3만 원", "3억", "3개월", "3번째", "2번 출구", "3가지", "12가구", "3마리", "3-4명", "10-20분", "2-3일", "3-4시간", "3-4만 원", "3-4번", "2-3주",
+                          "20-30%", "3-4골", "3~4명", "3.5km", "30%", "1,000원", "10:30", "3나노", "3라운드", "3호기"):
+                with self.subTest(front + count):
+                    self.assertEqual(bulk.screen(front + count), (front + count, ""))
+
+    def test_the_guide_names_what_is_found_and_what_is_missed(self):
+        guide = (Path(__file__).resolve().parents[1] / "docs" / "label-many.md").read_text(encoding="utf-8")
+        row = next(line for line in guide.splitlines() if line.startswith("| `held: personal data: "))
+        found = [text for text in re.findall("`([^`]+)`", row) if re.search(r"\d", text)]
+        listed = guide.split("다음 모양도 찾지 못하고 그대로 보냅니다.\n\n", 1)[1].split("\n\n", 1)[0]
+        missed = [text for text in re.findall("`([^`]+)`", listed) if re.search(r"\d", text)]
+        self.assertEqual((len(found), len(missed)), (4, 5))
+        for text in found:
+            self.assertEqual(bulk.screen(text), ("", "personal data: address"))
+        for text in missed:
+            self.assertEqual(bulk.screen(text), (text, ""))
 
     def test_an_address_is_found_with_a_flat_behind_it(self):
         for end in (", 302호로 보내 주세요", ",302호", ",101동 1203호", ", 5층", " 3층", "(302호)"):
