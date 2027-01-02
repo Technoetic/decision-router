@@ -72,19 +72,19 @@ id,text,label,sure,probability,second_label,status
 
 - Haiku는 플러그인을 쓰면 시간이 절반 아래로 줄고 더 많이 맞았습니다.
 - **Opus는 혼자 읽는 쪽이 더 빨랐습니다.** 플러그인을 쓰면 요금이 3분의 1 아래로 줄고, 어느 행을 다시 볼지 표시가 남습니다.
-- 명령이 Git Bash를 거치는 설정에서는 이 PC에서 Haiku도 플러그인 쪽이 더 오래 걸렸습니다(혼자 278·473초, 플러그인 336·521초). Git Bash를 켜는 데만 8~20초가 걸리는 PC입니다.
+- 명령이 Git Bash를 거치는 설정이면, 시험한 PC에서는 Haiku도 플러그인 쪽이 더 오래 걸렸습니다(혼자 278·473초, 플러그인 336·521초). Git Bash를 켜는 데만 8~20초가 걸리는 PC입니다.
 - 영화평 1,000건은 Claude에 그대로 맡긴 쪽이 더 맞았습니다(Opus 937건, Haiku 912건, 이 도구 910건).
 - 값싼 대화 모델(GPT-5.4 nano)에 50건씩 묶어 묻는 방법은 500건을 4초에 끝내 더 빨랐습니다. 대신 덜 맞았고(제목 500건에서 357건, 이 도구는 406건. 영화평 500건에서 448건, 이 도구는 463건) 요금은 두 배 넘게 들었습니다. [조건](docs/measurements.md#값싼-대화-모델에-묶어-묻는-방법과-견주기)
 - 플러그인 쪽은 Claude가 질문과 라벨 설명을 직접 써서 앞 표의 818건과 다릅니다. Claude 요금은 API로 쓸 때의 금액입니다. [모든 값과 조건](docs/measurements.md#claude에-그대로-맡긴-경우와-견주기)
 
-**내 자료에서 얼마나 맞는지는 직접 재는 편이 확실합니다.** 정답을 아는 행이 몇십 건 있으면 그 열 이름을 알려 주세요. `--known 열이름`을 붙이면 같은 비율과 어긋난 행을 보여 줍니다.
+**내 자료에서 얼마나 맞는지는 직접 재는 편이 확실합니다.** 정답을 아는 행이 몇십 건 있으면 그 열 이름을 알려 주세요. `--known 열이름`을 붙이면 정답과 일치한 비율과, 정답과 다른 행을 보여 줍니다.
 
 ## 확신이 없는 행
 
 모델이 고른 라벨의 확률이 0.9 이상이면 `sure`가 `yes`입니다. `no`인 행은 사람이 볼 차례입니다. AI가 그 행을 스스로 다시 읽지는 않게 했습니다. 연습용 제목 400건에서 확신이 없던 134건은 이 도구가 86건을 맞혔고, 같은 행을 Claude Opus는 81건, Haiku는 79건 맞혀 나아지지 않았기 때문입니다.
 
 - “확신 없는 행을 보여 줘”라고 하면 확률이 낮은 순서로 보여 줍니다.
-- “17번은 배송이야”라고 하면 결과 파일에 반영합니다.
+- “17번은 배송이야”라고 하면 결과 파일에 반영합니다. Excel에서 `label`을 직접 고쳤다면 “내가 고친 라벨을 반영해 줘”라고 하세요.
 - 기준은 `--sure 0.8`처럼 바꿀 수 있습니다. 이미 받은 답을 쓰므로 다시 묻지 않습니다.
 
 ## 나가는 글과 남는 글
@@ -105,7 +105,7 @@ id,text,label,sure,probability,second_label,status
 AI 없이도 쓸 수 있습니다. 파일은 `plugins/decision-router/skills/label-many/scripts/label.py`입니다.
 
 ```sh
-python label.py check  messages.csv --job job.json                          # 건수, 남는 행, 어림 요금. 보내지 않음
+python label.py check  messages.csv --job job.json                          # 건수, 보내지 않을 행, 어림 요금. 보내지 않음
 python label.py run    messages.csv --job job.json --out labels.csv --send  # 묻기. 멈추면 같은 명령으로 이어서
 python label.py unsure labels.csv                                           # 확신이 낮은 행 보기
 python label.py fix    labels.csv 17=배송 52=기타                           # 사람이 정한 라벨 넣기
@@ -133,7 +133,7 @@ v0.33.0까지는 입력할 때마다 도는 훅이 이 플러그인의 기본 �
 
 - `<route-input>…</route-input>`으로 표시한 글만, 설정에서 허락했을 때 모델에 묻습니다. 표시가 없으면 아무것도 보내지 않고 아무 말도 하지 않습니다.
 - 설치: `claude plugin install decision-router-hook@decision-router`. Codex와 Antigravity CLI, 설정, 알림, 끄는 법은 [훅 안내](docs/hook.md)에 있습니다.
-- v0.33.0에서 올리면 훅이 빠집니다. 계속 쓰려면 위 명령으로 설치하세요. Antigravity CLI는 먼저 `agy plugin uninstall decision-router`로 옛 판을 지웁니다.
+- v0.33.0에서 올리면 훅이 빠집니다. 계속 쓰려면 [올리는 순서](docs/installation.md#v0330-이하에서-올리기)대로 올린 뒤 위 명령으로 설치하세요. Antigravity CLI는 먼저 `agy plugin uninstall decision-router`로 옛 판을 지웁니다.
 
 ## 지우기
 

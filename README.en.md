@@ -65,7 +65,7 @@ The same 1,000 headlines given to Claude Code, with and without the plugin, with
 
 ## Rows it is not sure about
 
-`sure` is `yes` from a probability of 0.9. The `no` rows are for a person to look at. The assistant is told not to re-read them by itself: on 400 practice headlines this tool was right on 86 of the 134 unsure rows, Claude Opus on 81 and Haiku on 79. Ask to see them, or say “row 17 is delivery” and it goes into the file.
+`sure` is `yes` from a probability of 0.9. The `no` rows are for a person to look at. The assistant is told not to re-read them by itself: on 400 practice headlines this tool was right on 86 of the 134 unsure rows, Claude Opus on 81 and Haiku on 79. Ask to see them, or say “row 17 is delivery” and it goes into the file. If you changed labels in Excel, ask it to take yours over.
 
 ## What leaves the machine
 
@@ -73,7 +73,7 @@ Only the texts to be labelled, the question and the labels go out, and only to `
 
 This check finds usual forms only. It does not find names, and it can miss things. **Do not use it for files that must not leave your machine.** BizRouter [says](https://bizrouter.ai/docs/decisions) it does not store the texts or answers of these requests in its general logs; this project has not verified that.
 
-The default model was not in BizRouter's public list on 2027-01-02, but it answers. If it stops answering, the rest goes to `bizrouter/wiz`, and the report says which model answered how many. The answers are kept beside the output file in `….answers.jsonl`, without the texts, so that the same command goes on after a stop and pays for nothing twice.
+The default model was not in BizRouter's public list on 2027-01-02, but it answers. If it stops answering (five calls in a row at the start, thirty once it has answered), the rest goes to `bizrouter/wiz`, and the report says which model answered how many. The answers are kept beside the output file in `….answers.jsonl`, without the texts, so that the same command goes on after a stop and pays for nothing twice.
 
 ## Without an assistant
 
@@ -88,7 +88,7 @@ The program is `plugins/decision-router/skills/label-many/scripts/label.py`; `--
 
 ## The automatic hook is a separate plugin
 
-Up to v0.33.0 a hook at every submission was the main feature. With its default settings the models never saw the request, and most of the advice was wrong. Since v0.34.0 it is `decision-router-hook`. It asks a model only about text you mark with `<route-input>…</route-input>`, and only when the settings allow it. Install it with `claude plugin install decision-router-hook@decision-router`; [the hook guide](docs/hook.md) (Korean) has the rest. Updating from v0.33.0 removes the hook. For Antigravity CLI, run `agy plugin uninstall decision-router` before you update.
+Up to v0.33.0 a hook at every submission was the main feature. With its default settings the models never saw the request, and most of the advice was wrong. Since v0.34.0 it is `decision-router-hook`. It asks a model only about text you mark with `<route-input>…</route-input>`, and only when the settings allow it. Install it with `claude plugin install decision-router-hook@decision-router`; [the hook guide](docs/hook.md) (Korean) has the rest. Updating from v0.33.0 removes the hook; run `claude plugin marketplace update decision-router` first ([update steps](docs/installation.md#갱신)). For Antigravity CLI, run `agy plugin uninstall decision-router` before you update.
 
 ## Limits
 

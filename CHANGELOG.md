@@ -6,7 +6,7 @@ was verified, and what the limits are.
 
 ## v0.34.0
 
-- New skill `label-many` in `decision-router`: label a file of many short texts with cheap decision models, several at a time, and mark the rows they are not sure about. Nothing is sent without `--send`.
+- New skill `label-many` in `decision-router`: label a file of many short texts with cheap decision models, several at a time, and mark the rows they are not sure about. Nothing is sent without `--send`. A label that a person corrects stays with its text when the input file changes, and labels edited in Excel can be taken over.
 - The automatic hook left `decision-router` and is the separate plugin `decision-router-hook`. By default it asks a model only about text wrapped in `<route-input>`, and only when `allow_selected_text` is on. `"ask_without_text": true` restores the old default.
 - Hook fixes: starts without a shell on Claude Code, ends at once on turns a program started, no `clarify` advice, notices in Korean or English once per session, intent markers that misread ordinary words, more forms of passwords and codes held back, misspelled limits stop sending.
 - The four agentic-vault commands are no longer in the default tool list; `"catalog": "agentic-vault"` adds them.
