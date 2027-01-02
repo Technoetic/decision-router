@@ -56,7 +56,7 @@ The same 1,000 headlines given to Claude Code, with and without the plugin, with
 
 - With Haiku the plugin took less than half the time and got more right.
 - **Opus alone was faster.** With the plugin it cost less than a third, and the rows worth a second look are marked.
-- Where commands went through Git Bash, which takes 8 to 20 seconds to start on this PC, Haiku was slower with the plugin too (336·521 s against 278·473 s alone).
+- Where commands went through Git Bash, which takes 8 to 20 seconds to start on this PC, Haiku was slower with the plugin (336·521 s against 278·473 s alone).
 - On the 1,000 film reviews Claude without the plugin was more often right (Opus 937, Haiku 912, this tool 910).
 - Asking a cheap chat model (GPT-5.4 nano) about 50 texts in one request was faster: 500 texts in 4 seconds. It was less often right (357 of 500 headlines, this tool 406; 448 of 500 film reviews, this tool 463) and cost more than twice as much. [Conditions](docs/measurements.md#값싼-대화-모델에-묶어-묻는-방법과-견주기) (Korean)
 - Claude wrote its own question and label sentences, so its rows differ from the 818 above. Claude costs are API prices. [All values and conditions](docs/measurements.md#claude에-그대로-맡긴-경우와-견주기) (Korean)
