@@ -30,7 +30,8 @@ MAX_REQUEST = 256 * 1024
 MAX_RESPONSE = 4 * 1024 * 1024
 DIMENSIONS = 1024
 ERRORS = {"missing_api_key", "invalid_input", "unsupported_model", "sensitive_input",
-          "timeout", "authentication", "rate_limit", "http_error", "transport", "malformed_response",
+          "timeout", "authentication", "payment_required", "rate_limit", "http_error", "transport",
+          "malformed_response",
           # Raised only by an opt-in local daily cap, before anything is sent.
           "local_cap"}
 # LiteLLM fallback pattern (pattern only, no dependency): a transient failure
@@ -297,7 +298,7 @@ def _exchange(host, path, key, body, deadline):
                 active_sock.settimeout(timeout)
             reply = conn.getresponse()
             if reply.status != 200:
-                code = {401: "authentication", 403: "authentication", 429: "rate_limit"}
+                code = {401: "authentication", 402: "payment_required", 403: "authentication", 429: "rate_limit"}
                 wait = None
                 if reply.status == 429:
                     get_header = getattr(reply, "getheader", None)
@@ -512,6 +513,8 @@ class Client:
         self.last_usage: dict | None = None
         self.total_usage: dict[str, int] = {}
         self.usage_by_model: dict[str, dict[str, int]] = {}
+        # Sum of the cost field in the service's own replies, in the service's currency. None until a reply has one.
+        self.billed: float | None = None
         self.validated_replies = 0
         # Per model: outcome, wall time (ms) and send attempts of this client's
         # operations. Kept in memory; only opt-in telemetry writes it out.
@@ -532,6 +535,13 @@ class Client:
             per_model[key] = per_model.get(key, 0) + value
         if self.send_guard is not None:
             self.send_guard.record_usage(self.last_model, usage)
+
+    def _record_cost(self, reply: dict) -> None:
+        # A reply that is rejected later has been billed as well, so this runs before the checks.
+        usage = reply.get("usage")
+        cost = usage.get("cost") if isinstance(usage, dict) else None
+        if type(cost) in (int, float) and 0 <= cost < 1e12:
+            self.billed = (self.billed or 0.0) + cost
 
     @contextmanager
     def _timed(self, model):
@@ -597,7 +607,8 @@ class Client:
         self.requested_model = model
         self.last_usage = None
         _remaining(self.deadline, "before_send")
-        key = os.environ.get("BIZROUTER_API_KEY")
+        # A space or a line break copied along with the key is never part of it.
+        key = (os.environ.get("BIZROUTER_API_KEY") or "").strip()
         if not key:
             raise ProviderError("missing_api_key")
         if len(key) > 4096 or not all(33 <= ord(c) <= 126 for c in key):
@@ -625,7 +636,9 @@ class Client:
         self.stage_stats.setdefault(model, {"status": None, "ms": 0.0, "calls": 0})["calls"] += 1
         token = _ACTIVE_POOL.set(self._pool)
         try:
-            return _exchange("api.bizrouter.ai", path, key, body, self.deadline)
+            reply = _exchange("api.bizrouter.ai", path, key, body, self.deadline)
+            self._record_cost(reply)
+            return reply
         except ProviderError as error:
             if error.retry_after is not None:
                 self._limited_until[scope] = time.monotonic() + error.retry_after
