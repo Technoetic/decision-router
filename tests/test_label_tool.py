@@ -943,6 +943,11 @@ class EditedCopy(Tool):
             ("run again unchanged", [up, fire, words], [up, fire, words], 1, new),
             ("a row on top, words that stand once", [words + " " + up, more], ["반품할래요", words + " " + up, more], 1, {words + " " + up: "반품"}),
             ("a row at the end, the sign keeps its label", [up, words], [up, words, more], 2, {words: "반품"}),
+            ("a sign and a typed ? changed places", ["좋아요" + up, "좋아요?"], ["좋아요?", "좋아요" + up], 1, None),
+            ("a sign in place of a typed ?", ["왔나요?", words], ["왔나요" + up, words], 1, None),
+            ("a typed ? in place of a sign", ["왔나요" + up, words], ["왔나요?", words], 1, None),
+            ("two ? in place of one", ["왜요?", words], ["왜요??", words], 1, None),
+            ("questions that have moved", ["왜요?", "왜요??", words], [words, "왜요??", "왜요?"], 1, {"왜요?": "반품"}),
         ):
             with self.subTest(name):
                 for path in self.at.glob("out.csv*"):
@@ -958,6 +963,27 @@ class EditedCopy(Tool):
                     self.assertEqual((code, (self.at / "out.csv").read_bytes()), (1, old), said)
                 else:
                     self.assertEqual(({r["text"]: r["label"] for r in self.sheet() if r["status"] == "corrected"}, code), (want, 0), said)
+
+    def test_a_typed_question_mark_is_not_taken_for_a_lost_sign(self):
+        """왔나요? stands in a CP949 copy for itself and for 왔나요 with an emoji. Excel also writes cafe for café."""
+        sign = "왔나요\U0001f44d"
+        for name, header, rows, as_excel, want in (
+            ("by its number", ["text"], [["왔나요?"], [sign]], {}, {sign: "반품"}),
+            ("its name was changed", ["id", "text"], [["01", "왔나요?"], ["02", sign]], {"id": "2"}, None),
+            ("é became e", ["text"], [["cafe 예약"], ["caf\u00e9 예약"]], {"text": "cafe 예약"}, None),
+        ):
+            with self.subTest(name):
+                for path in self.at.glob("out.csv*"):
+                    path.unlink()
+
+                def only_the_second(sheet, new={"label": "반품", **as_excel}):
+                    sheet.pop(1)
+                    for column, value in new.items():
+                        sheet[1][sheet[0].index(column)] = value
+                self.start(rows, header)
+                code, said = self.tool("fix", "out.csv", "--file", self.copy_as_excel("mine.csv", only_the_second))
+                found = {r["text"]: r["label"] for r in self.sheet() if r["status"] == "corrected"}
+                self.assertEqual((code, found), (0, want) if want else (1, {}), said)
 
     def test_a_copy_of_the_present_rows_is_taken_after_an_earlier_change(self):
         up, fire = "\U0001f44d", "\U0001f525"
@@ -1216,7 +1242,7 @@ class Screening(Tool):
             self.assertEqual(bulk.screen(text), ("", f"personal data: {kind}"), text)
         for text in ("합계 212 555 " + "0187개 나왔어요", "입금액 123456789" + "012원 확인", "서울 테헤란로 3층 식당", "강남구 학동로 2 시간",
                      "입금 123456" + "7890원을 확인해 주세요", "계좌 잔액 1000000" + "0000원이 맞나요", "합계 212 555 " + "0187개입니다", "강남구 학동로 2 시간이 걸려요",
-                     "서울 강남대로 2 시간에 한 번 버스가 와요"):
+                     "서울 강남대로 2 시간에 한 번 버스가 와요", "강남구 학동로 2 시간입니다", "입금 123456" + "7890원만"):
             self.assertEqual(bulk.screen(text), (text, ""), text)
 
     def test_an_address_is_found_whatever_ending_stands_behind_it(self):

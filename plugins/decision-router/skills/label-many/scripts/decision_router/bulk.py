@@ -104,9 +104,9 @@ _COUNTS = (r"[명분년월위초층평살천억권잔벌쌍팀승패골등종곳
            r"|입(?![니구주])|(?<!\d\d)(?<!\d-\d)[가도]|도(?:[로를였가에C]|까지|씨)|만\s?[\d천여원명개대건장톤달가표인]|(?<!\d\d\d)(?<!\d-\d)(?<!\d-\d\d)만")
 _LAST = (r"\d{1,4}(?:-\d{1,4})?(?!-?\d|[.:~]\d|,\d{3}(?!\d|[-호동층])|\s?[%℃])"
          rf"(?:(?!\w)|(?=[A-Z]동)|(?=[가-힣\u1100-\u11ff\u3130-\u318f])(?!{_COUNTS}))"
-         r"(?!\s(?:층(?!간)|호점|번\s?출구|개월|번째|시간(?:[은이을에도만씩째]|동안|정도|마다|쯤|이나)?(?!\w)|[개명분일점번회년월주배위원대](?!\w)))")
+         r"(?!\s(?:층(?!간)|호점|번\s?출구|개월|번째|시간(?:[은이을에도만씩째]|으로|까지|동안|정도|마다|쯤|이나|입니다|이에요|인데)?(?!\w)|[개명분일점번회년월주배위원대](?!\w)))")
 # "1234567890원을" is a sum. 원래, 원가, 개인 and 명의 are no units.
-_UNIT_ENDS = r"(?:[은을이씩]|에|도|으로|까지|부터|정도|쯤|입니다|이에요|인데|이고|이나|이며)?(?!\w)"
+_UNIT_ENDS = r"(?:[은을이씩에도만]|으로|까지|부터|정도|쯤|밖에|짜리|입니다|이에요|인데|이고|이나|이며)?(?!\w)"
 
 
 def _near(words, number):
@@ -237,6 +237,18 @@ def _spoilt(text):
 
 def _mark(text):
     return hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:24]
+
+
+def _signs(text):
+    """What a CP949 file may hold of a text, in hashes: {(what is left of it there, the text itself, 1 if signs were lost)}.
+
+    A sign that CP949 lacks becomes ?, and Excel writes e for é. So a typed ? may look like a lost sign.
+    """
+    left, whole = _spoilt(text), _mark(_plain(text))
+    if left == _marked(text):
+        return {(_mark(left), whole, 0)}
+    bare = re.sub("[\u0300-\u036f]", "", unicodedata.normalize("NFD", text))
+    return {(_mark(left), whole, 1), (_mark(_spoilt(bare)), whole, 1)}
 
 
 def _places(texts, form=_plain):
@@ -609,8 +621,7 @@ class Answers:
         self.wrote = [self.untouched(), hashlib.sha256(data).hexdigest()]
         texts = [line[self.head["text"]] for line in lines]
         self.orders.append([_order(texts), _order(texts, _spoilt)])
-        # Hashes of the texts that CP949 cannot hold, each with the hash of what is left of it there.
-        signs = {(_mark(_spoilt(text)), _mark(_plain(text))) for text in texts if _spoilt(text) != _plain(text)} - self.signs
+        signs = set().union(*(_signs(text) for text in texts if "?" in _spoilt(text))) - self.signs
         self.signs |= signs
         self._add({"wrote": self.wrote, "rows": self.orders[-1], "signs": sorted(signs)})
         part = self.out.with_name(self.out.name + ".part")
@@ -694,7 +705,7 @@ class Answers:
         """The labels in an edited copy of the output file, or in one with the columns id and label: [(where, name, label, row)].
 
         Excel may have changed the names in a copy (001 to 1), and rows may have moved since. So a row is found by its name and
-        text, else by its text and which time that stands there, and then once more without the signs that CP949 cannot hold.
+        text, else by its text and which time that stands there, each also without the signs that CP949 cannot hold.
         """
         columns, copy, _ = _csv_rows(path)
         text, pairs = self.head["text"], [(self.head["id"], self.head["own"]["label"])]
@@ -712,20 +723,27 @@ class Answers:
         here = like == _order((row[text] for row in sorted(cells, key=lambda row: rows.get(row[name].strip(), -1))), _marked)
         still = all(order and (order[0] == now or here and order[1] != like) for order in self.orders)
         firm = text not in columns or self.head.get("named") or still
-        known = Counter(left for left, _ in self.signs) if None not in self.orders else None
-        ways = ((_plain, _plain, True), (_plain, _plain, False), *([(_marked, _spoilt, True)] if firm else []), (_marked, _spoilt, False))
+        # A text of a CP949 copy may stand for every text, also one that has left the file, of which the same is left there.
+        forms, lossy = {}, set()
+        for left, whole, lost in self.signs.union(*(_signs(line[text]) for line in lines)):
+            forms.setdefault(left, set()).add(whole)
+            lossy.update([left] if lost else [])
+        spoilt = all(_spoilt(row[text]) == _marked(row[text]) for row in cells)
+        ways = ((_plain, _plain, True), (_marked, _spoilt, True), (_plain, _plain, False), (_marked, _spoilt, False))
         for form, kept, by_name in ways if text in columns else ():
-            index, texts = {}, {}  # Of the rows that are not found yet.
+            if form is _marked and not (spoilt and (firm if by_name else None not in self.orders)):
+                continue
+            index = {}  # Of the rows that are not found yet.
             more = Counter(form(cells[i][text]) for i in theirs)
             more.subtract(kept(lines[n][text]) for n in ours)
             for n, (mark, nth) in zip(ours, _places((lines[n][text] for n in ours), kept)):
                 index[(names[n], mark) if by_name else (mark, nth)] = n
-                texts.setdefault(mark, set()).add(_plain(lines[n][text]))
             for i, (mark, nth) in zip(theirs, _places((cells[i][text] for i in theirs), form)):
                 n = index.get((cells[i][name].strip(), mark) if by_name else (mark, nth))
-                # Texts that differ in lost signs only are not guessed, also when one of them has left the file since.
-                if n is not None and (by_name or len(texts[mark]) == 1 and (
-                        form is _plain or more[form(cells[i][text])] <= 0 and (still or known is not None and known[mark] < 2))):
+                left = _mark(_marked(cells[i][text]))
+                alone = len(forms.get(left, ())) < 2
+                if n is not None and (by_name and firm or (alone or not (spoilt and left in lossy) if form is _plain else
+                                                          alone and more[form(cells[i][text])] <= 0)):
                     found[i] = n
             taken = set(found.values())
             ours, theirs = [n for n in ours if n not in taken], [i for i in theirs if i not in found]

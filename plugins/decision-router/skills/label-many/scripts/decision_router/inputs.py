@@ -371,8 +371,9 @@ _BOTH_BEFORE = re.compile(_ACCOUNT + r"\s?[/,&·+]\s?$", re.I)
 _BOTH = re.compile(r"\s?[은는이가]?\s?\(?(?P<one>[A-Za-z0-9][\w.@-]{1,30})\s?[/,]\s?(?P<two>[!-~]{2,64})")
 _CHANGE_BEFORE = re.compile(r"(?:chang|set|updat|switch)\w*\s(?:\w+\s){0,3}$", re.I)
 _VALUE_BEFORE = re.compile(
-    r"(?<![!-~])(?<!never\suse\s)(?<!not\suse\s)(?<!n['’]t\suse\s)(?P<value>[!-~]{4,64})"
+    r"(?<![!-~])(?P<value>[!-~]{4,64})"
     r"(?:\s?[가이은는]\s(?:\S{1,8}\s)?|\s(?:is|was|as)\s(?:my|our|the|your)\s(?:[\w-]+\s){0,2})$", re.I)
+_NOT_AS = re.compile(r"(?:never|not|n['’]t)\suse\s[!-~]{4,64}\sas\s(?:my|our|the|your)\s(?:[\w-]+\s){0,2}$", re.I)
 # "rainbow7 비번입니다", "1234를 비밀번호로 쓰고 있어요"
 _VALUE_BARE = re.compile(r"(?<![!-~])(?P<value>[!-~]{4,64})\s$")
 _VALUE_USED = re.compile(r"(?<![!-~])(?P<value>[!-~]{4,64})\s?[을를]\s$")
@@ -436,7 +437,7 @@ def _password_given(before: str, behind: str, word: str) -> bool:
     both = _BOTH_BEFORE.search(before) and _BOTH.match(behind)
     if both and not _everyday(both["one"]) and not _everyday(both["two"]):             # "아이디/비번 admin/admin"
         return True
-    found = not example and ((_COPULA.match(behind) or _END.match(behind)) and _VALUE_BEFORE.search(before)
+    found = not example and ((_COPULA.match(behind) or _END.match(behind)) and not _NOT_AS.search(before) and _VALUE_BEFORE.search(before)
                              or _COPULA.match(behind) and _VALUE_BARE.search(before) or _USED.match(behind) and _VALUE_USED.search(before))
     if found and _strong(found["value"], "", True):                                    # "qwer1234가 비밀번호예요"
         return True
