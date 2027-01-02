@@ -34,7 +34,8 @@ Do not read the whole file of texts, and do not label the rows yourself. Your pa
    }
    ```
 
-3. **Check.** `check` sends nothing. It reports how many texts there are, which rows stay here and why, and a rough cost.
+3. **Check.** `check` sends nothing. It reports how many texts there are, which rows stay here and why, and a rough cost. When the
+   person has already agreed to sending this file (step 4), run steps 3 and 5 in one command: `… check … && … run … --limit 20`.
 4. **Get permission.** The texts go to BizRouter (api.bizrouter.ai), an outside service that passes them to the company that runs the model.
    If the person has not already agreed to that for this file, tell them the number of texts, where they go and the rough cost, and ask.
    Without a yes, do not use `--send`.
