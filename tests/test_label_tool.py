@@ -209,6 +209,16 @@ class Stopping(Tool):
         self.assertIn(f"{bulk.FALLBACK} 12", said)
         self.assertLess(sum(json.loads(b)["model"] == bulk.MODEL for b in self.service.bodies), 12)
 
+    def test_without_a_connection_the_run_ends_soon(self):
+        self.many()
+        self.service.rule = lambda *a: providers.ProviderError("transport", "before_send")
+        with mock.patch.object(bulk, "PAUSE", 0):
+            code, said = self.run_all("--workers", "4")
+        self.assertEqual(code, 2)
+        self.assertLessEqual(len(self.service.bodies), bulk.SILENT_AT_ONCE + 4)
+        self.assertIn("did not answer 15 calls in a row (transport). Check the connection", said)
+        self.assertLessEqual({r["status"] for r in self.sheet()}, {"waiting", "failed: transport"})
+
     def test_a_row_that_fails_is_named_and_asked_again_next_time(self):
         self.items([["1", "배송 언제 와요"], ["2", "반품할래요"]])
         self.service.rule = lambda text, n, model: providers.ProviderError("malformed_response", "after_send") if "반품" in text else None
@@ -230,9 +240,11 @@ class Stopping(Tool):
 
     def test_limit_asks_the_first_rows_only(self):
         self.many()
-        self.assertEqual(self.run_all("--limit", "7")[0], 2)
+        self.assertEqual(self.run_all("--limit", "7")[0], 0)  # It did what it was told.
         self.assertEqual(len(self.service.bodies), 7)
         self.assertEqual([r["status"] for r in self.sheet()][:8], ["ok"] * 7 + ["waiting"])
+        self.service.rule = lambda *a: providers.ProviderError("payment_required", "after_send")
+        self.assertEqual(self.run_all("--limit", "7")[0], 2)
 
     def test_a_first_try_is_shown_row_by_row_and_a_long_run_shows_the_least_sure(self):
         self.many()
@@ -297,6 +309,19 @@ class Files(Tool):
         self.assertEqual(self.tool("fix", "out.csv", "--file", "fixes.csv")[0], 0)
         self.assertEqual(self.sheet()[1]["label"], "배송")
 
+    def test_a_file_that_cannot_be_written_is_named_and_the_answers_stay(self):
+        self.items([["1", "배송 언제 와요"]])
+        code, said = self.run_all(out="no-such-folder/out.csv")
+        self.assertEqual((code, self.service.bodies), (1, []))
+        self.assertIn("Nothing was sent. Cannot write", said)
+        with mock.patch.object(bulk.os, "replace", side_effect=PermissionError(13, "in use")):
+            code, said = self.run_all()
+        self.assertEqual((code, len(self.service.bodies)), (2, 1))
+        self.assertIn("Is it open in another program?", said)
+        self.assertNotIn("Nothing was sent", said)
+        self.assertEqual(self.run_all()[0], 0)
+        self.assertEqual((len(self.service.bodies), self.sheet()[0]["label"]), (1, "배송"))
+
     def test_the_answers_file_holds_no_text(self):
         self.items([["1", "배송 언제 와요"]])
         self.run_all()
@@ -307,7 +332,8 @@ class Files(Tool):
         (self.at / "b.jsonl").write_text('{"번호": 7, "내용": "배송 언제 와요"}\n{"번호": 8, "내용": "반품할래요", "n": 1}\n', encoding="utf-8")
         (self.at / "c.tsv").write_bytes("번호\t내용\n7\t배송 언제 와요\n8\t반품할래요\n".encode("cp949"))
         (self.at / "d.csv").write_bytes('이름,리뷰\n"가,나","배송 언제\n와요"\n다,반품할래요\n'.encode("cp949"))
-        for name, ids in (("a.txt", ["1", "2"]), ("b.jsonl", ["7", "8"]), ("c.tsv", ["7", "8"]), ("d.csv", ["1", "2"])):
+        (self.at / "e.jsonl").write_text('{"q": "배송 언제 와요"}\n{"q": "반품할래요"}\n', encoding="utf-8")
+        for name, ids in (("a.txt", ["1", "2"]), ("b.jsonl", ["7", "8"]), ("c.tsv", ["7", "8"]), ("d.csv", ["1", "2"]), ("e.jsonl", ["1", "2"])):
             with self.subTest(name):
                 code, said = self.run_all(items=name, out=name[0] + "-out.csv")
                 self.assertEqual(code, 0, said)
@@ -322,8 +348,10 @@ class Files(Tool):
         (self.at / "d.csv").write_text("id,text\n", encoding="utf-8")
         (self.at / "e.csv").write_text("x,y\n1,a\n", encoding="utf-8")
         (self.at / "f.jsonl").write_text("[1]\n", encoding="utf-8")
+        (self.at / "g.csv").write_text("배송 언제 와요\n반품할래요\n", encoding="utf-8")
         for name, words in (("a.xlsx", "Save the sheet as CSV"), ("b.csv", "row 2 has 3 cells"), ("c.csv", "a name of its own"),
                             ("d.csv", "no rows below"), ("e.csv", "Which column holds the text"), ("f.jsonl", "line 1 is not a JSON object"),
+                            ("g.csv", "Add a first line `text`"),
                             ("none.csv", "Cannot read")):
             with self.subTest(name):
                 code, said = self.tool("check", name, "--job", "job.json")

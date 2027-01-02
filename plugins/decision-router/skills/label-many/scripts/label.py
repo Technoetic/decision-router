@@ -116,6 +116,7 @@ def run(args):
     answers.start(job, table)
     report = None
     if now:
+        args.asked = True
         report = bulk.ask_all(job, now, answers, workers=args.workers, max_won=args.max_cost,
                               progress=lambda done: print(f"  {done:,} of {len(now):,}", file=sys.stderr, flush=True))
     answers.write(table, args.sure)
@@ -152,7 +153,9 @@ def run(args):
         if report.stopped:
             print("stopped early: " + report.stopped)
     print(f"written: {args.out}")
-    return UNFINISHED if state["waiting"] or state["failed"] else DONE
+    # Rows left out on purpose by --limit are no reason for a failure code.
+    planned = args.limit and not (report and (report.stopped or report.failures))
+    return DONE if planned or not (state["waiting"] or state["failed"]) else UNFINISHED
 
 
 def unsure(args):
@@ -242,8 +245,9 @@ def main(argv=None):
     try:
         return {"check": check, "run": run, "unsure": unsure, "fix": fix}[args.command](args)
     except bulk.JobError as error:
-        print(f"Nothing was sent. {error}" if args.command in ("check", "run") else str(error), file=sys.stderr)
-        return WRONG
+        asked = getattr(args, "asked", False)
+        print(f"Nothing was sent. {error}" if args.command in ("check", "run") and not asked else str(error), file=sys.stderr)
+        return UNFINISHED if asked else WRONG
 
 
 if __name__ == "__main__":

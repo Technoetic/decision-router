@@ -37,6 +37,8 @@ MAX_WAIT = 60
 # Calls to the chosen model that fail in a row before the rest of the run goes to the other one: soon when it
 # never answered, later when it did.
 GIVE_UP_AT_ONCE, GIVE_UP_LATER = 5, 30
+# Calls in a row that no model answered before the run ends, again soon when nothing was ever answered.
+SILENT_AT_ONCE, SILENT_LATER = 15, 90
 # Won per million of the rough tokens counted below, fitted to the cost field of real replies on 2027-01-02.
 # For the figure of `check` only: a run adds up what the service itself reports.
 WON_PER_MILLION = {providers.PPLX: 28.0, providers.WIZ: 47.0, providers.JEV: 140.0, providers.GEMINI: 150.0}
@@ -213,7 +215,8 @@ def _column(columns, wanted, usual, what, option):
         if name in lower:
             return lower[name]
     if what == "text" and len(columns) == 1:
-        return columns[0]
+        raise JobError(f"The first line must hold the column name, but it says: {columns[0][:60]}. Add a first line `text`, "
+                       f"or name the column with {option} if that is its name.")
     if what == "text":
         raise JobError(f"Which column holds the text? Name it with {option}. Columns: {', '.join(columns)}.")
     return None
@@ -258,6 +261,8 @@ def load_rows(path, *, text_column=None, id_column=None, mask=False):
             cells.append({k: v if isinstance(v, str) else json.dumps(v, ensure_ascii=False) for k, v in item.items()})
             columns += [k for k in item if k not in columns]
         cells = [{c: item.get(c, "") for c in columns} for item in cells]
+        if len(columns) == 1:
+            text_column = text_column or columns[0]
     elif kind in (".txt", ".md", ".log", ""):
         columns = ["text"]
         cells = [{"text": line.rstrip("\r")} for line in text.split("\n") if line.strip()]
@@ -335,6 +340,11 @@ class Answers:
         if not self.head and self.out.exists():
             raise JobError(f"{self.out.name} exists and was not written by this program. Use another --out.")
         self.untouched()
+        if self.out.exists():
+            try:
+                open(self.out, "ab").close()
+            except OSError:
+                raise JobError(f"{self.out.name} cannot be written. If it is open in another program, close it there first.") from None
 
     def start(self, job, table):
         if not self.head:
@@ -348,8 +358,11 @@ class Answers:
             raise JobError(f"{self.out.name} was changed after it was written. Use another --out so that nothing is lost.")
 
     def _add(self, item):
-        with self._lock, open(self.path, "a", encoding="utf-8", newline="\n") as file:
-            file.write(json.dumps(item, ensure_ascii=False) + "\n")
+        try:
+            with self._lock, open(self.path, "a", encoding="utf-8", newline="\n") as file:
+                file.write(json.dumps(item, ensure_ascii=False) + "\n")
+        except OSError as error:
+            raise JobError(f"Cannot write {self.path}: {error.strerror or 'no access'}.") from None
 
     def keep(self, key, answer):
         self.by_text[key] = answer
@@ -476,7 +489,7 @@ def ask_all(job, texts, answers, *, workers=WORKERS, max_won=None, progress=None
     """Ask about every (key, text) pair once. Each answer goes to `answers` at once. Returns a Report."""
     report, lock, halt = Report(), threading.Lock(), threading.Event()
     waiting = iter(texts)
-    state = {"model": job.model, "pause": 0.0, "row": 0, "done": 0}
+    state = {"model": job.model, "pause": 0.0, "row": 0, "silent": 0, "done": 0}
     request = job.request()
     started = time.monotonic()
 
@@ -512,6 +525,7 @@ def ask_all(job, texts, answers, *, workers=WORKERS, max_won=None, progress=None
             answer, error = call(link, model, text)
             if answer is not None:
                 with lock:
+                    state["silent"] = 0
                     if model == job.model:
                         state["row"] = 0
                     report.models[model] += 1
@@ -522,6 +536,14 @@ def ask_all(job, texts, answers, *, workers=WORKERS, max_won=None, progress=None
             if error.code in ("sensitive_input", "invalid_input"):
                 return None, error
             with lock:
+                if error.code != "rate_limit":
+                    state["silent"] += 1
+                    if state["silent"] >= (SILENT_LATER if report.models else SILENT_AT_ONCE):
+                        report.stopped = report.stopped or (
+                            f"BizRouter did not answer {state['silent']} calls in a row ({error.code}). Check the connection - some "
+                            "programs start commands without network access - and run the same command again.")
+                        halt.set()
+                        return None, None
                 if model == job.model:
                     state["row"] += 1
                     if state["row"] >= (GIVE_UP_LATER if report.models[job.model] else GIVE_UP_AT_ONCE):
@@ -562,6 +584,8 @@ def ask_all(job, texts, answers, *, workers=WORKERS, max_won=None, progress=None
                     state["done"] += 1
                     if progress is not None and state["done"] % 200 == 0:
                         progress(state["done"])
+        except JobError as error:
+            stop(str(error))
         except Exception as error:  # A fault of this program must not look like a finished run.
             stop(f"Internal error ({type(error).__name__}).")
         finally:
