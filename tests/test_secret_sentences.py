@@ -85,11 +85,13 @@ TALKS = (
     # words about the state of a password that end like a name or another common password
     "Password: expired", "password: encrypted", "password: unchanged", "My password is blocked", "password is useless", "the password is missing",
     "password is randomly generated", "the password is ridiculously long", "my password was compromised", "password is visible on the screen",
+    "my password is complicated", "the password is deactivated", "Password is autofilled",
     # a remark in brackets
     "비밀번호(8~16)를 입력하세요", "비밀번호(4자리)가 뭔가요", "비밀번호(영문+숫자)를 넣어도 안 돼요", "비밀번호(SHA256)로 저장하나요",
-    "password (min. 8) is too short",
+    "password (min. 8) is too short", "비밀번호( 8~16 )를 넣으세요", "Wi-Fi 비밀번호(WPA2)를 어떻게 바꾸나요", "비밀번호(최대20자)가 너무 짧아요",
     # "로" and "에" behind the word
     "비밀번호로 로그인했어요", "비밀번호에 8자 넣었어요", "인증번호로 3번 시도했어요", "OTP로 1000만원까지 이체돼요", "인증번호에 30초 걸려요",
+    "비밀번호에는 대문자가 들어가야 하나요", "비밀번호에는 8자 이상 필요해요", "비밀번호만 3번 틀렸어요", "비밀번호란에 아무것도 안 써져요", "비밀번호로는 2026년부터 못 들어가요",
 )
 
 GIVES = (
@@ -139,7 +141,9 @@ GIVES = (
     "I changed my password to firefly",
     # in brackets, and behind "로" or "에"
     "비밀번호(12|34)로 로그인이 안 돼요", "비번(tiger|99)으로 들어가세요", "my PIN (77|19) was rejected", "비밀번호로 tiger|99를 썼어요",
-    "비밀번호에 tiger|99를 넣었어요", "인증번호로 71|9204가 왔는데 안 돼요",
+    "비밀번호에 tiger|99를 넣었어요", "인증번호로 71|9204가 왔는데 안 돼요", "비번(우리집10|04)로 안 돼요", "비번( tiger|99 )이 안 먹어요",
+    "비밀번호에는 tiger|99를 넣었어요", "비번으로는 12|34", "비번에다 tiger|99 넣었어요", "비밀번호만 tiger|99로 바꿨어요", "비밀번호란에 tiger|99를 넣었어요",
+    "인증번호로는 71|9204",
     "cvc 1|23", "CVC: 1|23", "카드 CVC는 1|23이에요", "cvv is 1|23", "카드 뒷면 보안 코드는 1|23입니다",
 )
 
