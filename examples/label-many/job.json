@@ -1,0 +1,9 @@
+{
+  "question": "What does this message from a shop customer ask for?",
+  "labels": {
+    "배송": "Where the parcel is, late or missing delivery",
+    "반품·교환": "Sending an item back, or changing it for another size or colour",
+    "칭찬": "Praise without a request",
+    "기타": "Anything else"
+  }
+}
