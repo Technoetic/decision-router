@@ -194,29 +194,324 @@ _SELECTED_KEYWORDS = re.compile(r"(?<![A-Za-z0-9/])(?:passwd|pwd)\s*[:=]|(?:비�
 _URI_CREDENTIALS = re.compile(r"(?<!http)(?<!https)://[^\s:/@]{0,256}:[^\s:/@]{1,256}@", re.I)
 
 
-# A word that announces a secret together with a value behind it: "비밀번호는 Abc123! 입니다", "암호: 무지개",
-# "PW: x", "my password is hunter2". After ":" or "=" anything counts as the value. After a particle, "is" or a
-# space it must look like one: four or more characters with a digit, a symbol or, in a Korean sentence, Latin
-# letters. So "비밀번호를 바꾸고 싶어요", "비밀번호 10자리" and "password reset" are only mentions.
-_SECRET_WORD = (r"(?:비밀\s?번호|비번|패스워드|암호|핀\s?번호|인증\s?키|(?:api|액세스|access|시크릿|secret)[ _-]?(?:키|토큰)"
-                r"|(?<![A-Za-z0-9/])(?:password|passwd|passcode|pass\s?phrase|pwd|pw|pin|(?:api|access|secret)[ _-]?(?:key|token))"
-                r"(?![A-Za-z0-9]))")
-_COUNTED = r"\d+\s?(?:자|번|회|개|일|분|초|시|년|월|글자|단계|차|명|건|원|%|characters?|digits?|days?|times?)"
-_SECRET_VALUE = re.compile(
-    _SECRET_WORD + r"(?:\s?(?:는|은|가|이|를|을|로|으로))?\s*(?:[:=]\s*\S"
-    r"|(?:\s(?:is|was)\s+|\s+|(?<=[는은가이를을로]))(?!" + _COUNTED + r")"
-    r"(?=\S{0,60}[0-9!@#$%^&*])(?=\S{4})[!-~]{3})"
-    r"|" + _SECRET_WORD + r"(?:는|은)\s+(?=[!-~]{4})(?=\S{0,40}[A-Za-z])[!-~]{4,64}\s?(?:입니다|이에요|예요|이야|야|임)"
-    # A one-time code: the digits stand close behind the word.
-    r"|(?:인증\s?(?:번호|코드)|확인\s?코드|일회용\s?(?:번호|비밀번호)|\botp\b|(?:verification|security|one[- ]time|login)\s+code)"
-    r"[^0-9\n]{0,8}(?<![0-9])[0-9](?:[ -]?[0-9]){3,7}(?![0-9])",
+# Passwords, keys and codes that are given, not only mentioned. What stands next to the word decides: "비밀번호는 무지개떡입니다",
+# "my pw is sunshine" and "482913 인증번호입니다" give one, "비밀번호는 필수입니다", "the password is wrong" and "인증번호를 3번
+# 보냈는데" do not. docs/hook-details.md lists the forms. tests/test_secret_sentences.py has sentences of both sorts.
+# "암호화폐", "passwords", "/etc/passwd" and "your zip code" are other words.
+_ANNOUNCED = re.compile(
+    r"(?P<code>인증\s?번호|(?:인증|확인|보안)\s?코드|일회용\s?(?:비밀\s?)?번호|(?<![a-z])otp(?![a-z])"
+    r"|(?:verification|security|one[- ]time|log-?in|auth(?:entication)?|confirmation|access|sms|[2m]fa|two[- ]factor)\s(?:pass)?code"
+    r"(?![a-z])"
+    r"|your\s(?:(?!area|booking|coupon|discount|error|order|post|promo|tracking|zip)\w{1,20}\s)?code(?=\sis\s|:))"
+    r"|(?P<card>(?<![a-z])cv[cv]2?(?![a-z]))"
+    r"|(?P<key>인증\s?키|(?:api|액세스|access|시크릿|secret)[ _-]?(?:키|토큰|key|token)(?![a-z])|secret(?=['\"]?\s?[:=])"
+    r"|토큰|(?<![a-z])(?:token|(?-i:[Pp]ass)(?=\s?[:=]))(?![a-z]))"
+    r"|(?P<password>비밀\s?번호|비번|패스워드|패스코드|암호(?![화학문명])|핀\s?번호|(?<=my\s)pass(?=\sis\s)"
+    r"|(?<!(?<!id)(?<!디)/)(?:password|passwd|pass\s?code|pass\s?phrase|(?<![a-z0-9])(?:pwd|pw|pin(?:\s?(?:번호|code|number))?))"
+    r"(?![a-z0-9]))"
+    r"|(?P<login>아이디|계정|로그인|접속|(?<![a-z0-9])(?:id|login|account|credentials|user(?:\s?name)?)(?![a-z0-9]))",
     re.I,
 )
+# What may follow a value: "1234입니다", "qwer1234라고", "hunter2.", "sunshine으로 바꿨어요". "안보이고" and "안보였어요" are verbs.
+_QUOTE = "'\"“”‘’`"
+_IS = (r"[" + _QUOTE + r")\]]{0,2}\s?(?:번\s?)?(?:입니다|이?[에예]요|이었[어습]|인데|이라[고는서]|이래요?"
+       r"|(?<![보쓰쌓높줄속섞꼬먹붙직빡되])(?:이고|이며|이거든|였[어습]))")
+_COPULA = re.compile(_IS + r"|[" + _QUOTE + r")\]]{0,2}\s?(?:(?:이야|야|임|이다)(?![가-힣])|라고|래요?|이[죠지]|맞[나죠아습])")
+_END = re.compile(r"[" + _QUOTE + r")\]]{0,2}\s*(?:[.,!;)\]~]|$|\n|(?:and|but)\b)", re.I)
+_CHANGED = re.compile(r"[" + _QUOTE + r"]?\s?(?:으로|로)\s?(?:(?:다시|새로|임시로)\s)?"
+                      r"(?:바꾸|바꿔|바꿨|변경|재?설정|초기화|지정|정했|정해|했|해\s?[놨두뒀]|리셋|등록)")
+# What makes it something else: an amount, a place, an example, a year, the name of something.
+_COUNTER = r"(?:글?자|번|회|개|가지|종|일|주간|달|년|월|시간?|분|초|단계|차|명|건|[억천만]|원|인[당분용]|위|배|줄|대|점|층|장|쪽|호|살|세|%)"
+_COUNTED = re.compile(
+    r"[-+~]?\d*" + _COUNTER + r"(?!요)"
+    r"|\s" + _COUNTER + r"(?:리|째|간|[은는이가을를로에의도만씩]|으로|이상|이하|까지|부터|정도|쯤){0,2}(?![가-힣])"
+    r"|[-+~]?\d*[- ]?(?:bits?|bytes?|steps?|char\w*|digits?|letters?|words?|days?|weeks?|months?|years?|hours?|min\w*|sec\w*|ms|times?"
+    r"|tries|attempts?|users?|factors?|million|billion|percent|th|[kmg]b?|px)(?![a-z])", re.I)
+_ELSEWHERE = re.compile(
+    r"[" + _QUOTE + r"]?\s?(?:에[서게는도만]|에(?!요)|까지|부터|의(?![가-힣])|계정|아이디|님|버전|오류|에러|errors?\b|같은|처럼|쓰지|말고)", re.I)
+_EXAMPLE = re.compile(r"(?:최악의|가장\s\S{1,6}\s|흔한|흔히|worst|(?:most|very)\s(?:common|used|popular))[^.!?\n]{0,30}$", re.I)
+_YEAR = re.compile(r"(?:19|20)\d\d")
+_THING = re.compile(
+    r"(?:sha|md|aes|aria|seed|rsa|3?des|utf|iso|rfc|cve|ipv|http|tls|ssl|base|oauth|x|[ebt]rc)[-_. ]?\d[\d.]*(?![a-z0-9])"
+    r"|(?:gpt|win(?:dows)?|ios|iphone|galaxy|android|chrome|python|java|php|web|usb|lte|top|step|level|lv|v|ver|version)"
+    r"[-_. ]?\d{1,3}(?:\.\d+)*(?![a-z0-9])"
+    r"|[123](?:fa|password|st|nd|rd|d)(?![a-z0-9])|log4j|i18n|a11y|k8s|mp[34]|a-z"
+    r"|\$\d|@[a-z]|https?:|www\.|[\w.+-]+@[\w-]+\.|\w+=|[a-z_]+\("
+    r"|\d{2,4}[-./]\d{1,2}[-./]\d{1,4}|\d{1,2}:\d\d|0\d{1,2}-\d{3,4}-\d{4}|1\d{3}-\d{4}(?!\d)"
+    r"|v?\d+(?:[./]\d+)+|\d{1,3}(?:,\d{3})+|\d+~\d+", re.I)
+# What stands behind ":" or "=" when the value is left out, hidden or read from somewhere else.
+_PLACEHOLDER = re.compile(
+    r"[*•●._-]+(?![A-Za-z0-9])|x{3,}(?![a-z0-9])|<[^>\n]*>|\$[{(]|\$[A-Z_]{2,}(?![a-z0-9])|\{\{|%[sd(]|!vault|\[[a-z ]+\]|\d{4}-\d\d-\d\d"
+    r"|(?:self|this|args|opts|options|params|props|config|settings|process|os|env|req|request|data|form|user|credentials?)\.\w"
+    r"|[a-z_][a-z_.]*[(\[](?![가-힣])|your[-_]|(?:\w*_)?(?:password|passwd|pass|pwd|pw|secret|token|key)(?![\w!@#$%^&*-])", re.I)
+# An everyday word in the place of a value only tells something about it. Any other word there is the value.
+_EVERYDAY = frozenset((
+    "a about above access accurate adequate admins again all alphanumeric alright always an ancient and android annoying any api "
+    "app appropriate arbitrary archaic are argon2id as ask at automatic available average away awesome awful awkward back backwards "
+    "bad bare basic bcrypt because before behind below better beyond blah blank bool boring both bottom box broken bug buggy but "
+    "button by can can't cannot case change cheap check childish chosen chrome clear clever close clumsy common complex "
+    "confidential consistent constant contact continue convenient cool correct crap crazy critical cryptic cumbersome current "
+    "custom cute dead decent deep default different difficult digital dirty do does doesn't don't done down due dull dumb duplicate "
+    "during dynamic e-mail easy either else elsewhere email empty english enough enter entire equal error errors essential ever "
+    "every everything everywhere exact example excellent expires external extra faceid fail failure fair fake false familiar far "
+    "fast faulty few field fields find fine first flaky foolish for foreign forever forgot forgotten form format fragile free "
+    "frequent fresh friendly from full fun funny further general generic genuine get getting given global gone good google great "
+    "greek had half hard has hash have help here hidden hint historic history hopeless horrible how huge human id idiotic if "
+    "illegal important impractical in inadequate inconsistent inconvenient incorrect independent individual initial inline input "
+    "insane insecure inside instant instead int intact internal into invalid ios ipad iphone irrelevant is isn't issue issues it "
+    "it's joke junk just kept key kinda known korean lame large last late later ldap left legacy legal length lengthy less like "
+    "likely list literal local log login long longer longish lost lousy low lower lowercase made mail manager mandatory manual many "
+    "masked max maximum maybe meant medium memorable messy mild min mine minimal minimum minor missing mixed mobile more most much "
+    "must my n/a naive name narrow nasty natural near neat necessary never new next nice nil no none nonsense normal not nothing "
+    "now nowhere null numeric numerical obscure obsolete obvious odd of off offline often ok okay old on once one online only open "
+    "optional or ordinary original other otp our out over overall overdue overkill own page partial particular passkey past "
+    "pathetic pc perfect perhaps permanent personal phone pin plain please policy poor popular possible practical precise pretty "
+    "previous primary private problem problems proceed prone proper protected public qr question quick quiet quite random rare "
+    "rather raw read-only ready real reasonable recent recovery redundant refer regular remote request required reset right rigid "
+    "risky robust rough rubbish rude rule rules sad safe safer same scary screen scrypt secret secure see seen send sent separate "
+    "set severe shared short shorter should shown sick sign silent silly similar simple simpler since single six-digit sloppy slow "
+    "small smart smooth sms so solid some someone something sometimes soon sorry spare special specific sso stale standard static "
+    "sticky still stolen str strange strict string strong stronger stuck stupid subtle such sufficient sure taken tbd temporary "
+    "terrible text than that the their them then there these they this those through tight tiny to today todo together token "
+    "tomorrow tonight too top touchid tough traditional transparent trash tricky trivial troublesome true twice type typical ugly "
+    "unclear uncommon undefined under unique universal unknown unlock unnecessary unsafe until unusual up update upper uppercase "
+    "upset urgent url us use user username vague valid very viable virtual visit vital was weak weaker web weird what whatever when "
+    "where which white who why wide wild will windows with withheld within without worse worst written wrong yes yesterday yet you "
+    "your yours zero "
+    "가능 가짜 각각 각자 간단 갱신 거기 걱정 결과 고민 고정 골치 공란 공백 과거 관건 구식 권장 그대로 금지 기념일 기밀 기억 까먹음 나중 난리 내일 누구 다음 덕분 도난 도움 "
+    "동일 둘다 등록 똑같 랜덤 로그인 마찬가지 만료 매번 모두 모레 모양 무관 무료 무작위 문의 미발급 미사용 미설정 미입력 미정 발급 발송 변경 별도 별로 별표 보안 복구 복잡 분실 "
+    "불가 불편 비공개 빈칸 사번 사실 사용 삭제 상동 새로 생년월일 생략 생일 선택 설정 성공 수동 숙제 숨김 스트레스 실패 아래 아직 안내 안전 암기 약점 어디 어제 언제 얼마 엉망 "
+    "여기 열쇠 옛말 오늘 완료 요청 원인 위험 유일 유출 의무 이메일 이유 일치 입력 있음 잊어버림 잊음 자동 잠금 잠김 재발급 재설정 저기 저장 전부 정답 정상 제각각 제외 제한 "
+    "중요 지문 진짜 질문 찾기 처음 초기화 최고 최소 최악 추가 취약 틀림 표시 필수 필요 하나 학번 함정 해제 해킹 핵심 확인 힌트 "
+).split())
+_EVERYDAY_END = tuple((
+    "값 개인 거 거리 건 것 게 공개 공용 공유 공통 규정 규칙 글자 기본 기호 까지 대상 때 마다 마지막 메일 몇 무엇 문자 문제 뭐 방식 버그 번호 본인 부터 불일치 비밀 뿐 사항 "
+    "숫자 실수 아니 에게 에러 에서 영문 영어 오류 오타 왜 요일 용 으로 이름 이상 이하 임시 자리 적 전화 정보 정책 제도 조합 주소 중 착각 초기 한글 한테 형식 회사 "
+).split())
+_EVERYDAY_SHAPE = re.compile(
+    r"[a-z]{3,}(?:ed|able|ible|less|ful|ive|ous|ly)|[a-z]{4,}ing|[가-힣\s]*(?:[어아해돼네까나래세]요|니다|는데|[어아]서|[음됨함림])"
+    r"|[*._-]+|x{3,}", re.I)
+_VALUE = re.compile(
+    r"[(\[<]?(?:[" + _QUOTE + r"](?P<quoted>[^" + _QUOTE + r"\s][^" + _QUOTE + r"\n]{1,40})[" + _QUOTE + r"]"
+    r"|(?P<plain>[가-힣]{0,10}[A-Za-z0-9!@#$%^*~_][!-~]{0,63}))")
+
+
+def _everyday(value: str) -> bool:
+    words = value.casefold().split()
+    return not words or words[0] in _EVERYDAY or value.endswith(_EVERYDAY_END) or _EVERYDAY_SHAPE.fullmatch(value) is not None
+
+
+def _value(text: str) -> tuple:
+    """The value at the start of the text, what follows it, and whether it stands in quotation marks."""
+    found = _VALUE.match(text)
+    if not found:
+        return "", "", False
+    if found["quoted"]:
+        return found["quoted"], text[found.end():], True
+    value = found["plain"].rstrip(".,;:!?)]}>/" + _QUOTE)
+    return value, text[found.start("plain") + len(value):], False
+
+
+def _strong(value: str, after: str, stated=False) -> bool:
+    """Letters with digits or signs, or four and more digits. `stated`: "입니다" or "로 바꿨어요" follows."""
+    if len(value) < 4 or _THING.match(value) or _ELSEWHERE.match(after):
+        return False
+    amount = re.fullmatch(r"\d+(?:[-~]\d+)?([a-z]*)", value, re.I)
+    if amount and _COUNTED.match(amount[1] + after) and not _COPULA.match(after):
+        return False
+    number = re.fullmatch(r"([가-힣]*)(\d+)", value)
+    if number:
+        return (3 if number[1] else 4) <= len(number[2]) <= 12 and (stated or not _YEAR.fullmatch(number[2]))
+    return bool(re.search(r"\d|[!-~][!@#$%^&*][A-Za-z0-9]", value))
+
+
+_BRACKET = r"\s?(?:\([^()\n]{0,20}\)\s?)?"
+_SIGN = re.compile(r"['\"]?" + _BRACKET + r"값?(?:[은는이가]|is|was)?\s?(?:(?:다음과|아래와)\s?같[가-힣]{1,4}\s?)?[:=]{1,2}>?[^\S\n]*", re.I)
+_NEAR = re.compile(
+    r"(?:['’]s(?=\s)|['\"])?" + _BRACKET + r"값?(?P<particle>[은는이가도를을])?\s?"
+    r"(?:(?:for|of|to|on|in|i|we|that)\s[^\n.?!]{1,30}?\s(?=is\s|was\s))?"
+    r"(?P<link>→|[-=]>|>{1,2}|-(?=\s)|\)|(?:(?:(?:is|was|has\sbeen)\s)?(?:re)?(?:set|changed)\sto|is|was|to)(?=\s))?\s*"
+    r"(?:(?:그냥|이제|지금은?|현재|임시로|(?:영문|영어|숫자|[대소]문자)(?:으로|로)|just|still|now|currently)\s)?", re.I)
+# "무지개떡입니다", "무지개야". "달라야" and "안보임" are verbs.
+_NAMED = re.compile(
+    r"[" + _QUOTE + r"]?(?P<name>[가-힣]{2,12}?)(?=" + _IS
+    + r"|[" + _QUOTE + r"]?(?:(?<![어아여라러려워와봐꿔둬줘춰켜져쳐써해돼가내])이?야(?=\s*(?:[.!?,~)]|$|\n))|(?<![보쓰쌓높줄속섞꼬먹붙직빡])임(?![가-힣])))")
+_ACCOUNT = r"(?:아이디|계정|(?<![a-z0-9])(?:id|user(?:\s?name)?|login|account))"
+_ACCOUNT_BEFORE = re.compile(
+    _ACCOUNT + r"\s?[은는이가]?\s?[:=]?\s?['\"]?(?P<name>[A-Za-z0-9][\w.@-]{1,30})['\"]?\s?(?:[,/·;|]|이고|이며|and|이랑|하고)?\s{0,3}$", re.I)
+_BOTH_BEFORE = re.compile(_ACCOUNT + r"\s?[/,&·+]\s?$", re.I)
+_BOTH = re.compile(r"\s?[은는이가]?\s?\(?(?P<one>[A-Za-z0-9][\w.@-]{1,30})\s?[/,]\s?(?P<two>[!-~]{2,64})")
+_CHANGE_BEFORE = re.compile(r"(?:chang|set|updat|switch)\w*\s(?:\w+\s){0,3}$", re.I)
+_VALUE_BEFORE = re.compile(
+    r"(?<![!-~])(?P<value>[!-~]{4,64})(?:\s?[가이은는]\s(?:\S{1,8}\s)?|\sis\s(?:my|our|the|your)\s(?:\w+\s){0,2})$", re.I)
+_VALUE_LATER = re.compile(r"(?P<gap>[^\n.?!]{1,20}?\s)(?=[!-~]{4})")
+_OTHER_NUMBER = re.compile(r"(?:[은는이가번]|번호|코드|계정|아이디|오류|에러|주문|회원|담당)\s$")
+_TWO_DIGITS = re.compile(r"\s?[앞뒤]\s?(?:두|네|[24])\s?자리(?:\s?숫자)?[은는이가]?\s?[:=]?\s?\d{2,4}(?!\d)")
+
+
+def _given_behind_sign(rest: str) -> bool:
+    """Behind ":" or "=" every value counts, also "무지개" and "abc"."""
+    if rest.startswith("\n"):
+        value, after, _ = _value(rest.lstrip())
+        return _strong(value, after, True)
+    if _PLACEHOLDER.match(rest.lstrip("'\"")):
+        return False
+    value, after, _ = _value(rest)
+    if not value:
+        named = _NAMED.match(rest) or re.match(r"(?P<name>[가-힣]{1,12})(?=[ \t]*(?:[,;/|().!]|$|\n))", rest)
+        return bool(named and not _everyday(named["name"]))
+    amount = re.fullmatch(r"[가-힣]*[\d,.~+-]+", value) and _COUNTED.match(after) and not _COPULA.match(after)
+    return len(value) > 1 and not _everyday(value) and not amount
+
+
+def _password_given(before: str, behind: str, word: str) -> bool:
+    if re.match(r"[\s:=" + _QUOTE + r"]{1,4}(?:is\W{1,2})?correct horse", behind, re.I):    # The best known passphrase.
+        return True
+    if word.startswith("pin") and re.match(r"[\s:=]{0,4}(?:is\s)?\d{1,3}(?![\w#*])", behind, re.I):    # "Connect the LED to pin 13"
+        return False
+    sign = _SIGN.match(behind)
+    if sign:
+        return _given_behind_sign(behind[sign.end():])
+    near = _NEAR.match(behind)
+    particle, link, rest = near["particle"] or "", (near["link"] or "").casefold(), behind[near.end():]
+    value, after, quoted = _value(rest)
+    stated, changed = bool(_COPULA.match(after)), bool(_CHANGED.match(after))
+    example = bool(_EXAMPLE.search(before))
+    if value and not example and _strong(value, after, stated or changed):              # "비번 qwer1234 안 돼요"
+        return True
+    if not value:
+        named = particle and particle not in "를을" and _NAMED.match(rest)
+        if named and not _everyday(named["name"]):                                     # "비밀번호는 무지개떡입니다"
+            return True
+    elif (len(value) >= (2 if quoted else 3) and not value.isdigit() and not _everyday(value) and not _THING.match(value)
+            and not _ELSEWHERE.match(after)):
+        latin, ends = value.isascii(), (quoted or value.isalpha()) and _END.match(after)
+        if (stated and (particle or latin) or latin and changed                        # "비번은 abc예요", "sunshine으로 바꿨어요"
+                or latin and particle in ("은", "는") and re.match(r"[" + _QUOTE + r")]*\s*?(?:[.!~]|$|\n)", after)
+                or ends and link in ("is", "was")                                      # "my pw is sunshine"
+                or ends and link.endswith("to") and (link != "to" or _CHANGE_BEFORE.search(before))):
+            return True
+    part = _TWO_DIGITS.match(behind)
+    if part and not _COUNTED.match(behind[part.end():]):                               # "카드 비밀번호 앞 두 자리는 48"
+        return True
+    if len(value) > 1 and value.isascii() and not _everyday(value) and (stated or _END.match(after) or re.match(r"\s?(?:으로|로)\s", after)):
+        account = _ACCOUNT_BEFORE.search(before)
+        if account and not _everyday(account["name"]):                                 # "아이디 admin 비번 admin"
+            return True
+    both = _BOTH_BEFORE.search(before) and _BOTH.match(behind)
+    if both and not _everyday(both["one"]) and not _everyday(both["two"]):             # "아이디/비번 admin/admin"
+        return True
+    found = not example and (_COPULA.match(behind) or _END.match(behind)) and _VALUE_BEFORE.search(before)
+    if found and _strong(found["value"], "", True):                                    # "qwer1234가 비밀번호예요"
+        return True
+    later = _VALUE_LATER.match(behind)
+    if not later or _OTHER_NUMBER.search(later["gap"]):
+        return False
+    value, after, _ = _value(behind[later.end():])
+    return bool(_COPULA.match(after) and _strong(value, after, True))                  # "비밀번호 알려 드리면 qwer1234입니다"
+
+
+# A code has four to eight digits, also in pairs: "482913", "482-913". Next to it may stand a name, a bracket or "왔어요".
+_DIGITS = r"(?:(?<=G-)|(?<![\d.,~-])(?<!\d\s))(?:\d{3}[ -]\d{3}|\d{2}[ -]\d{2}[ -]\d{2}|\d{4}[ -]\d{4}|\d{4,8})(?![\d~]|[.,-]\d)"
+_OPEN, _CLOSE = r"[\s:" + _QUOTE + r"(\[<]{0,4}(?:G-)?", r"[" + _QUOTE + r")\]>]{0,2}"
+_CODE_NEAR = re.compile(
+    r"['\"]?\s?(?:번호|코드|숫자|값|확인|code|number)?\s?(?P<particle>[은는이가을를도])?\s?(?:\(?\d\s?자리\)?)?\s?"
+    r"(?P<sign>(?:(?:다음과|아래와)\s?같[가-힣]{1,4}\s?)?[:=]|→|-\s)?[\s" + _QUOTE + r"(\[<]{0,4}(?P<is>(?:is|was|as)\b:?)?" + _OPEN
+    + r"(?:(?P<digits>" + _DIGITS + r")|(?P<mixed>(?-i:(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{4,8})(?![A-Za-z0-9]))"
+    r"|(?P<three>\d{3}(?!\d)))", re.I)
+_CODE_LATER = re.compile(
+    r"(?:[은는이가]?\s?(?:\[[^\]\d\n]{1,20}\]|\([^)\d\n]{1,20}\)|(?:문자로\s?)?(?:왔|도착|받았)[가-힣]{0,6}[.!~]{0,3})"
+    r"|(?:\s(?!not|never|order|number|ticket)[a-z']+){1,6}\sis)" + _OPEN + r"(?P<digits>" + _DIGITS + ")", re.I)
+_CODE_END = re.compile(_COPULA.pattern + r"|" + _CLOSE + r"(?:\s?[을를]?\s?입력|\s*(?:[.!,]|$|\n))")
+_CODE_BEFORE = re.compile(
+    r"(?<!번호\s)(?<!번호:\s)(?<!번호는\s)(?<!주문\s)(?<!번호)(?P<digits>" + _DIGITS + r")"
+    r"(?P<after>" + _CLOSE + r"\s?(?:은\(는\)|이\(가\)|[은는이가:-])?\s?)(?P<gap>(?:(?!번호|주문)[가-힣A-Za-z]{1,12}\s){0,3})[" + _QUOTE + r"(\[]?$")
+_CODE_BEFORE_EN = re.compile(
+    r"(?P<digits>" + _DIGITS + r")(?:\s(?:is|as|=|-)|\s?:)\s(?:your|the|my|our|an?)\s(?:\S{1,20}\s){0,3}$", re.I)
+
+
+def _code(digits: str, after: str, stated: bool) -> bool:
+    """A phone number, an amount and, unless it is stated as the code, a year are none."""
+    return not (_COUNTED.match(after) and not _COPULA.match(after) or _ELSEWHERE.match(after) or re.match(r"1\d{3}-", digits)
+                or _YEAR.fullmatch(digits) and not stated)
+
+
+def _code_given(before: str, behind: str, word: str) -> bool:
+    near = _CODE_NEAR.match(behind)
+    if near:
+        after = behind[near.end():]
+        stated = bool(near["sign"] or near["is"] or _CODE_END.match(after))
+        if near["digits"] and _code(near["digits"], after, stated):
+            return True
+        if near["mixed"] and (stated or near["particle"]) and not _THING.match(near["mixed"]):
+            return True
+        if near["three"] and re.match("보안|security", word) and _CODE_END.match(after):      # The number on a card.
+            return True
+    later = _CODE_LATER.match(behind)
+    if later and _code(later["digits"], behind[later.end():], True):
+        return True
+    ends = _CODE_END.match(behind)
+    if (ends or re.match(r"\s(?:for|to|on|at|in|and|with)\b", behind, re.I)) and _CODE_BEFORE_EN.search(before):
+        return True
+    found = ends and _CODE_BEFORE.search(before)
+    return bool(found and _code(found["digits"], found["after"] + found["gap"], True)
+                and not (word.isascii() and re.search("[a-z]", found["gap"], re.I)))           # "item 48213 without verification code"
+
+
+def _card_given(before: str, behind: str, word: str) -> bool:
+    found = re.match(r"\s?(?:번호|코드|code|number)?\s?(?:(?:\d|세)\s?자리)?[은는이가]?\s?[:=]?\s?(?:is\s)?[\s'\"(\[]{0,3}\d{3,4}(?!\d)", behind, re.I)
+    return bool(found and not _COUNTED.match(behind[found.end():]))
+
+
+def _key_given(before: str, behind: str, word: str) -> bool:
+    """"API key: abc". But "token", "pass" and "secret" have many meanings: there the value needs letters and digits."""
+    if word.isascii() and behind.startswith(("[", "(", ".")):                          # "token[0]", "token.value"
+        return False
+    light = word in ("토큰", "token", "pass") or word == "secret" and not before.endswith(("_", "-"))
+    sign = _SIGN.match(behind)
+    rest = behind[(sign or _NEAR.match(behind)).end():]
+    value, after, _ = _value(rest)
+    if not value.isascii() or _everyday(value) or sign and _PLACEHOLDER.match(rest.lstrip("'\"")):
+        return False
+    if sign and not light:
+        return len(value) > 2
+    if sign and word == "pass" and len(value) > 1 and _ACCOUNT_BEFORE.search(before):  # "user: admin pass: admin"
+        return True
+    if not light:
+        return _strong(value, after, bool(_COPULA.match(after)))
+    mixed = re.search(r"\d", value) and re.search("[a-z]", value, re.I) and not re.match("test", value, re.I)
+    return bool(mixed and len(value) >= (5 if sign else 10) and (sign and not _THING.match(value) or _strong(value, after)))
+
+
+# An account and its password written together: "공용 계정 admin / Welcome123", "admin/admin으로 로그인". "a.com/x1" is an address.
+_PAIR = r"(?![\w.-]+\.[A-Za-z]{2,4}/)(?P<one>[A-Za-z][\w.@-]{1,30})\s?/\s?(?P<two>[!-~]{4,64})"
+_PAIR_BEHIND = re.compile(r"\s?(?:정보|with|as|is)?[은는이가]?\s?[:=]?\s?" + _PAIR + r"(?P<enter>\s?(?:으로|로)\s?(?:로그인|접속|들어))?", re.I)
+_PAIR_BEFORE = re.compile(r"(?<![!-~])" + _PAIR + r"\s?(?:으로|로)\s?$")
+
+
+def _login_given(before: str, behind: str, word: str) -> bool:
+    for pair in (_PAIR_BEHIND.match(behind), word in ("로그인", "접속") and _PAIR_BEFORE.search(before)):
+        if pair and not _everyday(pair["one"]) and not _everyday(pair["two"]) and not re.search(r"\.[a-z]{1,4}$", pair["two"], re.I):
+            entered = pair.re is _PAIR_BEFORE
+            if pair.groupdict().get("enter") or _strong(pair["two"].rstrip(".,;:!?)]}>"), "" if entered else behind[pair.end():], entered):
+                return True
+    return False
+
+
+_GIVEN = {"password": _password_given, "code": _code_given, "card": _card_given, "key": _key_given, "login": _login_given}
+# Both tools treat a link with "?" or "@" as a whole, by a rule of their own.
+_LINK = re.compile(r"https?://[^\s?@]{0,200}[?@]\S*", re.I)
 
 
 def has_secret_value(normalized: str) -> bool:
     """True when a password, key or one-time code stands in the text, not only the word for it."""
-    return bool(_SECRET_VALUE.search(normalized))
+    text = _LINK.sub("<URL>", normalized)
+    for count, word in enumerate(_ANNOUNCED.finditer(text)):
+        start, end = word.span()
+        # Nobody writes such a word 500 times. That text is held unread, which keeps the time short.
+        if count == 500 or _GIVEN[word.lastgroup](text[max(0, start - 60):start], text[end:end + 120], word[0].casefold()):
+            return True
+    return False
 
 
 def _selected_secret(normalized: str) -> bool:
