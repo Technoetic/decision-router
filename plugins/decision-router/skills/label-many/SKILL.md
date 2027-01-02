@@ -38,12 +38,12 @@ Do not read the whole file of texts, and do not label the rows yourself. Your pa
 4. **Get permission.** The texts go to BizRouter (api.bizrouter.ai), an outside service that passes them to the company that runs the model.
    If the person has not already agreed to that for this file, tell them the number of texts, where they go and the rough cost, and ask.
    Without a yes, do not use `--send`.
-5. **Try 20.** `run items.csv --job job.json --out labels.csv --send --limit 20`, then look at those 20 rows in `labels.csv`. If some are
+5. **Try 20.** `run items.csv --job job.json --out labels.csv --send --limit 20` prints those rows with their labels. If some are
    wrong for the same reason, make the sentences in `job.json` clearer and use a new `--out`.
-6. **Run the rest** with the same command without `--limit`. 1,000 texts take well under a minute or two. For more than 3,000 give the
-   command a longer time limit or run it in the background. If it stops, run the same command again: it goes on where it was.
-7. **Report** from what the program printed: how many rows got which label, how many are not sure, held back or failed, the cost, and the
-   name of the output file. Then show a few of the least sure rows with `unsure labels.csv`.
+6. **Run the rest** with the same command without `--limit`. 1,000 texts take about a minute. For more than 2,000 give the command a longer
+   time limit or run it in the background. If it stops, run the same command again: it goes on where it was.
+7. **Report** from what the program printed; there is no need to open the output file. Say how many rows got which label, how many are not
+   sure, held back or failed, the cost, and the name of the output file, and show the least sure rows it listed.
 
 If the file has a column with labels that are known to be right for some rows, add `--known COLUMN`: the report then says how often the
 answers agree. Without such a column, say in the report that nobody has checked the labels.

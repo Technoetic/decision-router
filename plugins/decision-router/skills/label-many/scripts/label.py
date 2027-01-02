@@ -24,6 +24,7 @@ from decision_router import bulk, providers  # noqa: E402
 
 DONE, WRONG, UNFINISHED = 0, 1, 2
 HOST = "BizRouter (api.bizrouter.ai)"
+SHOW = 30  # A first try of at most this many texts is shown row by row.
 
 
 def _won(value):
@@ -89,6 +90,11 @@ def _known(table, answers, column, sure):
         print(f"  row {row_id}: {want} in the file, {mine['label']} ({mine['probability']}) here")
 
 
+def _line(row_id, mine, text):
+    what = f"{mine['label']} {mine['probability']}, else {mine['second_label']}" if mine["probability"] else mine["status"]
+    print(f"  {row_id}\t{what}\t{' '.join(text.split())[:160]}")
+
+
 def run(args):
     job, table = _load(args)
     if os.path.realpath(args.out) == os.path.realpath(args.items):
@@ -123,6 +129,17 @@ def run(args):
     named = Counter(r["label"] for r in results if r["label"])
     print("labels: " + ", ".join(f"{label} {named[label]:,}" for label in job.labels))
     _held(table)
+    both = [(row, mine) for row, mine in zip(table.rows, results) if mine["status"] == "ok"]
+    if now and len(now) <= SHOW:
+        asked = {key for key, _ in now}
+        print("asked now:")
+        for row, mine in both:
+            if row.key in asked:
+                _line(row.id, mine, row.text)
+    elif state["ok"] > sure:
+        print("least sure (`unsure` shows more):")
+        for row, mine in sorted(both, key=lambda item: float(item[1]["probability"]))[:5]:
+            _line(row.id, mine, row.text)
     if args.known:
         _known(table, answers, args.known, args.sure)
     if report:
@@ -142,8 +159,7 @@ def unsure(args):
     rows = bulk.Answers(args.out).unsure()
     print(f"{len(rows):,} rows are not sure" + (f"; the {args.limit} least sure:" if len(rows) > args.limit else ":" if rows else "."))
     for row_id, mine, text in rows[:args.limit]:
-        what = f"{mine['label']} {mine['probability']}, else {mine['second_label']}" if mine["label"] else mine["status"]
-        print(f"{row_id}\t{what}\t{' '.join(text.split())[:300]}")
+        _line(row_id, mine, text)
     return DONE
 
 

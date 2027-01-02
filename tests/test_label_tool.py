@@ -234,6 +234,16 @@ class Stopping(Tool):
         self.assertEqual(len(self.service.bodies), 7)
         self.assertEqual([r["status"] for r in self.sheet()][:8], ["ok"] * 7 + ["waiting"])
 
+    def test_a_first_try_is_shown_row_by_row_and_a_long_run_shows_the_least_sure(self):
+        self.many()
+        self.service.rule = lambda text, n, model: ("배송", 0.6) if "가하" in text else None
+        said = self.run_all("--limit", "3")[1]
+        self.assertIn("asked now:\n  0\t배송 0.600, else 반품\t배송 문의 가하 x\n  1\t배송 0.950", said)
+        self.assertNotIn("  3\t", said)
+        said = self.run_all()[1]
+        self.assertIn("least sure (`unsure` shows more):\n  0\t배송 0.600", said)
+        self.assertEqual(said.count("\t") // 2, 5)
+
     def test_a_fault_of_the_program_is_not_a_finished_run(self):
         self.many(5)
         self.service.rule = lambda *a: ZeroDivisionError("x")
@@ -272,7 +282,7 @@ class Files(Tool):
         self.items([["1", "셋"], ["2", "둘"], ["3", "하나"], ["4", "제 번호는 010-" + "1234-5678"]])
         self.run_all()
         said = self.tool("unsure", "out.csv")[1].splitlines()
-        self.assertEqual([line.split("\t")[0] for line in said], ["3 rows are not sure:", "3", "2", "4"])
+        self.assertEqual([line.split("\t")[0].strip() for line in said], ["3 rows are not sure:", "3", "2", "4"])
         self.assertNotIn("1234", "".join(said))
         before = (self.at / "out.csv").read_bytes()
         for bad in ("9=기타", "3=없는 이름", "3"):
