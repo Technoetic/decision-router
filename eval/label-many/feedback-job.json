@@ -1,0 +1,12 @@
+{
+ "question": "Which one aspect of the neighbourhood minibus service is this survey answer mainly about?",
+ "labels": {
+  "timetable": "The answer is about the planned schedule, such as how often buses run, the first and last departure, planned departure times or the days of operation, and not about buses failing to keep that schedule.",
+  "reliability": "The answer is about whether buses actually come as announced, including late, early, irregular or missing buses and wrong arrival information, and not about wishes to change the planned schedule.",
+  "route_stops": "The answer is about where the bus goes or about the stops themselves, including the path, places served, stop location, name, signs, lighting, shelter and seats at the stop, and not about seats or equipment inside the bus.",
+  "driver": "The answer is about how a driver behaves towards people or how the driver handles the vehicle, whether praise or complaint, and not about the condition of the vehicle.",
+  "vehicle_comfort": "The answer is about the vehicle and being inside it, including crowding, seats, steps, space, temperature, noise, smell, cleanliness and on-board equipment other than payment devices.",
+  "fare_payment": "The answer is about the price of a ride, tickets, passes, discounts, refunds or the ways and devices used to pay.",
+  "no_content": "The answer names no specific aspect of the service, such as a refusal, a greeting, general praise or general dissatisfaction without a subject, a joke without a point, or random characters."
+ }
+}

@@ -1,0 +1,13 @@
+{
+ "question": "Which help desk category does this customer message to the online shop belong to?",
+ "labels": {
+  "delivery": "The customer waits for an order already placed and asks or complains about when it ships or arrives, where the parcel is, the courier, or a parcel marked as delivered but not found; not a wish to change or cancel the order, and not the pickup of a return.",
+  "order_change": "The customer wants to cancel or change an order that has not been received yet, such as its address, recipient, delivery note, delivery date, option, size, quantity or bundling, whatever the reason; not a change of how it was paid.",
+  "return_exchange": "The customer has received an item that is not faulty and wants to send it back or swap it, or asks about the rules, fees, packing or pickup of such a return; not items that are broken or wrong, and not refund money that is late.",
+  "defect_wrong": "The customer has received an item that is broken, faulty, used, dirty, expired, different from what was ordered, or has parts or pieces missing from the box, whatever remedy is asked for.",
+  "payment": "The message is about money paid or paid back: failed or double payments, wrong amounts, bank transfers, instalments, accepted cards, receipts and tax invoices, or refund money that has not arrived after a cancellation or return; not coupons, points or discount codes.",
+  "pre_purchase": "The customer has not ordered yet and asks about a product or about buying it, such as size, material, use, differences, stock, restock, or whether, where and how fast the shop would deliver if they ordered; not discounts or ways to pay.",
+  "account": "The message is about the customer's membership account: sign-up, login, password, verification, account security, personal details, saved address list, closing the account, or stopping advertising messages.",
+  "coupon_points": "The message is about coupons, discount codes, points, membership grades or sale prices, including points or coupons that are missing, expire, are refused at checkout, or are affected by a cancellation or return."
+ }
+}

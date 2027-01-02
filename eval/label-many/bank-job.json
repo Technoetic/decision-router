@@ -1,0 +1,15 @@
+{
+  "question": "What is this message from a customer of an online bank about?",
+  "labels": {
+    "balance_not_updated_after_bank_transfer": "A bank transfer was made, but the money does not show in the balance yet",
+    "card_arrival": "When an ordered card arrives, or where it is",
+    "card_payment_wrong_exchange_rate": "A card payment in another currency was charged at a wrong exchange rate",
+    "direct_debit_payment_not_recognised": "A direct debit on the account that the customer does not know",
+    "fiat_currency_support": "Which currencies the bank supports for holding and exchanging money",
+    "getting_spare_card": "Getting a second or additional card for the same account, also for another person",
+    "order_physical_card": "How to get or order a physical card, and what it costs",
+    "transaction_charged_twice": "The same payment was charged two times",
+    "verify_my_identity": "How to verify one's identity and which documents are needed",
+    "wrong_amount_of_cash_received": "A cash machine gave another amount than asked for or than was charged"
+  }
+}

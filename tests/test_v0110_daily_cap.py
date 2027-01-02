@@ -292,8 +292,7 @@ class CallCapTests(_Wire):
         self.answers = [0.95]
         text = "Local daily cap reached (1 call) until 00:00 UTC" + NOTHING_SENT + OVERRIDE
         self.assertEqual(host.handle("codex", {**payload, "turn_id": "t2"}, router.route),
-                         {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": text},
-                          "systemMessage": text})
+                         {"systemMessage": text})
         row = self.last_row()
         self.assertEqual((row["failed"], row["error_code"]), (True, "local_cap"))
         self.assertEqual(row["stages"], {"jev": {"status": "not_attempted:local_cap", "ms": row["stages"]["jev"]["ms"],

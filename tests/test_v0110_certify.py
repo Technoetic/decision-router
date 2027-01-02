@@ -269,6 +269,12 @@ class ProtocolTests(unittest.TestCase):
             self.assertNotIn(name, loaded)
 
 
+def _sums_a_hair_above():
+    """The float search sees every tail a hair too large, whatever the last digits of this system's math library are."""
+    real = calibration.binomial_cdf
+    return patch.object(calibration, "binomial_cdf", lambda *args: min(1.0, real(*args) + 1e-12))
+
+
 class StopWitnessTests(unittest.TestCase):
     """C077: where the walk stopped is recorded and confirmed with the specification's own primitives."""
 
@@ -304,11 +310,11 @@ class StopWitnessTests(unittest.TestCase):
             self.assertNotIn("apply", report)
 
     def test_a_search_that_stops_before_the_walk_must_is_reported(self):
-        # At step 0.9 the exact tail is 7/64 = 0.109375 = delta, which passes. The float sum is a hair above.
+        # At step 0.9 the exact tail is 7/64 = 0.109375 = delta, which passes. A float sum can be a hair above.
         rows = [[0.95, True]] * 5 + [[0.9, False]]
-        self.assertGreater(calibration.binomial_cdf(1, 6, 0.5), 0.109375)
+        self.assertAlmostEqual(calibration.binomial_cdf(1, 6, 0.5), 0.109375, places=12)
         self.assertTrue(spec.step_passes(6, 1, Fraction(1, 2), spec.read_rate("0.109375")))
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, _sums_a_hair_above():
             folder = Path(tmp)
             pairs = _write(folder, "pairs.json", rows)
             code, report = _run([pairs, "--alpha", "0.5", "--delta", "0.109375", "--top", "0.95",
@@ -325,8 +331,8 @@ class StopWitnessTests(unittest.TestCase):
         self.assertEqual(verdict["stopped_at"]["verdict"], "passes")
 
     def test_a_top_step_the_float_search_failed_but_the_exact_test_passes_is_reported(self):
-        # P(Bin(3, 1/2) <= 0) is exactly 1/8. The float search computes 0.12500000000000003.
-        with tempfile.TemporaryDirectory() as tmp:
+        # P(Bin(3, 1/2) <= 0) is exactly 1/8. A float sum can be a hair above.
+        with tempfile.TemporaryDirectory() as tmp, _sums_a_hair_above():
             code, report = _run([_write(Path(tmp), "pairs.json", [[0.9, True]] * 3), "--alpha", "0.5",
                                  "--delta", "0.125", "--top", "0.9", "--bottom", "0.9"])
         self.assertEqual((code, report["certified"], report["reason"]), (0, False, "bound_above_alpha_at_grid_top"))

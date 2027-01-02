@@ -8,6 +8,18 @@
       "name": "decision-router",
       "source": {
         "source": "local",
+        "path": "./plugins/decision-router"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "decision-router-hook",
+      "source": {
+        "source": "local",
         "path": "./"
       },
       "policy": {

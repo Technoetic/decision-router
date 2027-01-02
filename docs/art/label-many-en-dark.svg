@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="362" viewBox="0 0 640 362" role="img" aria-labelledby="t" font-family="'Segoe UI','Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif">
+<title id="t">1,000 news headlines, 7 sections: 41 s, 8.1 won. Of 599 sure rows 563 are right and 36 wrong. Of 401 rows for a person to look at 255 are right and 146 wrong. 1,000 film reviews, positive or negative: 35 s, 3.5 won. Of 814 sure rows 785 are right and 29 wrong. Of 186 rows for a person to look at 125 are right and 61 wrong.</title>
+<rect x=".5" y=".5" width="639" height="361" rx="10" fill="#0d1117" stroke="#3d444d"/>
+<text x="24" y="38" font-size="20" font-weight="700" text-anchor="start" fill="#f0f6fc">Labels many short texts, marks the rows to look at</text>
+<text x="24" y="63" font-size="15" font-weight="400" text-anchor="start" fill="#9198a1">Texts not looked at while the tool was made, asked once on 2027-01-02</text>
+<text x="24" y="100" font-size="17" font-weight="700" text-anchor="start" fill="#f0f6fc">1,000 news headlines, 7 sections</text>
+<text x="616" y="100" font-size="16" font-weight="600" text-anchor="end" fill="#f0f6fc">41 s · 8.1 won</text>
+<rect x="24.0" y="138" width="326.8" height="28" rx="2" fill="#3987e5"/>
+<text x="187.396" y="184" font-size="15" font-weight="600" text-anchor="middle" fill="#f0f6fc">563</text>
+<rect x="352.8" y="138" width="21.0" height="28" rx="2" fill="#f85149"/>
+<text x="363.304" y="184" font-size="15" font-weight="600" text-anchor="middle" fill="#f0f6fc">36</text>
+<text x="24" y="128" font-size="15" font-weight="400" text-anchor="start" fill="#9198a1">599 sure</text>
+<text x="616" y="128" font-size="15" font-weight="400" text-anchor="end" fill="#9198a1">401 for a person to look at</text>
+<rect x="381.8" y="138" width="146.9" height="28" rx="2" fill="#484f58"/>
+<text x="455.276" y="184" font-size="15" font-weight="600" text-anchor="middle" fill="#f0f6fc">255</text>
+<rect x="530.7" y="138" width="85.3" height="28" rx="2" fill="#8b949e"/>
+<text x="573.368" y="184" font-size="15" font-weight="600" text-anchor="middle" fill="#f0f6fc">146</text>
+<text x="24" y="222" font-size="17" font-weight="700" text-anchor="start" fill="#f0f6fc">1,000 film reviews, positive or negative</text>
+<text x="616" y="222" font-size="16" font-weight="600" text-anchor="end" fill="#f0f6fc">35 s · 3.5 won</text>
+<rect x="24.0" y="260" width="456.4" height="28" rx="2" fill="#3987e5"/>
+<text x="252.22" y="306" font-size="15" font-weight="600" text-anchor="middle" fill="#f0f6fc">785</text>
+<rect x="482.4" y="260" width="16.9" height="28" rx="2" fill="#f85149"/>
+<text x="490.908" y="306" font-size="15" font-weight="600" text-anchor="middle" fill="#f0f6fc">29</text>
+<text x="24" y="250" font-size="15" font-weight="400" text-anchor="start" fill="#9198a1">814 sure</text>
+<text x="616" y="250" font-size="15" font-weight="400" text-anchor="end" fill="#9198a1">186 for a person to look at</text>
+<rect x="507.4" y="260" width="71.0" height="28" rx="2" fill="#484f58"/>
+<text x="542.876" y="306" font-size="15" font-weight="600" text-anchor="middle" fill="#f0f6fc">125</text>
+<rect x="580.4" y="260" width="35.6" height="28" rx="2" fill="#8b949e"/>
+<text x="598.188" y="306" font-size="15" font-weight="600" text-anchor="middle" fill="#f0f6fc">61</text>
+<rect x="24" y="329" width="12" height="12" rx="2" fill="#3987e5"/>
+<text x="42" y="340" font-size="15" font-weight="400" text-anchor="start" fill="#9198a1">sure, right</text>
+<rect x="172" y="329" width="12" height="12" rx="2" fill="#f85149"/>
+<text x="190" y="340" font-size="15" font-weight="400" text-anchor="start" fill="#9198a1">sure, wrong</text>
+<rect x="320" y="329" width="12" height="12" rx="2" fill="#484f58"/>
+<text x="338" y="340" font-size="15" font-weight="400" text-anchor="start" fill="#9198a1">to look at, right</text>
+<rect x="468" y="329" width="12" height="12" rx="2" fill="#8b949e"/>
+<text x="486" y="340" font-size="15" font-weight="400" text-anchor="start" fill="#9198a1">to look at, wrong</text>
+</svg>

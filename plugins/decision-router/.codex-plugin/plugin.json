@@ -1,0 +1,22 @@
+{
+  "name": "decision-router",
+  "version": "0.34.0",
+  "description": "Label hundreds of short texts with cheap decision models through one BizRouter key, and see which rows are unsure.",
+  "author": {
+    "name": "Technoetic"
+  },
+  "homepage": "https://github.com/Technoetic/decision-router",
+  "repository": "https://github.com/Technoetic/decision-router",
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Decision Router",
+    "shortDescription": "Label many short texts and see which rows are unsure.",
+    "longDescription": "One skill, label-many. It sends the texts of the file you name to a cheap decision model through your BizRouter key, writes a label beside each one and marks the rows the model was not sure about. It has no hook, runs only when asked, and sends nothing without --send. It needs Python 3.10 or later and the environment variable BIZROUTER_API_KEY.",
+    "developerName": "Technoetic",
+    "category": "Productivity",
+    "defaultPrompt": [
+      "Use label-many to label the rows of this file, and show me the rows that are unsure."
+    ]
+  }
+}

@@ -4,3 +4,8 @@
 *.json text eol=lf
 *.md text eol=lf
 *.sha256 text eol=lf
+*.jsonl text eol=lf
+*.csv text eol=lf
+*.svg text eol=lf
+*.yml text eol=lf
+*.cjs text eol=lf

@@ -1,0 +1,100 @@
+{"id": "bugs-001", "text": "사진 첨부 버튼을 누르는 순간 앱이 그냥 꺼져 버려요", "label": "crash"}
+{"id": "bugs-002", "text": "Edited a note on my tablet, but the phone still shows last week's version even after refreshing", "label": "data"}
+{"id": "bugs-003", "text": "Charged twice for the same monthly plan on the 3rd", "label": "payment"}
+{"id": "bugs-004", "text": "다크 모드에서 글자가 배경색이랑 똑같아서 하나도 안 보입니다", "label": "display"}
+{"id": "bugs-005", "text": "비밀번호를 바꿨는데 예전 비밀번호로도 계속 들어가집니다", "label": "login"}
+{"id": "bugs-006", "text": "Opening the project list takes around 40 seconds, then everything is there and fine", "label": "slow"}
+{"id": "bugs-007", "text": "일정 30분 전 알림이 일정 다 끝나고 나서야 울려요", "label": "notify"}
+{"id": "bugs-008", "text": "On the checkout page the Pay button sits half behind the cookie bar. I can still tap it, it just looks broken", "label": "display"}
+{"id": "bugs-009", "text": "체크리스트 항목을 하나 추가하면 똑같은 게 세 개씩 생깁니다", "label": "data"}
+{"id": "bugs-010", "text": "I get thrown back to the welcome screen and have to type my password again every ten minutes or so", "label": "login"}
+{"id": "bugs-011", "text": "Tapping a reminder opens a white page and nothing else ever appears, I have to kill the app", "label": "crash"}
+{"id": "bugs-012", "text": "해지한 지 두 달 됐는데 이번 달에도 카드에서 빠져나갔습니다", "label": "payment"}
+{"id": "bugs-013", "text": "앱을 켜 두기만 해도 배터리가 한 시간에 30%씩 줄어요", "label": "slow"}
+{"id": "bugs-014", "text": "Turned off all marketing pushes in settings, still getting three a day", "label": "notify"}
+{"id": "bugs-015", "text": "어제 저녁에 쓴 일기가 오늘 아침에 보니 통째로 없어졌어요", "label": "data"}
+{"id": "bugs-016", "text": "The verification text message never shows up, so I can't finish creating my account", "label": "login"}
+{"id": "bugs-017", "text": "Coupon says 20% off but the total at checkout stays exactly the same", "label": "payment"}
+{"id": "bugs-018", "text": "영어로 설정했는데 설정 메뉴 절반이 아직 한국어로 나옵니다", "label": "display"}
+{"id": "bugs-019", "text": "결제 완료 누르고 나면 화면이 멈춘 채 몇 시간이 지나도 그대로예요. 강제 종료 말고는 방법이 없음", "label": "crash"}
+{"id": "bugs-020", "text": "App closes by itself whenever I rotate the phone while a video is playing", "label": "crash"}
+{"id": "bugs-021", "text": "댓글 하나 달렸는데 같은 푸시가 다섯 번 왔습니다", "label": "notify"}
+{"id": "bugs-022", "text": "Renamed a folder, closed the laptop, next day it had its old name back", "label": "data"}
+{"id": "bugs-023", "text": "지문 인증이 업데이트 이후로 계속 실패하고 번호 입력으로만 들어갈 수 있어요", "label": "login"}
+{"id": "bugs-024", "text": "Scrolling through the photo grid is so jerky that I feel seasick", "label": "slow"}
+{"id": "bugs-025", "text": "환불 승인됐다는 안내는 받았는데 3주째 돈이 안 들어옵니다", "label": "payment"}
+{"id": "bugs-026", "text": "Long user names run over the edge of the card and cover the date", "label": "display"}
+{"id": "bugs-027", "text": "안 읽은 메시지가 없는데 아이콘에 빨간 숫자 7이 계속 떠 있어요", "label": "notify"}
+{"id": "bugs-028", "text": "Web editor: pressed Save, saw the green tick, reopened the page and my last two paragraphs are gone", "label": "data"}
+{"id": "bugs-029", "text": "로그인 버튼 누르면 로그인 화면이 뜨기도 전에 앱이 종료됩니다 (안드로이드)", "label": "crash"}
+{"id": "bugs-030", "text": "동생 폰에서 제 링크를 열었더니 로그인도 안 했는데 제 계정으로 들어가졌어요", "label": "login"}
+{"id": "bugs-031", "text": "Exporting a two-page report does work, but I can make coffee and drink it before the file is ready", "label": "slow"}
+{"id": "bugs-032", "text": "가족 요금제로 바꿨는데 여전히 개인 요금제 두 개 값으로 청구돼요", "label": "payment"}
+{"id": "bugs-033", "text": "Nobody in our group heard about the meeting change. The switch for change alerts is on for all of us", "label": "notify"}
+{"id": "bugs-034", "text": "달력에서 토요일 칸이 화면 밖으로 밀려서 반만 보입니다", "label": "display"}
+{"id": "bugs-035", "text": "PC에서 지운 할 일이 휴대폰에서는 자꾸 되살아나요", "label": "data"}
+{"id": "bugs-036", "text": "Password reset link says it has expired the second I open it", "label": "login"}
+{"id": "bugs-037", "text": "Since 5.2 the app won't get past the logo. Left it overnight, still the logo", "label": "crash"}
+{"id": "bugs-038", "text": "검색 결과는 정확한데 나올 때까지 1분 넘게 기다려야 합니다", "label": "slow"}
+{"id": "bugs-039", "text": "The receipt lists 12 seats, we only bought 2", "label": "payment"}
+{"id": "bugs-040", "text": "결제 실패했다는 메일이 결제 잘 된 날에도 매번 옵니다. 청구 금액은 맞아요", "label": "notify"}
+{"id": "bugs-041", "text": "Import of a contacts file dies halfway and throws me out to the home screen of the phone", "label": "crash"}
+{"id": "bugs-042", "text": "메모에 넣은 줄바꿈이 저장하고 나면 전부 사라져서 한 줄로 붙어 버립니다. 다시 내려받아도 한 줄이에요", "label": "data"}
+{"id": "bugs-043", "text": "글꼴 크기를 크게 하면 아래쪽 메뉴 이름들이 서로 겹쳐요", "label": "display"}
+{"id": "bugs-044", "text": "It asks for the six-digit code, I enter the right one, and it asks for a code again. Forever", "label": "login"}
+{"id": "bugs-045", "text": "앱 용량이 캐시만 9기가까지 불어났어요", "label": "slow"}
+{"id": "bugs-046", "text": "무료 체험 첫날에 바로 1년 치가 결제됐습니다", "label": "payment"}
+{"id": "bugs-047", "text": "Reminder for my task went to my coworker's phone and not to mine", "label": "notify"}
+{"id": "bugs-048", "text": "업로드한 사진 열 장 중에 네 장만 앨범에 남아 있어요", "label": "data"}
+{"id": "bugs-049", "text": "All icons in the side menu turned into little empty squares after the update, though each one still opens the right page", "label": "display"}
+{"id": "bugs-050", "text": "지도를 두 손가락으로 확대하면 100% 튕깁니다", "label": "crash"}
+{"id": "bugs-051", "text": "I signed out on the library computer, hit Back, and there was my whole inbox again, fully usable", "label": "login"}
+{"id": "bugs-052", "text": "Used up 6 GB of my mobile plan in two days just by leaving the feed open", "label": "slow"}
+{"id": "bugs-053", "text": "연간 구독 가격이 안내 페이지에는 4만 원인데 실제 승인 금액은 4만 8천 원이에요", "label": "payment"}
+{"id": "bugs-054", "text": "Turned on weekly summary emails a month ago. Zero so far, spam folder checked", "label": "notify"}
+{"id": "bugs-055", "text": "알림 시간을 오전 9시로 바꿔 저장해도 설정 화면에 다시 들어가면 8시로 돌아가 있어요", "label": "data"}
+{"id": "bugs-056", "text": "가입할 때 이미 쓰는 이메일이라고 나오는데 저는 한 번도 가입한 적이 없어요", "label": "login"}
+{"id": "bugs-057", "text": "Push preview shows the sender's name upside down on a tablet in landscape; message itself is fine", "label": "display"}
+{"id": "bugs-058", "text": "Web page goes completely blank when I click the Statistics tab, only the address bar is left", "label": "crash"}
+{"id": "bugs-059", "text": "글자 하나 칠 때마다 2초쯤 늦게 따라 나와요. 입력은 결국 제대로 됩니다", "label": "slow"}
+{"id": "bugs-060", "text": "Two people edited the same list and only one person's changes survived", "label": "data"}
+{"id": "bugs-061", "text": "영수증 화면 금액이 가운데가 아니라 오른쪽 테두리에 딱 붙어 있어요. 숫자는 맞습니다", "label": "display"}
+{"id": "bugs-062", "text": "방해 금지 시간으로 정해 둔 새벽 3시에도 계속 울려서 잠을 깹니다", "label": "notify"}
+{"id": "bugs-063", "text": "My card is accepted everywhere else but your shop declines it each time, with no reason given", "label": "payment"}
+{"id": "bugs-064", "text": "비밀번호를 맞게 넣어도 틀렸다고 나오고 다섯 번 만에 잠겼어요", "label": "login"}
+{"id": "bugs-065", "text": "Changed my profile picture on the web, the app keeps showing the old one days later", "label": "data"}
+{"id": "bugs-066", "text": "음성 메모 녹음을 시작하자마자 바탕화면으로 나가집니다", "label": "crash"}
+{"id": "bugs-067", "text": "Phone gets too hot to hold after five minutes in the drawing tool", "label": "slow"}
+{"id": "bugs-068", "text": "삭제 확인 창에 '예'와 '아니오' 글자가 잘려서 '예'와 '아'만 보여요", "label": "display"}
+{"id": "bugs-069", "text": "Got the 'your order has shipped' push four days after the parcel was already on my table", "label": "notify"}
+{"id": "bugs-070", "text": "선물 받은 이용권 번호를 넣으면 이미 쓴 번호라고 나오는데 처음 쓰는 겁니다", "label": "payment"}
+{"id": "bugs-071", "text": "오프라인에서 적어 둔 내용이 인터넷에 연결되니까 싹 비워졌어요", "label": "data"}
+{"id": "bugs-072", "text": "Everything locks up when I drop a PDF into chat; no tap does anything until I force quit", "label": "crash"}
+{"id": "bugs-073", "text": "새 폰으로 바꾼 뒤 인증 앱 코드가 안 맞는다고만 나와서 제 계정에 못 들어가고 있습니다", "label": "login"}
+{"id": "bugs-074", "text": "Since the last update the login page needs half a minute to appear. After that, signing in goes fine", "label": "slow"}
+{"id": "bugs-075", "text": "Downgraded to the free plan mid-month and the unused days were never credited back", "label": "payment"}
+{"id": "bugs-076", "text": "The German version says 'Delete' where it should say 'Close'. The button does close the window", "label": "display"}
+{"id": "bugs-077", "text": "저를 부른 댓글이 달려도 아무 소식이 없어요. 들어가서 직접 봐야 압니다", "label": "notify"}
+{"id": "bugs-078", "text": "설문 답변을 제출했는데 관리 화면에는 답이 다른 문항에 들어가 있습니다", "label": "data"}
+{"id": "bugs-079", "text": "구독 관리 메뉴에 들어가려고만 하면 '문제가 발생해 앱을 종료합니다'가 뜨고 꺼져요", "label": "crash"}
+{"id": "bugs-080", "text": "Signing in with my work address drops me into somebody else's workspace, with their name at the top", "label": "login"}
+{"id": "bugs-081", "text": "사진 스무 장 올리는 데 한 시간 걸렸습니다. 와이파이는 빠르고, 다 올라가긴 했어요", "label": "slow"}
+{"id": "bugs-082", "text": "Chart colours for 'done' and 'late' are the same shade of grey, can't tell them apart", "label": "display"}
+{"id": "bugs-083", "text": "부가세가 두 번 더해져서 합계가 나옵니다", "label": "payment"}
+{"id": "bugs-084", "text": "Draft was 900 words when I left, 300 when I came back. Nobody else has access", "label": "data"}
+{"id": "bugs-085", "text": "회원 탈퇴하고 반년이 지났는데 아직도 소식 메일이 날아와요", "label": "notify"}
+{"id": "bugs-086", "text": "Opening any shared album ends with a grey 'Something went wrong' page, reloading never helps", "label": "crash"}
+{"id": "bugs-087", "text": "자동 로그인을 켜 뒀는데도 앱을 열 때마다 아이디부터 다시 물어봅니다", "label": "login"}
+{"id": "bugs-088", "text": "가로로 눕히면 영상 위에 제목이 겹쳐서 자막을 가려요", "label": "display"}
+{"id": "bugs-089", "text": "The calendar freezes for about fifteen seconds whenever I switch months, then carries on normally", "label": "slow"}
+{"id": "bugs-090", "text": "Chose the yearly plan, got billed monthly", "label": "payment"}
+{"id": "bugs-091", "text": "즐겨찾기 순서를 바꿔 놔도 앱을 껐다 켜면 제 순서가 아니라 처음 순서로 돌아가 있어요", "label": "data"}
+{"id": "bugs-092", "text": "위젯을 홈 화면에 추가하면 앱 전체가 먹통이 되고 다시 깔아야만 열립니다", "label": "crash"}
+{"id": "bugs-093", "text": "I muted one noisy group and it still buzzes for every single message there", "label": "notify"}
+{"id": "bugs-094", "text": "Uploaded a 4000-pixel drawing; what I download back is a tiny blurry copy", "label": "data"}
+{"id": "bugs-095", "text": "Typing a space at the end of my e-mail makes the sign-up form claim the address is invalid", "label": "login"}
+{"id": "bugs-096", "text": "모임 회비를 보냈는데 제 잔액에서만 빠지고 총무한테는 0원으로 들어갔대요", "label": "payment"}
+{"id": "bugs-097", "text": "백그라운드에 두면 메모리를 다 차지해서 다른 앱들이 버벅거려요", "label": "slow"}
+{"id": "bugs-098", "text": "Every label in the Korean menu breaks in the middle of a word and runs onto three lines", "label": "display"}
+{"id": "bugs-099", "text": "Logged out everywhere for no reason while I was in the middle of paying", "label": "login"}
+{"id": "bugs-100", "text": "Attaching a second file to a ticket silently replaces the first one", "label": "data"}

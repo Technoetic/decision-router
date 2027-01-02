@@ -1,14 +1,19 @@
 {
   "name": "decision-router",
-  "description": "Decision and tool-search routing hooks for Claude Code using one BizRouter API key.",
+  "description": "Label many short texts with cheap decision models through one BizRouter key, and an optional hook for the text you mark.",
   "owner": {
     "name": "Technoetic"
   },
   "plugins": [
     {
       "name": "decision-router",
+      "source": "./plugins/decision-router",
+      "description": "Label hundreds of short texts with cheap decision models through one BizRouter key, and see which rows are unsure."
+    },
+    {
+      "name": "decision-router-hook",
       "source": "./",
-      "description": "Route ordinary prompts across decision and tool-search models using one BizRouter API key and return routing context to the host."
+      "description": "Optional hook: at each submission, ask a decision model about the text you marked with <route-input>."
     }
   ]
 }

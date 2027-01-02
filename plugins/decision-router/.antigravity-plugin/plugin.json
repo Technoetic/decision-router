@@ -1,0 +1,13 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "decision-router",
+  "version": "0.34.0",
+  "description": "Label hundreds of short texts with cheap decision models through one BizRouter key, and see which rows are unsure.",
+  "author": {
+    "name": "Technoetic"
+  },
+  "homepage": "https://github.com/Technoetic/decision-router",
+  "repository": "https://github.com/Technoetic/decision-router",
+  "license": "MIT",
+  "displayName": "Decision Router"
+}

@@ -502,7 +502,7 @@ class _Applied:
                 "daily_call_cap", "daily_cost_cap_usd", "daily_bucket_caps")}
         labels = applied.get("labels", {})
         self.labels = tuple(labels) if isinstance(labels, dict) else ()
-        entries = [] if warned else applied.get("catalog", router.catalog.BUILTIN)
+        entries = [] if warned else router.catalog.raw_entries(applied)
         self.catalog = {entry["name"]: entry["description"] for entry in entries}
         self.detail = applied.get("report_detail") is True
         self.egress = applied.get("report_egress") is True
@@ -510,7 +510,7 @@ class _Applied:
         self.cap = applied.get("daily_call_cap") is not None or applied.get("daily_cost_cap_usd") is not None
         self.prices = bool(applied.get("cost_prices"))
         self.require_attempt = applied.get("require_model_attempt", True)
-        self.min_score = applied.get("rerank_min_score")
+        self.min_score = applied.get("rerank_min_score", router.DEFAULT_MIN_SCORE)
         self.min_gap = applied.get("rerank_min_gap_ratio")
         self.max_results = applied.get("rerank_max_results", 5)
         self.calibration = applied.get("calibration") or {}
@@ -623,7 +623,7 @@ class _Offline(unittest.TestCase):
     # The oracle: every message must decompose into the fixed vocabulary.
     @property
     def catalog(self):
-        entries = self.config.get("catalog", router.catalog.BUILTIN)
+        entries = router.catalog.raw_entries(self.config)
         return {entry["name"]: entry["description"] for entry in entries}
 
     def applied(self, message):
@@ -693,17 +693,21 @@ class _Offline(unittest.TestCase):
 
     def check_hook(self, outcome):
         """host.output for each host: the router's message and notice plus fixed adapter words only."""
-        message, failed, notice = outcome.message, outcome.failed, outcome.notice
+        # As host.handle does it: a failure is told to the person and not to the model.
+        message = "" if outcome.failed else outcome.message
+        notice = "\n".join(filter(None, (outcome.notice, outcome.message if outcome.failed else "")))
         for host_name in ("claude", "codex", "agy"):
-            result = host.output(host_name, message, failed, notice)
+            result = host.output(host_name, message, notice)
             self.assertNotIn(CANARY.casefold(), json.dumps(result, ensure_ascii=False).casefold())
             if host_name == "agy":
-                text = RELAY + " ".join(filter(None, (notice, message))) if failed or notice else message
+                text = RELAY + " ".join(filter(None, (notice, message))) if notice else message
                 expected = {"injectSteps": [{"systemMessage": {"systemMessage": text}}]}
             else:
-                expected = {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": message}}
-                if failed or notice:
-                    expected["systemMessage"] = " ".join(filter(None, (notice, message if failed else "")))
+                expected = {}
+                if message:
+                    expected["hookSpecificOutput"] = {"hookEventName": "UserPromptSubmit", "additionalContext": message}
+                if notice:
+                    expected["systemMessage"] = notice
             self.assertEqual(result, expected, host_name)
 
     def check_telemetry(self, view):
@@ -1321,7 +1325,7 @@ class HostOutputTests(_Offline):
                 self.script(status(401, PAYLOADS[6]))
                 result = self.handle(host_name, TEXT)
                 self.assertEqual(result["systemMessage"], _failed(JEV, "authentication"))
-                self.assertEqual(result["hookSpecificOutput"]["additionalContext"], _failed(JEV, "authentication"))
+                self.assertNotIn("hookSpecificOutput", result)
         with self.subTest(host="agy", case="failed"):
             self.script(choice(PAYLOADS[0]))
             text = self.handle("agy", TEXT)["injectSteps"][0]["systemMessage"]["systemMessage"]
@@ -1428,7 +1432,7 @@ class _Tools(_Offline):
 
 
 class ToolRouteTests(_Tools):
-    settings = {"telemetry": True, "catalog": [dict(entry) for entry in CATALOG]}
+    settings = {"telemetry": True, "rerank_min_score": None, "catalog": [dict(entry) for entry in CATALOG]}
 
     def test_search_rows_are_catalog_records_and_rerank_numbers(self):
         expected = self.message(SEARCH, self.rows(DESCRIPTIONS, SCORES))
@@ -1810,7 +1814,7 @@ class DetailDecisionTests(_Offline):
 class DetailToolTests(_Tools):
     """report_detail: the footnote holds counts, configured numbers and fixed words only."""
 
-    settings = {"telemetry": True, "catalog": [dict(entry) for entry in CATALOG], "report_detail": True}
+    settings = {"telemetry": True, "rerank_min_score": None, "catalog": [dict(entry) for entry in CATALOG], "report_detail": True}
 
     def test_search_named_and_whole_catalog_footnotes(self):
         footnote = _ranked(4, 4, _shortlist(4, 4))
@@ -1908,7 +1912,7 @@ class DetailToolTests(_Tools):
             "best score", "after the RRF(dense, BM25, k=30) shortlist", cap=2))
         self.assert_clean(cut)
         big = [{"name": "tool.n%02d" % i, "description": "Search orders variant %d." % i} for i in range(30)]
-        self.config = {"telemetry": True, "report_detail": True, "catalog": big}
+        self.config = {"telemetry": True, "report_detail": True, "catalog": big, "rerank_min_score": None}
         self.scores = {entry["name"]: round(0.9 - 0.01 * i, 4) for i, entry in enumerate(big)}
         full = self.submit(self.QUERY)
         self.assertIn(_ranked(5, 25, _shortlist(25, 30)), full.message)
@@ -1918,7 +1922,7 @@ class DetailToolTests(_Tools):
 class EgressTests(_Tools):
     """report_egress: one line on what left the machine, by category and size only."""
 
-    settings = {"telemetry": True, "report_egress": True}
+    settings = {"telemetry": True, "report_egress": True, "rerank_min_score": None}
 
     def test_decision_review_and_recovery_routes(self):
         for index, payload in enumerate(PAYLOADS):
@@ -2118,7 +2122,7 @@ class SingularArmTests(_Tools):
     Line coverage cannot show these arms: each conditional expression shares its line with the plural arm.
     """
 
-    settings = {"telemetry": True, "catalog": [dict(entry) for entry in CATALOG], "report_detail": True,
+    settings = {"telemetry": True, "rerank_min_score": None, "catalog": [dict(entry) for entry in CATALOG], "report_detail": True,
                 "report_egress": True}
 
     def test_a_prompt_without_intent_markers(self):
@@ -2364,7 +2368,7 @@ class _Capped(_Tools):
 class DailyCapTests(_Capped):
     """Local daily caps: fixed texts with counts only, on every path where a cap stops a send."""
 
-    settings = {"telemetry": True, "catalog": [dict(entry) for entry in CATALOG]}
+    settings = {"telemetry": True, "rerank_min_score": None, "catalog": [dict(entry) for entry in CATALOG]}
     NAMED = "도구 후보 재정렬 orders.lookup calendar.list"
 
     def test_a_cap_that_is_not_reached_changes_no_output(self):
@@ -2380,7 +2384,7 @@ class DailyCapTests(_Capped):
             (TEXT, (choice("needs_tool", top=top, usage=usage),)),
             (self.NAMED, ()),
         )
-        base = {"telemetry": True, "catalog": [dict(entry) for entry in CATALOG], "cost_prices": ALL_PRICES}
+        base = {"telemetry": True, "rerank_min_score": None, "catalog": [dict(entry) for entry in CATALOG], "cost_prices": ALL_PRICES}
         for index, (text, replies) in enumerate(scenarios):
             seen = []
             for caps in ({}, {"daily_call_cap": 1000, "daily_cost_cap_usd": 1000}):
@@ -2582,7 +2586,7 @@ class DailyCapTests(_Capped):
 class CappedReportTests(_Capped):
     """report_detail, report_egress and a daily cap together."""
 
-    settings = {"telemetry": True, "catalog": [dict(entry) for entry in CATALOG], "report_detail": True,
+    settings = {"telemetry": True, "rerank_min_score": None, "catalog": [dict(entry) for entry in CATALOG], "report_detail": True,
                 "report_egress": True, "daily_call_cap": 1}
 
     def test_every_capped_path_with_both_reports(self):
@@ -2631,7 +2635,7 @@ class CappedReportTests(_Capped):
 class TelemetryRecordTests(_Offline):
     """Telemetry lines after failures: the schema constant, fixed stage words and numbers only."""
 
-    settings = {"telemetry": True, "catalog": [dict(entry) for entry in CATALOG]}
+    settings = {"telemetry": True, "rerank_min_score": None, "catalog": [dict(entry) for entry in CATALOG]}
 
     def test_failure_routes_write_only_fixed_stage_words(self):
         # The vocabulary above lists every key the router may write.
@@ -2675,7 +2679,7 @@ class StateFileTests(_Capped):
     feedback on the decision cache and the route circuit's failure record.
     """
 
-    settings = {"telemetry": True, "catalog": [dict(entry) for entry in CATALOG], "require_model_attempt": False,
+    settings = {"telemetry": True, "rerank_min_score": None, "catalog": [dict(entry) for entry in CATALOG], "require_model_attempt": False,
                 "decision_cache_ttl": 60, "circuit_failure_threshold": 3, "daily_call_cap": 100,
                 "cost_prices": ALL_PRICES, "bandit": {"enabled": True}}
 
@@ -2733,7 +2737,7 @@ class OlderStateWriterTests(_Offline):
 class LeakDetectionTests(_Capped):
     """The checker itself: real v0.11.0 outputs pass, and the same output with one leaked field fails."""
 
-    settings = {"telemetry": True, "catalog": [dict(entry) for entry in CATALOG], "report_detail": True,
+    settings = {"telemetry": True, "rerank_min_score": None, "catalog": [dict(entry) for entry in CATALOG], "report_detail": True,
                 "report_egress": True}
 
     def rejected(self, message, notice=""):

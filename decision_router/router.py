@@ -10,7 +10,8 @@ import re
 import time
 import unicodedata
 
-from . import (bandit as bandit_module, boundaries as boundaries_module, cache, calibration, catalog, code_search as code_search_module, inputs as inputs_module,
+from . import (bandit as bandit_module, boundaries as boundaries_module, cache, calibration, catalog, code_search as code_search_module,
+               host as host_module, inputs as inputs_module,
                intervention as intervention_module, panel_audit as panel_audit_module, shadow as shadow_module)
 from .calibration import CalibrationConfig, SettingError
 from .inputs import EXCERPT, contains_private, prepare, requested, script_class
@@ -34,15 +35,26 @@ class Outcome:
     failed: bool = False
     notice: str = ""
     silent: bool = False  # Suppressed repeat: the host gets no text at all.
+    # (kind, values) for notices.text(). Only route(only_allowed_text=True) fills it.
+    notices: tuple = ()
+
+
+# Reranker score below which no tool is named.
+DEFAULT_MIN_SCORE = 0.2
+# Of the six seconds, what the first decision model may use while another could still follow.
+DEFAULT_FIRST_SECONDS = 3.5
 
 
 @dataclass(frozen=True)
 class Policy:
     allow_selected_text: bool = False
+    # The hook asks about marked text only. True: it also sends the names of matching intent markers
+    # for a submission without marked text.
+    ask_without_text: bool = False
     sanitize_selected_text: bool = False
     low_cost_tagging: bool = False
     hybrid_search: bool = True
-    rerank_min_score: float | None = None
+    rerank_min_score: float | None = DEFAULT_MIN_SCORE
     rerank_min_gap_ratio: float | None = None
     rerank_max_results: int = 5
     calibration: CalibrationConfig = field(default_factory=CalibrationConfig)
@@ -65,7 +77,7 @@ class Policy:
     telemetry: bool = False
     # Seconds the first decision model may take while a fallback is available
     # (None = it may use the whole submission budget, the v0.6.0 behaviour).
-    first_attempt_seconds: float | None = None
+    first_attempt_seconds: float | None = DEFAULT_FIRST_SECONDS
     # Dense+BM25 fusion: "rrf" (default) or "convex" (arXiv:2210.11934).
     fusion: str = "rrf"
     fusion_alpha: float = 0.5
@@ -153,6 +165,7 @@ _COST_CAP_RANGE = ("null or a number above 0 and at most 1000000, and only when 
                    f"{JEV}, {WIZ}, {GEMINI}, {EMBED}, {RERANK} (plus {PPLX} when enabled)")
 _BUCKET_CAPS_RANGE = (f"null or an object with keys from {', '.join(cache.BUCKETS)}, "
                       f"each null or an integer from 1 to {MAX_DAILY_CALLS}")
+_LIMIT_WORDS = ("cap", "limit", "budget")
 LIMIT_NAME_RANGE = "exactly this name; the settings hold a similar name, which is not read"
 _PACING_RANGE = ("null or an object with only enabled, step_size (0..5], max_threshold_drop [0..0.4], "
                  "tail_quantile [0.5..0.99] and tail_cost_guard; enabled requires daily_call_cap or daily_cost_cap_usd")
@@ -268,8 +281,8 @@ def _policy_uses_pplx(policy: Policy) -> bool:
 # at another key only when it may be a misspelled daily limit (see _check_limit_names).
 # tests/test_v0200_settings_keys.py compares this list with the code.
 SETTINGS_KEYS = frozenset({
-    "allow_selected_text", "bandit", "boundaries", "budget_pacing", "calibration", "catalog", "catalog_digest",
-    "catalog_lint", "circuit_allowed_fails", "circuit_cooldown_seconds", "circuit_failure_threshold",
+    "allow_selected_text", "ask_without_text", "bandit", "boundaries", "budget_pacing", "calibration", "catalog",
+    "catalog_digest", "catalog_lint", "circuit_allowed_fails", "circuit_cooldown_seconds", "circuit_failure_threshold",
     "code_search", "conflict_tiebreaker", "content_key_order", "cost_prices", "daily_bucket_caps",
     "daily_call_cap", "daily_cost_cap_usd", "decision_cache_delta", "decision_cache_ttl", "decision_model",
     "exact_name_fast_path", "fallback_models", "familiarity", "first_attempt_seconds", "fusion",
@@ -304,18 +317,30 @@ _LIMIT_NAMES = {_plain_name(key): key for key in ("daily_call_cap", "daily_cost_
 
 
 def _check_limit_names(settings) -> None:
-    """Reject a top-level key that looks like a misspelled daily limit, because that limit would not apply.
+    """Reject a top-level key that looks like a daily limit, because that limit would not apply.
 
-    A null value counts as not set. So does a name that starts with a comment mark, which is how a limit is
+    That is a misspelled name of a limit, and any other unknown name with "cap", "limit" or "budget" in it,
+    such as daily_call_limit or monthly_budget, however it is spelled. A null value counts as not set. So does a name that starts with a comment mark, which is how a limit is
     set aside on purpose. When the limit it resembles is set under its own name, a limit applies and the other
     key is only unused. The error names the limit, never the key that was typed: it can hold anything.
+    The typed name is kept in `error.typed` for notices.text(), which repeats plain words only.
     """
     for key in sorted(set(settings) - SETTINGS_KEYS):
         if settings[key] is None or key.startswith(("_", "//", "#")):
             continue
-        close = difflib.get_close_matches(_plain_name(key), _LIMIT_NAMES, n=1, cutoff=0.8)
-        if close and settings.get(_LIMIT_NAMES[close[0]]) is None:
-            raise SettingError(_LIMIT_NAMES[close[0]], LIMIT_NAME_RANGE)
+        plain = _plain_name(key)
+        close = difflib.get_close_matches(plain, _LIMIT_NAMES, n=1, cutoff=0.8)
+        if close:
+            limit = _LIMIT_NAMES[close[0]]
+            if settings.get(limit) is not None:
+                continue
+        elif any(word in plain for word in _LIMIT_WORDS):
+            limit = "daily_call_cap"
+        else:
+            continue
+        error = SettingError(limit, LIMIT_NAME_RANGE)
+        error.typed = key
+        raise error
 
 
 def _daily_limits(settings, cost_prices, required_prices) -> tuple:
@@ -409,7 +434,7 @@ def _policy(settings) -> Policy:
                         key="decision_cache_delta")
     cooldown = _finite_req(settings.get("circuit_cooldown_seconds", 20.0), 1.0, 300.0,
                            key="circuit_cooldown_seconds")
-    min_score = _finite_opt(settings.get("rerank_min_score"), -1e6, 1e6, key="rerank_min_score")
+    min_score = _finite_opt(settings.get("rerank_min_score", DEFAULT_MIN_SCORE), -1e6, 1e6, key="rerank_min_score")
     min_gap = _finite_opt(settings.get("rerank_min_gap_ratio"), 0.0, 1.0, inclusive_low=False,
                           key="rerank_min_gap_ratio")
 
@@ -544,6 +569,7 @@ def _policy(settings) -> Policy:
 
     return Policy(
         allow_selected_text=_opt_bool("allow_selected_text", False),
+        ask_without_text=_opt_bool("ask_without_text", False),
         sanitize_selected_text=_opt_bool("sanitize_selected_text", False),
         low_cost_tagging=_opt_bool("low_cost_tagging", False),
         hybrid_search=_opt_bool("hybrid_search", True),
@@ -561,7 +587,7 @@ def _policy(settings) -> Policy:
         cost_prices=cost_prices,
         bandit=bandit_cfg,
         telemetry=_opt_bool("telemetry", False),
-        first_attempt_seconds=_finite_opt(settings.get("first_attempt_seconds"), 0.5, 5.5,
+        first_attempt_seconds=_finite_opt(settings.get("first_attempt_seconds", DEFAULT_FIRST_SECONDS), 0.5, 5.5,
                                           key="first_attempt_seconds"),
         fusion=fusion,
         fusion_alpha=_finite_req(settings.get("fusion_alpha", 0.5), 0.0, 1.0, key="fusion_alpha"),
@@ -621,10 +647,6 @@ def _render(answer):
     return "clarity score={:.2f}/2".format(answer["score"])
 
 
-def _strength(answer):
-    return calibration.strength(answer)
-
-
 def _profile_digest(profile):
     """First 8 hex digits of the SHA-256 of the profile as canonical JSON."""
     canonical = json.dumps(profile, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
@@ -672,6 +694,12 @@ def _no_review_reason(model, fell_back):
 def _failure(model, error):
     extra = getattr(error, "retry_hint", "")
     return f"{model} ({error.code}, {getattr(error, 'stage', 'unknown')}{extra})"
+
+
+def _was_asked(client, model):
+    """False when the time was used up before the model could be asked. Such a failure is not the model's."""
+    stats = getattr(client, "stage_stats", None)
+    return not isinstance(stats, dict) or (stats.get(model) or {}).get("calls", 0) > 0
 
 
 def _mark_shadow_failure(meta, *, code=None, stage="before_send", kind=None):
@@ -875,7 +903,8 @@ def _need_check(client, state, names, records, policy, meta):
     except ProviderError as error:
         if error.code == "local_cap":
             return None, 0, " | Need check skipped (local daily cap).", ""
-        if policy.circuit_failure_threshold > 0 and error.code in TRANSIENT_CODES and not error.locally_deferred:
+        if (policy.circuit_failure_threshold > 0 and error.code in TRANSIENT_CODES and not error.locally_deferred
+                and _was_asked(client, JEV)):
             cache.circuit_record_failure(
                 error.code, threshold=policy.circuit_failure_threshold,
                 cooldown=policy.circuit_cooldown_seconds, name=JEV, allowed_fails=policy.circuit_allowed_fails)
@@ -905,6 +934,7 @@ def _need_footnote(policy, catalog_size, pool_size, needed, shown):
 
 def _tools(client, state, records, source, policy, examples=None, supplied=None, meta=None, aux=None):
     aux = aux or {}
+    meta = {} if meta is None else meta
     flags = aux.get("flags") if policy.catalog_lint == "flag" else None
     dropped = aux.get("dropped", 0)
     found_by = None
@@ -914,6 +944,7 @@ def _tools(client, state, records, source, policy, examples=None, supplied=None,
         exact_names = _order_exact(policy, exact_names, records, examples, aux)
         if policy.tool_provenance:
             found_by = {name: "exact-name" for name in exact_names}
+        meta["_tool"] = exact_names[0]
         return Outcome("exact-name | " + _tool_result(
             exact_names, records, source, max_results=policy.rerank_max_results, found_by=found_by,
             flags=flags) + suffix)
@@ -964,6 +995,8 @@ def _tools(client, state, records, source, policy, examples=None, supplied=None,
     supplied_by = None if supplied is None else aux.get("supplied_by", "catalog")
     cap = policy.rerank_max_results
     if len(names) < 2 and supplied is None:
+        if names:
+            meta["_tool"] = names[0]
         footnote = (_tool_footnote(policy, len(records), len(names), None, shown=min(len(names), cap))
                     if policy.report_detail else "")
         axes, axes_note = (None, "")
@@ -981,6 +1014,7 @@ def _tools(client, state, records, source, policy, examples=None, supplied=None,
         picked, needed, note, failure = _need_check(client, state, names, records, policy,
                                                     meta if meta is not None else {})
         if picked is not None:
+            meta["_tool"] = picked[0][0]
             footnote = (_need_footnote(policy, len(records), len(names), needed, len(picked))
                         if policy.report_detail else "")
             return Outcome(f"{EMBED} → {JEV} | " + _tool_result(
@@ -1004,12 +1038,16 @@ def _tools(client, state, records, source, policy, examples=None, supplied=None,
                        + suffix + " | Rerank skipped (local daily cap).")
             note = guard.notice(policy.require_model_attempt)
             if guard.sent:
+                meta["_tool"] = names[0]
                 return Outcome(listing, False, note)
             if meta is not None:
                 meta["error_code"] = error.code
+                meta["_error"] = error
             return Outcome(listing + " " + note, True)
+        meta["_tool"] = names[0]
         if meta is not None:
             meta["error_code"] = error.code
+            meta["_error"] = error
         footnote = (_tool_footnote(policy, len(records), len(names), supplied_by, shown=min(len(names), cap),
                                    failed=True)
                     if policy.report_detail else "")
@@ -1033,6 +1071,8 @@ def _tools(client, state, records, source, policy, examples=None, supplied=None,
             meta["abstained"] = True
         return Outcome(stages + _abstention(stats, policy) + suffix, False, recovered)
     ordered_names = [n for n, _ in kept]
+    if ordered_names:
+        meta["_tool"] = ordered_names[0]
     ordered_scores = [s for _, s in kept] if any(s is not None for _, s in kept) else None
     footnote = (_tool_footnote(policy, len(records), len(names), supplied_by, shown=len(ordered_names),
                                stats=stats)
@@ -1094,7 +1134,8 @@ def _decide_with_fallback(client, model, state, questions, policy, meta):
     slice_seconds = None
     if (policy.first_attempt_seconds is not None and policy.calibration.cost_budget is None
             and callable(getattr(client, "time_slice", None))
-            and any(not cache.circuit_is_open(name=candidate) for candidate in order[1:])):
+            and any(policy.circuit_failure_threshold <= 0 or not cache.circuit_is_open(name=candidate)
+                    for candidate in order[1:])):
         slice_seconds = policy.first_attempt_seconds
     for position, candidate in enumerate(order):
         if candidate != model and cache.circuit_is_open(name=candidate):
@@ -1113,10 +1154,12 @@ def _decide_with_fallback(client, model, state, questions, policy, meta):
                 raise
             last_error = error
             if meta is not None:
+                meta["_error"] = error
                 meta.setdefault("_failures", []).append(_failure(candidate, error))
             if error.code not in TRANSIENT_CODES:
                 raise
-            if policy.circuit_failure_threshold > 0 and not error.locally_deferred:
+            if (policy.circuit_failure_threshold > 0 and not error.locally_deferred
+                    and _was_asked(client, candidate)):
                 cache.circuit_record_failure(
                     error.code, threshold=policy.circuit_failure_threshold,
                     cooldown=policy.circuit_cooldown_seconds, name=candidate,
@@ -1187,11 +1230,17 @@ def _boundary_denied(verdict):
     return verdict is not None and verdict["enforce"] == "deny"
 
 
+def _boundary_text(verdict):
+    if verdict is None or verdict["enforce"] != "ask":
+        return ""
+    return f"[boundary: ask ({verdict['rule']}) — approval required before acting]"
+
+
 def _boundary_notice(result, verdict):
-    if result.silent or verdict is None or verdict["enforce"] != "ask":
+    text = _boundary_text(verdict)
+    if result.silent or not text:
         return result
-    return Outcome(result.message + f" | [boundary: ask ({verdict['rule']}) — approval required before acting]",
-                   result.failed, result.notice, result.silent)
+    return Outcome(result.message + " | " + text, result.failed, result.notice, result.silent)
 
 
 def _route(item, settings, policy, client, records, labels, examples, meta, aux=None):
@@ -1217,7 +1266,8 @@ def _route_allowed(item, settings, policy, client, records, labels, examples, me
                               and "classification or tagging" in item.signals
                               and labels and item.short)
     low_cost = (wants_low_cost and bool(labels) and item.short) or specialty_low_cost
-    source = "user config" if "catalog" in settings else "Agentic Vault built-ins"
+    source = ("user config" if settings.get("catalog") != catalog.AGENTIC_VAULT_NAME
+              else "Agentic Vault built-ins")
     aux = {**(aux or {}), "lexical_query": _lexical_query(item)}
     # Intent markers alone do not say which tool is needed, so only a selected span is asked about.
     aux["need_check"] = policy.tool_need_check and item.selected
@@ -1373,6 +1423,7 @@ def _route_allowed(item, settings, policy, client, records, labels, examples, me
     # From here on, model is the actual responder. Preserve the requested arm
     # separately for fallback notices. Never let it stand in for a reviewer.
     meta["model"] = model
+    meta["_answers"] = [(model, qid, first)]  # the last one is the one that counts
     cal = policy.calibration
     meta["strength"] = round(calibration.reliability(first, model, cal), 4)
     m_val = calibration.margin(first)
@@ -1515,6 +1566,9 @@ def _route_allowed(item, settings, policy, client, records, labels, examples, me
         second_usage = getattr(client, "last_usage", None)
         arb = calibration.arbitrate_cascade(first, second, first_model=model, second_model=review_model, cal=cal)
         meta["agreed"] = arb["agreed"]
+        reviewed = (review_model, qid, second)
+        meta["_answers"] = ([*meta["_answers"], reviewed] if arb["preferred"] == review_model
+                            else [reviewed, *meta["_answers"]])
         meta["meta_verified"] = arb["meta_verified"]
         tag = "[agreed]" if arb["agreed"] else f"[conflict; prefer {arb['preferred']}]"
         if not arb["meta_verified"]:
@@ -1562,7 +1616,8 @@ def _route_allowed(item, settings, policy, client, records, labels, examples, me
                         _mark_shadow_failure(meta, code="local_cap", stage=error.stage)
                         return Outcome(detail + " | Tiebreaker skipped (local daily cap).", False,
                                        guard.notice(policy.require_model_attempt))
-                    if policy.circuit_failure_threshold > 0 and not error.locally_deferred:
+                    if (policy.circuit_failure_threshold > 0 and not error.locally_deferred
+                            and _was_asked(client, third)):
                         cache.circuit_record_failure(
                             error.code, threshold=policy.circuit_failure_threshold,
                             cooldown=policy.circuit_cooldown_seconds, name=third,
@@ -1581,6 +1636,9 @@ def _route_allowed(item, settings, policy, client, records, labels, examples, me
                     first_model=model, second_model=review_model, third_model=third, cal=cal,
                 )
                 meta["tiebreaker"] = True
+                replies = {model: first, review_model: second, third: third_ans}
+                meta["_answers"] = sorted(((name, qid, reply) for name, reply in replies.items()),
+                                          key=lambda row: row[0] == tie["preferred"])
                 meta["tiebreaker_model"] = third
                 meta["tiebreaker_consensus"] = tie["consensus"]
                 meta["meta_verified"] = tie["meta_verified"]
@@ -1616,6 +1674,7 @@ def _route_allowed(item, settings, policy, client, records, labels, examples, me
         meta["route"] = "decision_to_tool"
         try:
             follow = _tools(client, item.state, records, source, policy, examples=examples, meta=meta, aux=aux)
+            meta["_follow"] = follow.message
             return Outcome(detail + " | " + follow.message, follow.failed, follow.notice)
         except ProviderError as error:
             guard = _cap_guard(client)
@@ -1910,6 +1969,13 @@ def _egress_line(log, item, prompt, records, examples, meta):
     return " | Sent this submission: " + "; ".join(parts) + "."
 
 
+def _sent_line(log, *submission):
+    """The egress line for a submission without advice to follow, or "" when nothing was sent."""
+    if log is None or all(call["delivery"] == "not_sent" for call in log.calls):
+        return ""
+    return _egress_line(log, *submission).removeprefix(" | ")
+
+
 def _verification_line(policy, client, meta):
     """Only count validated responses. Consensus cannot establish model execution."""
     if not policy.report_verification:
@@ -1920,8 +1986,134 @@ def _verification_line(policy, client, meta):
             f"Arbitration: {arbitration}. Execution proof: not checked. Task completion: not assessed.")
 
 
-def route(prompt, session=""):
+def _usable_settings(settings):
+    """Leave out each setting that cannot be used, so that the others apply. Returns (settings, errors).
+
+    Raises when a daily limit or a boundary cannot be applied, and when no single setting is to blame.
+    """
+    errors = []
+    while True:
+        try:
+            checked, _ = catalog.without_bad_entries(settings)
+            catalog.entries_with_examples(checked)
+            _labels(checked)
+            _policy(checked)
+            catalog.entry_bodies(checked)
+            return settings, errors
+        except SettingError as error:
+            key = re.split(r"[.\[]", error.key)[0]
+            if (key not in settings or error.allowed == LIMIT_NAME_RANGE
+                    or key in ("boundaries", "allow_selected_text", *_LIMIT_NAMES.values())):
+                raise
+            errors.append(error)
+            settings = {name: value for name, value in settings.items() if name != key}
+
+
+def settings_notice(error, stopped):
+    """The notice for a rejected setting as (kind, values)."""
+    if getattr(error, "typed", None) is not None:
+        return "unknown_limit", {"key": error.typed}
+    key, allowed = ((error.key, error.allowed) if isinstance(error, SettingError) else ("configuration", ""))
+    return "bad_settings", {"key": key, "allowed": allowed, "stopped": stopped}
+
+
+def skipped_notice(skipped):
+    return "bad_settings", {"key": "catalog " + catalog.skipped_text(skipped), "allowed": "", "stopped": False}
+
+
+def _unsent_notice(prompt, policy):
+    """Why marked text was not sent, as (kind, values), or None when nothing was marked."""
+    if "<route-input" not in prompt.lower():
+        return None
+    if not policy.allow_selected_text:
+        return "sending_off", {"path": catalog.settings_place()}
+    parts = EXCERPT.findall(prompt[:32768])
+    if len(parts) != 1 or not 0 < len(parts[0].strip()) <= 1600 or "<route-input" in parts[0].lower():
+        return "text_form", {}
+    return "text_held", {}
+
+
+_ERROR_NOTICES = {"missing_api_key": "missing_key", "authentication": "bad_key",
+                  "payment_required": "payment_required", "rate_limit": "rate_limit"}
+
+
+def _limit_notice(guard):
+    """The notice for a request that the daily limit refused as (kind, values)."""
+    reason = (guard.blocked or {}).get("reason")
+    if reason == "bucket_reached":
+        return "daily_cap", {"key": "daily_bucket_caps"}
+    if reason == "reached":
+        by_calls = guard.call_cap is not None and guard.blocked["calls"] >= guard.call_cap
+        return "daily_cap", {"key": "daily_call_cap" if by_calls else "daily_cost_cap_usd"}
+    return "state_folder", {"path": host_module.state_folder()}
+
+
+def _failure_notice(meta, guard):
+    """The notice for a question without an answer as (kind, values)."""
+    error = meta.get("_error")
+    code = getattr(error, "code", None) or meta.get("error_code") or "transport"
+    if code == "local_cap" and guard is not None:
+        return _limit_notice(guard)
+    kind = _ERROR_NOTICES.get(code, "no_answer")
+    return kind, ({"seconds": error.retry_after} if kind == "rate_limit" and error is not None
+                  else {"code": code} if kind == "no_answer" else {})
+
+
+def _without_answer(verdict, sent=""):
+    """What still reaches the model when no answer does: the note of a rule "ask" and the line about what was sent."""
+    return " | ".join(filter(None, (_boundary_text(verdict), sent)))
+
+
+def _for_host(result, item, client, guard, meta, found, verdict, *, sent, tail=""):
+    """What the hook hands on: advice only when it says something, and what the person has to know.
+
+    The answer "clarify" says nothing. When only one of several models gave it, the answer that counts
+    stands alone. A decision whose review or tool search failed is still an answer, and so are the tools
+    found before the reranker failed or was refused. `result` ends with `tail`; `sent` is its egress line alone.
+    """
+    model, qid, final = (meta.get("_answers") or [(None, None, None)])[-1]
+    tool = meta.get("_tool")
+    rest = _without_answer(verdict, sent)
+    if result.failed and final is None and tool is None:
+        return Outcome(rest, not rest, notices=(*found, _failure_notice(meta, guard)))
+    unclear = [reply for _, _, reply in meta.get("_answers", ()) if reply.get("choice") == "clarify"]
+    message = result.message
+    if result.silent or (final is None and tool is None) or (final is not None and final in unclear):
+        message, answer = "", ("nothing",)
+        meta.pop("_returned_fingerprint", None)
+    else:
+        if unclear:
+            message = f"{ADVICE}{model} | {qid}: {_render(final)}"
+            if meta.get("_follow"):
+                message += " | " + meta["_follow"]
+        if tool is not None and (final is None or not result.failed):
+            answer = ("tool", tool)
+        elif final["type"] == "choice":
+            answer = ("choice", final["choice"], final["probabilities"][final["choice"]])
+        else:
+            answer = (final["type"], final[final["type"]])
+    if not message:
+        message = rest
+    elif unclear:
+        message = _boundary_notice(Outcome(message), verdict).message + tail
+    if item.selected and getattr(client, "validated_replies", 1):
+        asked = ", ".join(dict.fromkeys(name for name, _, _ in meta.get("_answers") or ()))  # a weak answer has two
+        found = (*found, ("asked", {"model": asked or getattr(client, "last_model", None) or EMBED,
+                                    "answer": answer, "cost": getattr(client, "billed", None)}))
+    if any(stage["status"] == "not_attempted:local_cap" for stage in (getattr(client, "stage_stats", None) or {}).values()):
+        found = (*found, _limit_notice(guard))
+        message = message.replace(f"{EMBED} → {RERANK} | ", f"{EMBED} | ", 1)  # the reranker was not asked
+    elif result.failed and tool is not None:
+        found = (*found, _failure_notice(meta, guard))
+    return Outcome(message, notices=tuple(found), silent=not message and not found)
+
+
+def route(prompt, session="", *, only_allowed_text=False):
     """One new authorized submission; hook adapters own event deduplication.
+
+    With `only_allowed_text` (the hook) a model is asked only about text that the person marked and allowed
+    to be sent, or, with the setting ask_without_text, about the names of matching intent markers. The
+    outcome then carries notices for the person, and no advice when there is none to give.
 
     `session` is an opaque key of the host session. Only the opt-in
     intervention and remindability guards read it, and without one neither suppresses repeats.
@@ -1932,11 +2124,15 @@ def route(prompt, session=""):
     meta = {"escalated": False, "abstained": False, "cache_hit": False, "circuit_open": False, "failed": False}
     digest_changed = False
     skip_note = ""
+    found = ()  # notices for the person, with only_allowed_text
     try:
         aux = {}
         settings = None
         try:
             settings = catalog.config()
+            rejected = []
+            if only_allowed_text:
+                settings, rejected = _usable_settings(settings)
             settings, skipped = catalog.without_bad_entries(settings)
             records, examples = catalog.entries_with_examples(settings)
             labels = _labels(settings)
@@ -1959,11 +2155,20 @@ def route(prompt, session=""):
             if skipped:
                 skip_note = (f"Decision Router skipped {len(skipped)} catalog entr{'y' if len(skipped) == 1 else 'ies'}: "
                              f"{catalog.skipped_text(skipped)}. The other settings apply.")
+            if only_allowed_text:
+                found = (*(settings_notice(error, False) for error in rejected),
+                         *((skipped_notice(skipped),) if skipped else ()))
+                if policy.boundaries is not None and policy.boundaries.unreadable:
+                    found += (settings_notice(SettingError("boundaries.path", "a readable file with valid rules"),
+                                              True),)
         except (ValueError, OSError, RecursionError, OverflowError) as error:
             policy, error, stopped = after_settings_error(settings, error)
             settings, records, examples, labels, aux = {}, {}, {}, {}, {}
             meta.pop("lint_flagged", None)
             warning = _settings_warning(error, policy, stopped)
+            if only_allowed_text:
+                # Without the settings no text is allowed to be sent.
+                return Outcome(warning, True, notices=(settings_notice(error, True),))
             if stopped:
                 return Outcome(warning, True)
         if policy.telemetry:
@@ -1978,12 +2183,25 @@ def route(prompt, session=""):
             )
             boundary_verdict = _boundary_preflight(item, policy, meta)
             if _boundary_denied(boundary_verdict):
-                return Outcome("", silent=True)
+                return Outcome("", silent=not found, notices=found)
+
+        if only_allowed_text:
+            if item is None:
+                item = prepare(prompt, allow_excerpt=policy.allow_selected_text,
+                               sanitize_excerpt=policy.sanitize_selected_text)
+            unsent = None if item.selected else _unsent_notice(prompt, policy)
+            if unsent or not (item.selected or (policy.ask_without_text and item.signals)):
+                found += (unsent,) if unsent else ()
+                note = _boundary_text(boundary_verdict)
+                return Outcome(note, silent=not note and not found, notices=found)
 
         if not policy.require_model_attempt and policy.circuit_failure_threshold > 0 and cache.circuit_is_open():
             meta["circuit_open"] = True
             meta["failed"] = True
             meta["error_code"] = "circuit_open"
+            if only_allowed_text:
+                rest = _without_answer(boundary_verdict)
+                return Outcome(rest, not rest, notices=(*found, _failure_notice(meta, None)))
             egress = _egress_line(None, None, prompt, records, examples, meta) if policy.report_egress else ""
             return _boundary_notice(
                 Outcome(warning + "Decision Router circuit open (cooldown active); continuing without remote call."
@@ -2011,7 +2229,9 @@ def route(prompt, session=""):
                 route_impl(item, settings, policy, client, records, labels, examples, meta, aux),
                 boundary_verdict)
             if result.silent:
-                return result
+                return (_for_host(result, item, client, guard, meta, found, boundary_verdict,
+                                  sent=_sent_line(log, item, prompt, records, examples, meta))
+                        if only_allowed_text else result)
             if meta.get("_issue") and not result.failed:
                 # A failed review or tool search is not recorded, so sending the request again retries it.
                 intervention_module.record_intervention(meta["_issue"])
@@ -2038,9 +2258,12 @@ def route(prompt, session=""):
             notice = " ".join(filter(None, (skip_note, notice, result.notice)))
             egress = _egress_line(log, item, prompt, records, examples, meta) if policy.report_egress else ""
             digest_tail = " | Catalog digest changed since last run." if digest_changed else ""
-            outcome = Outcome(warning + result.message + egress + digest_tail + _verification_line(policy, client, meta),
-                              bool(warning) or result.failed, notice)
-            if meta.get("_returned_fingerprint") and not outcome.failed and result.message:
+            tail = egress + digest_tail + _verification_line(policy, client, meta)
+            outcome = Outcome(warning + result.message + tail, bool(warning) or result.failed, notice)
+            if only_allowed_text:
+                outcome = _for_host(outcome, item, client, guard, meta, found, boundary_verdict, tail=tail,
+                                    sent=_sent_line(log, item, prompt, records, examples, meta))
+            if meta.get("_returned_fingerprint") and not outcome.failed and outcome.message:
                 # This is a recommendation constructed and returned locally.
                 # The host's display/delivery is not observed by this hook.
                 intervention_module.record_returned(meta["_returned_fingerprint"])
@@ -2048,6 +2271,9 @@ def route(prompt, session=""):
         except ProviderError as error:
             meta["failed"] = True
             meta["error_code"] = error.code
+            # A limit that is reached after another failure explains less than that failure.
+            if error.code != "local_cap" or "_error" not in meta:
+                meta["_error"] = error
             if policy.circuit_failure_threshold > 0 and not error.locally_deferred:
                 cache.circuit_record_failure(
                     error.code,
@@ -2055,6 +2281,9 @@ def route(prompt, session=""):
                     cooldown=policy.circuit_cooldown_seconds,
                     allowed_fails=policy.circuit_allowed_fails,
                 )
+            if only_allowed_text:
+                rest = _without_answer(boundary_verdict, _sent_line(log, item, prompt, records, examples, meta))
+                return Outcome(rest, not rest, notices=(*found, _failure_notice(meta, guard)))
             if error.code == "local_cap" and guard is not None:
                 earlier = meta.get("_failures") or []
                 lead = ("Decision Router request failed: " + ", ".join(earlier) + ". ") if earlier else ""

@@ -19,7 +19,7 @@ class SubmissionGuarantees(unittest.TestCase):
         env = patch.dict(os.environ, {"DR_STATE_DIR": tmp.name, "BIZROUTER_API_KEY": "unit-only-credential"})
         env.start()
         self.addCleanup(env.stop)
-        self.settings = {"telemetry": True}
+        self.settings = {"telemetry": True, "catalog": "agentic-vault"}
         self.calls = []
         self.answers = []
         for mock in (patch.object(router.catalog, "config", return_value=self.settings),

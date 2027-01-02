@@ -4,6 +4,10 @@
 
 Every row of `references.md` whose role starts with "Adopted" or "Partial adoption" has an entry here, under a heading that carries the same link. `tests/test_v080_upgrades.py` (`DeviationDocTests`) fails when a row has no entry or an entry has no row. Rows with another role ("design background", "threat model", "caveat", "evaluation reference") implement nothing from their source, so there is nothing to compare.
 
+"Default mode" in the entries below means the mode without marked text, in which only the names of matched intent markers are sent. It was the default up to v0.33.0. Since v0.34.0 it runs only with `"ask_without_text": true`.
+
+`decision_router/inputs.py` and `decision_router/providers.py` stand in `plugins/decision-router/skills/label-many/scripts/` since v0.34.0. Both plugins load them from there.
+
 ## How this document was produced, and how far to trust it
 
 - **The repository side** of each entry was written from the code at v0.8.0, read line by line. The entries for UTS #39, gitleaks and detect-secrets were written, and the Reciprocal Rank Fusion entry extended, from the code at v0.10.0. The entries for arXiv:2605.27752, Certifying algorithms, PEP 578, Hypothesis, Metamorphic Testing, the AstroQ object route, the simulation tutorial of Morris, White & Crowther, arXiv:2608.00183 and RouterArena were written, and the Trust or Escalate, symmetric-q-stability-lean and LiteLLM entries amended, from the code at v0.11.0. The entries for scikit-learn calibration, betacal, dcurves, Howard et al., Ramdas et al., Open Bandit Pipeline and confseq were written from the code at v0.12.0; their source side rests on the 2026-12-15 survey record (titles, licences and the named methods) and no source code was copied. The Section 8 entries (Venn-Abers, Dual Mirror Descent, tail-cost routing, Learn then Test 2D, CSLS, QB-Norm, scikit-hubness, E-detectors, PSIS, SWITCH-DR, off-policy confidence sequences, and the AstroQ/BioQ endpoint contracts) were written from the code at v0.13.0 and the 2026-12-16 live-verified arXiv/GitHub/AstroQ/BioQ audit record, with no source code copied. Where a statement about the code is covered by a test, the entry names it.
@@ -229,7 +233,7 @@ The source page did not open; this entry rests on the commonly cited formula, a 
 ### [Towards Trustworthy Reranking: A Simple yet Effective Abstention Mechanism (arXiv:2402.12997)](https://arxiv.org/abs/2402.12997)
 
 - **Same**: reranker scores are used to decide not to answer, without access to the model's internals.
-- **Differs**: the source makes one decision per query, abstain or return the list, from statistics of the score list or from a regression fitted on labelled reference queries. `filter_reranked` drops individual candidates below `rerank_min_score`, abstains when none remain, and can prune candidates far below the best one (`rerank_min_gap_ratio`). Both settings are off by default.
+- **Differs**: the source makes one decision per query, abstain or return the list, from statistics of the score list or from a regression fitted on labelled reference queries. `filter_reranked` drops individual candidates below `rerank_min_score`, abstains when none remain, and can prune candidates far below the best one (`rerank_min_gap_ratio`). Since v0.34.0 `rerank_min_score` is 0.2 by default and `null` switches it off; before that both settings were off by default.
 - **Not implemented**: the reference-based regression.
 
 ### [ScaleMCP: Dynamic and Auto-Synchronizing Model Context Protocol Tools for LLM Agents (arXiv:2505.06416)](https://arxiv.org/abs/2505.06416)
@@ -338,7 +342,7 @@ The plugin file `detect_secrets/plugins/basic_auth.py` and the licence were read
 Only the project's README was read, and it does not name the settings below. The pattern was taken from the project as generally known, with no code copied and no dependency.
 
 - **Same**: a transient failure moves to another model, repeated failures open a cooldown window, and cost is estimated per call from token usage.
-- **Differs**: the fallback table has three fixed entries and at most one fallback per model unless `fallback_models` is set. `circuit_allowed_fails` opens the circuit after that many consecutive transient failures plus one. No price table is bundled, so cost is reported only when the user supplies `cost_prices`.
+- **Differs**: the built-in fallback table has four entries. Jev, Gemini and Wiz have one fallback each, and the Perplexity decider has two (Jev, then Gemini). Once any option that uses the Perplexity decider is on, every model has two. `fallback_models` replaces the table. `circuit_allowed_fails` opens the circuit after that many consecutive transient failures plus one. No price table is bundled, so cost is reported only when the user supplies `cost_prices`.
 - **Not implemented**: load balancing across deployments, provider adapters, and spend tracking per key or team (v0.11.0 adds only a local per-day cap on attempts and estimated USD, described under the AstroQ entry).
 
 ### [RouterArena: An Open Platform for Comprehensive Comparison of LLM Routers (arXiv:2510.00202)](https://arxiv.org/abs/2510.00202)
@@ -356,7 +360,7 @@ Read through the page-fetch tool: the arXiv abstract page and the README of [Rou
 Read from the AstroQ connector's tool descriptions for the object, known, new and lightcurve routes, which were loaded as text on 2026-12-14 and not called, and from the research record that quotes them. The documentation page itself, whose anchors the record names, was not opened for this entry.
 
 - **Same**: each part of a composite answer carries its own status and its own milliseconds, so a partial failure is visible rather than silent. Output carries a constant format identifier. A self-imposed daily limit stops calls before an outside allowance is exhausted, says so until 00:00 UTC, and the refused request costs nothing.
-- **Differs**: the per-part record goes only to opt-in local telemetry and never to the answer the host sees. The parts are the router's six model routes, and the status words are the router's own (`ok`, `failed:<code>` with the send stage, `skipped:<reason>`, `unavailable:budget`, `not_attempted:local_cap`) rather than ok, absent and unavailable. A part that runs out of time is `failed:timeout` when a request may already have been sent; only a part that could not start is `unavailable:budget`. The identifier names the telemetry format (`avdr.telemetry/2`), not a route contract. The daily limit is chosen by the user, is off by default, counts every attempt including failures (and, optionally, estimated USD from the user's `cost_prices`), and is kept in local SQLite. The call that crosses the cost limit is still sent, because its cost is known only from its reply. An invalid cap setting makes the whole settings file invalid, so the router then runs default routing without a cap.
+- **Differs**: the per-part record goes only to opt-in local telemetry and never to the answer the host sees. The parts are the router's six model routes, and the status words are the router's own (`ok`, `failed:<code>` with the send stage, `skipped:<reason>`, `unavailable:budget`, `not_attempted:local_cap`) rather than ok, absent and unavailable. A part that runs out of time is `failed:timeout` when a request may already have been sent; only a part that could not start is `unavailable:budget`. The identifier names the telemetry format (`avdr.telemetry/2`), not a route contract. The daily limit is chosen by the user, is off by default, counts every attempt including failures (and, optionally, estimated USD from the user's `cost_prices`), and is kept in local SQLite. The call that crosses the cost limit is still sent, because its cost is known only from its reply. An invalid cap setting stops all sending until it is corrected (since v0.24.0; before that the router went on without a cap).
 - **Not implemented**: an overall complete or partial status (the router's messages already name the parts that failed), per-part results in the hook output, a limit derived from a provider's published allowance, and a separate quota to which refusals are "not charged" (nothing is sent, so nothing is billed).
 
 ### [st-tech/zr-obp: Open Bandit Pipeline (Apache-2.0)](https://github.com/st-tech/zr-obp/)
@@ -500,7 +504,7 @@ The entries in this section were written from the code at v0.14.0 and the 2026-1
 ### [Beyond Single-Shot: Multi-step Tool Retrieval via Query Planning (Fang & Glass, arXiv:2601.07782)](https://arxiv.org/abs/2601.07782)
 
 - **Same**: fuses multiple rankings by each candidate's best rank rather than only summing ranks, and evaluates retrieval changes against a permutation null.
-- **Differs**: `fusion: "peak"` (`peak_rank_fusion`) takes the dense order and the BM25 order for one query (the router does not generate multiple sub-queries), ranks by each tool's best rank, and breaks ties by dense position; `rrf` and `convex` remain unchanged and `rrf` stays the default. `evaluate --tool-retrieval` runs a report-only on/off comparison over `eval/dataset.json` `hybrid_cases` with `permutations` seeded shuffles of each case's dense rank list (`random.Random(seed)`, default seed 20261217, 200 permutations); an observed MRR@3 or Recall@3 delta at or inside the null quantiles is reported as `no_improvement`.
+- **Differs**: `fusion: "peak"` (`fusion_order_scores`) takes the dense order and the BM25 order for one query (the router does not generate multiple sub-queries), ranks by each tool's best rank, and breaks ties by dense position; `rrf` and `convex` remain unchanged and `rrf` stays the default. `evaluate --tool-retrieval` runs a report-only on/off comparison over `eval/dataset.json` `hybrid_cases` with `permutations` seeded shuffles of each case's dense rank list (`random.Random(seed)`, default seed 20261217, 200 permutations); an observed MRR@3 or Recall@3 delta at or inside the null quantiles is reported as `no_improvement`.
 - **Not implemented**: an LLM query planner, multi-query execution, or live budget-aware planning.
 
 ### [Galaxy Morphology Classification: Uncertainty Modeling and Out of Distribution Detection (Prakash, Desai & Srijith, arXiv:2608.16654)](https://arxiv.org/abs/2608.16654)
@@ -768,6 +772,7 @@ Read the PR, family 387 scope guide, NumberFieldBSD challenge, solution and Comp
 
 - **Same**: gates model reliability (`reliable`, `partial`, `unreliable`) before trusting predictions when inputs or telemetry drift outside the operating envelope.
 - **Differs**: uses deterministic threshold checks on feature-drift TVD, k-NN familiarity distance, profile staleness and signal absence (`assess_operational_reliability`), not a learned autoencoder or generative anomaly detector.
+- **Removed in v0.34.0**: `assess_operational_reliability` is gone. No setting and no command reached it, so it could only be called from Python. This entry describes v0.31.0 to v0.33.0.
 - **Not measured**: false-rejection rate of the gate on live prompts.
 
 ### [Learning to Route LLMs from Bandit Feedback: One Policy, Many Trade-offs (arXiv:2510.07429)](https://arxiv.org/abs/2510.07429)
@@ -780,6 +785,7 @@ Read the PR, family 387 scope guide, NumberFieldBSD challenge, solution and Comp
 
 - **Same**: adjusts an online abstention threshold under partial (accepted-only) feedback to track a target selective risk `alpha`.
 - **Differs**: pure stdlib `OnlineConformalAbstainer` in `decision_router/bandit.py` uses bounded gradient steps on policy-accepted items and separates below-threshold exploration probes from policy selective risk; does not implement the full adversarial regret-to-risk conversion proof or hook persistence.
+- **Removed in v0.34.0**: `OnlineConformalAbstainer` is gone. No setting and no command reached it, so it could only be called from Python. This entry describes v0.31.0 to v0.33.0.
 - **Not measured**: adversarial shift convergence on live streams.
 
 ### [Active Testing: Sample-Efficient Model Evaluation (arXiv:2103.05331)](https://arxiv.org/abs/2103.05331)
@@ -792,36 +798,42 @@ Read the PR, family 387 scope guide, NumberFieldBSD challenge, solution and Comp
 
 - **Same**: applies a calibrated conformal cutoff after two-stage retrieval/reranking to control prefix size and allow abstention when no candidate passes.
 - **Differs**: `catalog.conformal_tool_cutoff` consumes an externally calibrated scalar threshold (`weighted_crc`) on scored candidates and does not perform end-to-end joint two-stage calibration or KV-cache eviction (from TRACE `arXiv:2611.34954`).
+- **Removed in v0.34.0**: `conformal_tool_cutoff` is gone. No setting and no command reached it, so it could only be called from Python. This entry describes v0.31.0 to v0.33.0.
 - **Not measured**: live tool-recall vs prompt-token savings on host sessions.
 
 ### [PC-SubMax: Efficient Prompt Compression via Regularized Submodular Maximization (arXiv:2609.32474)](https://arxiv.org/abs/2609.32474)
 
 - **Same**: greedily selects a subset balancing query relevance, pairwise redundancy penalty (using cached embeddings), and token/character cost under an optional knapsack cap.
 - **Differs**: `catalog.select_diverse_tools` uses max-cosine MMR redundancy over already-cached tool vectors and strict character-length cap `max_chars` (not log-determinant kernel matrices or prompt-sentence compression).
+- **Removed in v0.34.0**: `select_diverse_tools` is gone. No setting and no command reached it, so it could only be called from Python. This entry describes v0.31.0 to v0.33.0.
 - **Not measured**: multi-tool task completion lift on real host sessions.
 
 ### [Off-policy evaluation for slate recommendation (arXiv:1605.04812)](https://arxiv.org/abs/1605.04812)
 
 - **Same**: computes the Pseudoinverse (PI) slate estimator with unsupported deterministic-slot guards and Kish ESS.
 - **Differs**: assumes factorized per-slot marginal propensities and additive slot rewards in offline `shadow.pseudoinverse_slate_ope`; does not implement general matrix pseudoinverse over non-factorized joint slate logging distributions or reuse code from `adith387/slates_semisynth_expts`.
+- **Removed in v0.34.0**: `pseudoinverse_slate_ope` is gone. No setting and no command reached it, so it could only be called from Python. This entry describes v0.31.0 to v0.33.0.
 - **Not measured**: empirical variance on logged production tool slates.
 
 ### [aiueola/wsdm2022-cascade-dr (Apache-2.0)](https://github.com/aiueola/wsdm2022-cascade-dr)
 
 - **Same**: evaluates top-to-bottom ranked lists via prefix-matched Cascade Doubly-Robust (`cascade_dr`) and Cascade-IPS (`cascade_ips`) estimators with slot-level reward models.
 - **Differs**: pure stdlib reimplementation (`shadow.cascade_dr_ranking_ope`) using caller-supplied per-slot `q_hat` predictions and optional `clip_weight`; does not include automatic user-behavior model selection from `aiueola/kdd2023-aips` or embedding-space GMIPS/MRIPS (`arXiv:2506.00446`).
+- **Removed in v0.34.0**: `cascade_dr_ranking_ope` is gone. No setting and no command reached it, so it could only be called from Python. This entry describes v0.31.0 to v0.33.0.
 - **Not measured**: real host tool-click cascade behavior.
 
 ### [Distributional Off-Policy Evaluation for Slate Recommendations (arXiv:2308.14165)](https://arxiv.org/abs/2308.14165)
 
 - **Same**: reports weighted empirical CDF quantiles (`p10`..`p90`) and exact lower-tail `CVaR_alpha` over observed and importance-weighted slate rewards.
 - **Differs**: `shadow.distributional_slate_summary` uses finite-sample weighted empirical CDFs (keeping signed estimator-term dispersion separate under `estimator_term_distribution`) rather than doubly-robust kernel CDF estimation.
+- **Removed in v0.34.0**: `distributional_slate_summary` is gone. No setting and no command reached it, so it could only be called from Python. This entry describes v0.31.0 to v0.33.0.
 - **Not measured**: tail-risk calibration on live tool slates.
 
 ### [snyk/agent-scan (Apache-2.0)](https://github.com/snyk/agent-scan)
 
 - **Same**: pins per-tool SHA-256 digests over name, description, examples and parameter schemas to detect silent post-approval mutations (rug-pulls), and checks statically for cross-tool shadowing and hidden parameter-schema instructions.
 - **Differs**: pure local stdlib helpers (`catalog.tool_pin_digest`, `diff_catalog_pins`, `lint_catalog_security`) and read-only `doctor.py` pin-drift reporting with no external scanner service, proxy, or MCPTox dataset (`arXiv:2508.14925`) bundled; static heuristics cannot stop adaptive or paraphrased attacks.
+- **Since v0.34.0**: no setting reached `lint_catalog_security` in v0.31.0 to v0.33.0; it could only be called from Python. Now `python -m decision_router.catalog_audit` runs it and lists what it found under `security_flags`.
 - **Not measured**: detection recall against real-world MCP servers.
 
 ## v0.32.0 — Shared rate limits, catalog coverage and review checks

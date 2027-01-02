@@ -118,9 +118,10 @@ class BudgetTests(Isolated):
 class EvidenceTests(Isolated):
     def test_release_and_documented_examples(self):
         root = Path(ev.__file__).resolve().parents[1]
-        for host in (".claude-plugin", ".codex-plugin", ".antigravity-plugin"):
-            manifest = json.loads((root / host / "plugin.json").read_text(encoding="utf-8"))
-            self.assertEqual(evidence.RELEASE, "v" + manifest["version"])
+        for folder in (root, root / "plugins" / "decision-router"):
+            for host in (".claude-plugin", ".codex-plugin", ".antigravity-plugin"):
+                manifest = json.loads((folder / host / "plugin.json").read_text(encoding="utf-8"))
+                self.assertEqual(evidence.RELEASE, "v" + manifest["version"])
         examples = root / "eval"
         flags = self.cli("--compare-inputs", str(examples / "code-search.base.json"),
                          str(examples / "code-search.example.json"))["changed"]
@@ -319,6 +320,7 @@ class NavigationTests(Isolated):
     def test_wire_query_and_host_visibility(self):
         captured = []
         settings = copy.deepcopy(self.settings)
+        settings["rerank_min_score"] = None  # the simulated scores are far below the default minimum
         settings["code_search"].update(current_revision="a"*40, indexed_revision="b"*40, dirty=False)
 
         def run(config):

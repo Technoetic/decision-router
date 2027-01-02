@@ -1,6 +1,5 @@
 """Offline Conformal Risk Control (CRC), Non-Exchangeable / Weighted CRC, Mondrian
-group-conditional thresholds, Monte Carlo noisy-label conformal checks, and pre-call
-operational reliability gating.
+group-conditional thresholds, and Monte Carlo noisy-label conformal checks.
 
 Pure Python 3.10+ standard library only; sends nothing and leaves locked `spec.py`
 and `gate.py` untouched.
@@ -19,8 +18,6 @@ Methodological inspirations (patterns reimplemented without copying upstream cod
   deterministic resampling over soft/ambiguous calibration labels.
 - Mondrian Conformal Prediction (arXiv:2602.19363, arXiv:2607.08044): per-subgroup
   thresholds with sparse-group fallback to the global threshold.
-- Operational Range Bounding (arXiv:2408.02581) and BioQ /abag_reliability:
-  pre-call operational-envelope reliability gating (reliable | partial | unreliable).
 """
 
 import argparse
@@ -444,61 +441,6 @@ def fit_mondrian_thresholds(rows, grid, *, alpha: float,
         "infeasible_groups": infeasible_groups,
         "groups": groups_out,
         "apply": {"group_thresholds": apply_map},
-    }
-
-
-def assess_operational_reliability(*, drift_tvd: float | None = None,
-                                   knn_distance: float | None = None,
-                                   profile_stale: bool = False,
-                                   missing_signals: bool = False,
-                                   max_drift_tvd: float = 0.25,
-                                   max_knn_distance: float = 0.5) -> dict:
-    """Pre-call operational-envelope reliability gate (arXiv:2408.02581; BioQ /abag_reliability).
-
-    Classifies current operating conditions into `reliable`, `partial`, or `unreliable`
-    before invoking an expensive review model or trusting a single-stage judgment.
-    """
-    if not _finite(max_drift_tvd) or not 0.0 < float(max_drift_tvd) <= 1.0:
-        raise ValueError("max_drift_tvd must be in (0, 1]")
-    if not _finite(max_knn_distance) or not 0.0 < float(max_knn_distance) <= 2.0:
-        raise ValueError("max_knn_distance must be in (0, 2]")
-
-    hard_reasons = []
-    soft_reasons = []
-    if drift_tvd is not None:
-        if not _finite(drift_tvd) or not 0.0 <= float(drift_tvd) <= 1.0:
-            raise ValueError("drift_tvd must be in [0, 1]")
-        if float(drift_tvd) > float(max_drift_tvd):
-            hard_reasons.append(f"drift_tvd_exceeds_bound:{round(float(drift_tvd), 4)}>{max_drift_tvd}")
-        elif float(drift_tvd) > 0.7 * float(max_drift_tvd):
-            soft_reasons.append(f"drift_tvd_elevated:{round(float(drift_tvd), 4)}")
-    if knn_distance is not None:
-        if not _finite(knn_distance) or not 0.0 <= float(knn_distance) <= 2.0:
-            raise ValueError("knn_distance must be in [0, 2]")
-        if float(knn_distance) > float(max_knn_distance):
-            hard_reasons.append(f"knn_distance_outside_envelope:{round(float(knn_distance), 4)}>{max_knn_distance}")
-        elif float(knn_distance) > 0.7 * float(max_knn_distance):
-            soft_reasons.append(f"knn_distance_borderline:{round(float(knn_distance), 4)}")
-    if profile_stale:
-        soft_reasons.append("calibration_profile_stale")
-    if missing_signals:
-        soft_reasons.append("no_intent_signals")
-
-    if hard_reasons:
-        verdict = "unreliable"
-        action = "escalate_or_abstain"
-    elif soft_reasons:
-        verdict = "partial"
-        action = "prefer_corroboration"
-    else:
-        verdict = "reliable"
-        action = "proceed"
-
-    return {
-        "verdict": verdict,
-        "recommended_action": action,
-        "hard_reasons": hard_reasons,
-        "soft_reasons": soft_reasons,
     }
 
 

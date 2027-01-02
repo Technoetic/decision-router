@@ -1,0 +1,7 @@
+{
+ "question": "Is this Korean film review positive or negative?",
+ "labels": {
+  "positive": "The reviewer liked the film",
+  "negative": "The reviewer did not like the film"
+ }
+}

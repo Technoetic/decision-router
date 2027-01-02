@@ -210,6 +210,7 @@ def plan(doc, *, specs=None, k=5, preserve_task_coverage=False):
     by_service = defaultdict(Counter)
     rejected = Counter()
     eligible = {}
+    security = catalog.lint_catalog_security(items)
     names = Counter(item["name"] for item in items
                     if isinstance(item, dict) and isinstance(item.get("name"), str))
     identifiers = set()
@@ -296,6 +297,11 @@ def plan(doc, *, specs=None, k=5, preserve_task_coverage=False):
                   i for i, name in enumerate(priority, 1) if name not in eligible],
               "required_over_limit": len(required) > catalog.MAX_ENTRIES,
               "rejected": dict(rejected), "services": stats, "coverage": coverage,
+              # Positions only, like the rest: wording or schema text that tries to steer the choice of a tool.
+              "security_flags": [{"position": i, "kinds": list(security[item["name"]])}
+                                 for i, item in enumerate(items, 1)
+                                 if isinstance(item, dict) and isinstance(item.get("name"), str)
+                                 and item["name"] in security],
               "selected_positions": positions, "exportable": bool(order)}
     if guard is not None:
         report["coverage_guard"] = guard

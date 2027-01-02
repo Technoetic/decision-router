@@ -13,9 +13,17 @@ permissions:
 jobs:
   unittest:
     strategy:
+      # A failure on one system must not hide the results of the others.
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
         python: ['3.10', '3.12']
+        # The four names above are required checks of the main branch. These two are added to them.
+        include:
+          - os: ubuntu-latest
+            python: '3.15'
+          - os: macos-latest
+            python: '3.15'
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -28,7 +36,8 @@ jobs:
       - run: python -B -m decision_router.evaluate
 
   native-hosts:
-    if: github.event_name == 'workflow_dispatch' && inputs.verify_hosts
+    # Installs both plugins into the three real programs. Not on main, where the release would wait for the downloads.
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.verify_hosts)
     needs: unittest
     runs-on: ubuntu-latest
     timeout-minutes: 12

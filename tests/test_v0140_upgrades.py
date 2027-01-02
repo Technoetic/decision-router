@@ -334,8 +334,8 @@ class UsageBoostAndFusionTests(unittest.TestCase):
     def test_peak_fusion_is_deterministic_and_does_not_change_rrf_or_convex(self):
         dense = ["a", "b", "c", "d"]
         lex = {"a": 0.0, "b": 0.0, "c": 0.0, "d": 5.0}
-        peak1 = catalog.peak_rank_fusion(dense, lex)
-        peak2 = catalog.peak_rank_fusion(dense, lex)
+        peak1 = catalog.fusion_order_scores(dense, {}, lex, fusion="peak")[0]
+        peak2 = catalog.fusion_order_scores(dense, {}, lex, fusion="peak")[0]
         self.assertEqual(peak1, peak2)
         self.assertEqual(peak1, ["a", "d", "b", "c"])
         # RRF sums both lists and puts d first; peak keeps each tool's best rank and ties go to dense order.
@@ -344,7 +344,7 @@ class UsageBoostAndFusionTests(unittest.TestCase):
         # With a tie in best rank, dense position breaks it deterministically.
         dense2 = ["a", "b", "c"]
         lex2 = {"c": 1.0, "b": 0.5}
-        self.assertEqual(catalog.peak_rank_fusion(dense2, lex2), ["a", "c", "b"])
+        self.assertEqual(catalog.fusion_order_scores(dense2, {}, lex2, fusion="peak")[0], ["a", "c", "b"])
         self.assertEqual(catalog.FUSIONS, ("rrf", "convex", "peak"))
         order, scores = catalog.fusion_order_scores(dense, {"a": 0.9, "b": 0.8, "c": 0.7, "d": 0.1},
                                                     lex, fusion="convex", alpha=0.5)

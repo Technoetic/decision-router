@@ -75,7 +75,7 @@ def _every_setting():
     models = ["typesafe/jev-latest", "google/gemini-decision-1", "perplexity/pplx-decider-v1.3"]
     priced = [*models, "bizrouter/wiz", "bizrouter/opentoolsearch-embed-0.6b", "bizrouter/opentoolsearch-rerank-0.6b"]
     return {
-        "allow_selected_text": True, "bandit": {"enabled": True},
+        "allow_selected_text": True, "ask_without_text": True, "bandit": {"enabled": True},
         "boundaries": {"enabled": True, "path": "boundaries.toml"}, "budget_pacing": {"enabled": True},
         "calibration": {"quality_dial": "quality"},
         "catalog": [{"name": "orders.find", "description": "Find an order", "examples": ["find order"]},
@@ -119,7 +119,7 @@ class OfflineClient:
 def _json_examples():
     """Every fenced JSON object in the README and the guides that parses on its own.
 
-    Release notes are left out: they also show command output.
+    Release notes are left out: they also show command output. So is the job file of the label tool.
     """
     for path in [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]:
         for block in re.findall(r"```jsonc?\n(.*?)```", path.read_text(encoding="utf-8"), re.S):
@@ -127,7 +127,7 @@ def _json_examples():
                 value = json.loads(block)
             except ValueError:
                 continue
-            if isinstance(value, dict):
+            if isinstance(value, dict) and set(value) != {"question", "labels"}:
                 yield path.name, value
 
 
@@ -229,7 +229,7 @@ class DoctorUnknownKeyTests(unittest.TestCase):
         for name, value in examples:
             with self.subTest(document=name):
                 self.assertEqual(doctor._unknown_settings(value), {"count": 0, "names": []})
-        full = [value for name, value in examples if name == "README.md" and "shadow_policy" in value]
+        full = [value for name, value in examples if name == "hook.md" and "shadow_policy" in value]
         self.assertEqual(len(full), 1)
         self.assertLessEqual({"catalog", "labels", "shadow_policy"}, set(full[0]))
         _, report, check, _ = self.doctor(full[0])
