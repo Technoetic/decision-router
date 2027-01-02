@@ -34,8 +34,9 @@ CALL_SECONDS = 20.0
 TRIES = 4
 PAUSE = 0.5  # Seconds before the second try; twice as long before each further one.
 MAX_WAIT = 60
-# Calls that fail in a row, with no answer yet, before the whole run moves to the other model.
-GIVE_UP_ON_MODEL = 5
+# Calls to the chosen model that fail in a row before the rest of the run goes to the other one: soon when it
+# never answered, later when it did.
+GIVE_UP_AT_ONCE, GIVE_UP_LATER = 5, 30
 # Won per million of the rough tokens counted below, fitted to the cost field of real replies on 2027-01-02.
 # For the figure of `check` only: a run adds up what the service itself reports.
 WON_PER_MILLION = {providers.PPLX: 28.0, providers.WIZ: 47.0, providers.JEV: 140.0, providers.GEMINI: 150.0}
@@ -511,7 +512,8 @@ def ask_all(job, texts, answers, *, workers=WORKERS, max_won=None, progress=None
             answer, error = call(link, model, text)
             if answer is not None:
                 with lock:
-                    state["row"] = 0
+                    if model == job.model:
+                        state["row"] = 0
                     report.models[model] += 1
                 return {**answer, "model": model}, None
             if error.code in _STOP:
@@ -522,8 +524,8 @@ def ask_all(job, texts, answers, *, workers=WORKERS, max_won=None, progress=None
             with lock:
                 if model == job.model:
                     state["row"] += 1
-                    if state["row"] >= GIVE_UP_ON_MODEL and not report.models[job.model] and job.model != FALLBACK:
-                        state["model"] = FALLBACK
+                    if state["row"] >= (GIVE_UP_LATER if report.models[job.model] else GIVE_UP_AT_ONCE):
+                        state["model"] = FALLBACK if job.model != FALLBACK else MODEL
                 if error.code == "rate_limit":
                     wait = error.retry_after or 2 ** attempt
                     if wait > MAX_WAIT:
