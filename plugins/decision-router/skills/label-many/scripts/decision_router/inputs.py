@@ -2,29 +2,140 @@
 
 from bisect import bisect_right
 from dataclasses import dataclass
+from functools import lru_cache
 import re
 import unicodedata
 
 
-# These public descriptors may leave the machine. Matching text itself stays local.
+# The group names are public and may leave the machine. Matching text itself stays local.
+#
+# Each group lists its marker words. A word with wrong readings is a tuple: the word first, then the phrases
+# in which it means something else. An occurrence inside such a phrase does not count; another one still does.
+# Notation: lower case; a space stands for zero to three blanks (one to three between two Latin letters);
+# (a|b), [0-9] and lookarounds are regular expressions. A Latin word must stand alone, but a Korean particle
+# may follow it ("bug를"). Korean words may stand inside a longer word ("주간회의"). Every word has a sentence
+# in tests/test_markers.py and an example in eval/dataset.json; both fail when one is missing.
 SIGNALS = {
-    "find tools or information": r"찾|조회|검색|도구|스킬|\b(find|look up|lookup|search|tools?|skills?|mcp)\b",
-    "compare or rank candidates": r"후보|재정렬|리랭|비교|\b(rerank|rank|candidates?|compare)\b",
-    "calendar or meetings": r"회의|캘린더|일정|\b(meetings?|schedule|calendar)\b",
-    "tomorrow": r"내일|\btomorrow\b",
-    "morning": r"오전|아침|\bmorning\b",
-    "orders or stock": r"발주|주문|재고|\b(orders?|stock|inventory)\b",
-    "shipping or delivery": r"배송|납기|납품|\b(delivery|shipping|shipment)\b",
-    "billing or payment": r"청구|결제|환불|\b(billing|payment|refund)\b",
-    "vault notes or inbox": r"인박스|메모|노트|옵시디언|볼트|\b(vault|inbox|notes?|obsidian)\b",
-    "source or evidence": r"출처|근거|\b(evidence|sources?|citations?)\b",
-    "draft or rewrite": r"작성|공지|초안|편집|다듬|써\s*줘|번역|\b(write|draft|rewrite|edit|translate)\b",
-    "code or tests": r"코드|구현|버그|테스트|함수|\b(code|coding|implement|bug|tests?|function|refactor)\b",
-    "explain or summarize": r"설명|요약|차이|\b(explain|summari[sz]e|difference)\b",
-    "classification or tagging": r"분류|태깅|태그|\b(classify|classification|tags?|tagging)\b",
-    "binary judgment": r"예\s*[/·]\s*아니오|참\s*[/·]\s*거짓|\b(yes/no|true/false|noul)\b",
-    "rubric score": r"명확도|채점|점수|\b(score|scoring|rubric|clarity)\b",
-    "greeting or conversation": r"안녕|반가|\b(hello|hi|hey)\b",
+    "find tools or information": (
+        ("찾", "찾아(왔|갔|뵙|뵐|오시|가시)"),                       # to visit
+        ("조회", "조회 수(?!행)", "(상|노)조회"),                     # view count, mutual aid society
+        ("검색", "검색(창|어| 엔진)"),                                # a search box as the subject
+        ("도구", "(필기|청소|조리)도구", "[가-힣]도구(간|축|역)"),     # pens, brooms; 온도 구간, 제도 구축
+        "스킬", "find", "look up", "lookup",
+        ("search", "search (bar|box|button|engine)"),
+        "tool", "tools", "skill", "skills", "mcp"),
+    "compare or rank candidates": (
+        ("후보", "(대통령|대선|시장|국회의원) 후보", "(이|오|전|추)후보"),  # elections; 이후 보고
+        "재정렬", "리랭",
+        ("비교", "비교(적|과)", "(장|설|준|대|정)비교(육|체|환|사|실)"),   # relatively; 장비 교체
+        "rerank", "rank", "candidate",
+        ("candidates", "(presidential|mayoral) candidates"),
+        "compare"),
+    "calendar or meetings": (
+        ("회의", "회의(적|감|론|주의)", "대회의(?!실)",               # scepticism; 대회+의, 사회+의
+         "(협|학|위원|전시|음악|동호|국|(?<!학)교|(?<!회)사|(?<![가-힣])기)회의"),
+        "캘린더",
+        ("일정", "일정(한|하게|하지|하고|량)", "일정 (금액|비율|기간|수준|부분|간격|온도|속도|크기)",  # constant, a certain
+         "일정 시간 (이|동안|이상|마다)", "(파|메|매|통|단)일정"),        # 파일 정리
+        "meeting", "meetings", "schedule", "calendar"),
+    "tomorrow": (("내일", "(사|국|시|실)내일"), "tomorrow"),         # 사내 일정
+    "morning": (
+        ("오전", "디오전"),                                          # 오디오 전송
+        ("아침", "좋은 아침", "아침 (밥|식사|메뉴)"),                 # a greeting, breakfast
+        ("morning", "good morning")),
+    "orders or stock": (
+        ("발주", "(출|개|유)발주"),                                  # 개발 주기
+        ("주문", "주문(을|를)? (외[우운웠워]|걸[었어])", "(음|거|입|광|민|우)주문", "(?<!어)제주문"),  # a spell; 입주 문의
+        ("재고", "재고(해|하|할|한|용)", "재고의 여지",               # to reconsider, to measure
+         "(치수|온도|길이|체온|혈압|무게|키)(를|을)? 재고"),
+        ("order", "in order", "in the (right|same|correct|wrong) order", "out of order",
+         "(alphabetical|chronological|numerical|ascending|descending|reverse|random|sort) order",
+         r"(?<!the\s)(?<!an\s)(?<!this\s)(?<!my\s)(?<!our\s)order by", "order of (magnitude|operations)"),
+        ("orders", "orders of magnitude"),
+        ("stock", "stock (photos?|images?|market|prices?|exchange)"),
+        "inventory"),
+    "shipping or delivery": (
+        "배송", ("납기", "(미|수|반|완|체)납기"), ("납품", "(미|수|반|완|체)납품"),  # 미납 기간, 미납 품목
+        ("delivery", "continuous delivery"), "shipping", "shipment", "shipments"),
+    "billing or payment": (
+        ("청구", "청구항", "(요|신)청구"),                           # a patent claim; 요청 구분
+        ("결제", "(연|해|완)결제"),                                  # 연결 제한
+        ("환불", "(교|전|변)환불가"),                                # 변환 불가
+        "billing", "payment", "payments", "refund", "refunds"),
+    "vault notes or inbox": (
+        ("인박스", "(확|자)인박스"),                                 # 확인 박스
+        ("메모", "메모리"),                                          # memory
+        ("노트", "노트(북|패드|르담)", "키노트", "(갤럭시|릴리스|릴리즈|패치) 노트"),
+        "옵시디언",
+        ("볼트", "[0-9] 볼트", "(몇|킬로|밀리|썬더|우사인|육각|앵커) 볼트", "볼트(와|랑|하고|,|/|·)? 너트",  # volts, screws
+         "너트(와|랑|하고|,|/|·)? 볼트", "볼트(가|를)? (조[이여인임]|풀[리려어렸]|헐거)"),
+        ("vault", "(pole|bank) vault"),
+        "inbox",
+        ("note", "(please|sticky|release|bank) note", "note that"),
+        ("notes", "(release|patch|musical|sticky|bank) notes"),
+        "obsidian"),
+    "source or evidence": (
+        ("출처", "(제|지|매|대|수)출처"),                            # 매출처: a customer
+        ("근거", "근거리", "당근거래"),                              # short range
+        "evidence",
+        ("source", "open[ -]source", "source (code|files?|control|tree)", "power source"),
+        ("sources", "power sources"),
+        "citation", "citations"),
+    "draft or rewrite": (
+        ("작성", "작성(자|일|된|한(?! (뒤|후|다음)))", "(조|동|제|창)작성"),  # the author; 동작 성공
+        ("공지", "[가-힣]공지(능|식|표|도|원|역|연|점)"),              # 인공지능
+        ("초안", "기초안", "최초안내"),
+        ("편집", "편집(자|숍|샵|증|국)", "남편집"),
+        "다듬",
+        ("써 줘", "(힘|애|신경|마음|마스크|모자|안경|헬멧|안전모)(을|를)? 써 줘"),  # to take care, to wear
+        ("써 주", "(힘|애|신경|마음|마스크|모자|안경|헬멧|안전모)(을|를)? 써 주"),
+        ("써 줄", "(힘|애|신경|마음|마스크|모자|안경|헬멧|안전모)(을|를)? 써 줄"),
+        ("번역", "번역(가|기|본)"),
+        ("write", "read[ /-]write", "read (and|or) write", "write (access|permissions?|speed|lock)"),
+        ("draft", "draft (beer|pick)"),
+        "rewrite", ("edit", "edit (distance|button)"), "translate"),
+    "code or tests": (
+        ("코드", "(바|레|디스)코드", "qr 코드", "코드 진행",            # bar code, record, Discord, chords, cord
+         "(큐알|드레스|색상|색|컬러|우편|국가|지역|공항|상품|품목|제품|자재|거래처|할인|쿠폰|초대|인증|기타|전원) 코드"),
+        ("구현", "구현황"),                                          # 요구 현황
+        ("버그", "(햄|저커|스필|블룸)버그"),
+        ("테스트", "콘테스트", "(심리|성격|혈액) 테스트"),
+        ("함수", "포함수", "함수율"),
+        ("code", "(dress|zip|postal|area|country|colou?r|qr|bar|promo|discount|airport|morse) code"),
+        "coding", "implement",
+        ("bug", "(bed|stink) bug", "bug (bites?|spray)"),
+        ("bugs", "(bed|stink) bugs"),
+        ("test", "(blood|driving|drug|math|eye|pregnancy) test", "test drive"),
+        ("tests", "(blood|driving|drug|math|eye|pregnancy) tests"),
+        ("function", "(kidney|liver|brain|heart) function"),
+        "functions", "refactor"),
+    "explain or summarize": (
+        ("설명", "설명(서|회)"),                                     # a manual, a briefing session
+        ("요약", "(중|필|주)요약(속|품|관|물)"),                      # 중요 약속
+        ("차이", "차이(나타운|코프스키)", "[가-힣0-9]차이(다|고|며)"),   # 자동차이고
+        "explain", "summarize", "summarise",
+        ("difference", "(make|makes|made) a difference"),
+        "differences"),
+    "classification or tagging": (
+        "분류", "태깅",
+        ("태그", "(html|xml|git|a|p|div|img|script) 태그", "> 태그", "(깃|닫는|여는|가격) 태그",  # markup, git, prices
+         "태그(가|를)? (안 )?닫", "(스태그|태그호이어)"),
+        "classify", "classification",
+        ("tag", "(html|xml|git|div|script|closing|opening|price|name) tag"),
+        ("tags", "(html|xml|git|div|script|closing|opening|price|name) tags"),
+        "tagging"),
+    "binary judgment": ("예 [/·] 아니오", "참 [/·] 거짓", "yes/no", "true/false", "noul"),
+    "rubric score": (
+        "명확도", "채점",
+        ("점수", "(지|맹|매)점수", "(경기|게임|신용|토익) 점수"),        # number of shops; games, credit
+        ("score", "(credit|game|final|film) score"),
+        "scoring", "rubric", "clarity"),
+    "greeting or conversation": (
+        ("안녕", "안녕과"),                                          # well-being
+        ("반가", "(일|절|동)반가", "반가(격|량|부좌)"),                # 일반 가정, half price
+        ("hello", "hello (world|kitty)"),
+        ("hi", "hi-(fi|res)"),
+        "hey"),
 }
 EXCERPT = re.compile(r"<route-input>(.*?)</route-input>", re.S | re.I)
 
@@ -125,12 +236,31 @@ _PII_REDACTORS = (
 )
 
 _CARD_CANDIDATE = re.compile(r"(?<!\d)(?:\d(?:[ \t./-]|\r?\n)?){13,19}(?!\d)")
+# "do not search", "without the tests", "instead of a draft": up to two words may stand between the refusal and
+# the marker. "don't forget to", "don't understand the" and "no longer" refuse nothing.
 _EN_NEG_PREFIX = re.compile(
-    r"(?:^|[\s,;.(])(?:don['’]?t|do\s+not|never|no|not\s+to|without|skip|avoid)\s+"
-    r"(?:(?!(?:and|but|just|instead|then|rather)\b)\w+\s+){0,2}$",
+    r"(?<![\w'’-])(?:don['’]?t|do\s+not|never|no|not\s+to|without|skip|avoid|instead\s+of|rather\s+than)\s+"
+    r"(?:(?!(?:and|but|just|instead|then|rather|forget|hesitate|fail|know|understand|see|have|longer|matter)\b)"
+    r"\w+\s+){0,2}$",
     re.I,
 )
-_KO_NEG_SUFFIX = re.compile(r"^[가-힣\s]{0,6}(?:하지\s*말|하지\s*마|짜지\s*말|짜지\s*마|말고|않고|없이|제외|빼고|안\s*해도|안\s*할)")
+# "-지 마", "-지 말고", "-지 않아도". "잊지 마" and "빠뜨리지 마" ask for the thing, "까지 말고" is no verb.
+_KO_DO_NOT = (r"(?<!잊)(?<!놓치)(?<!뜨리)(?<!트리)(?<!까먹)(?<!까)지\s{0,3}[는도를]?\s{0,3}"
+              r"(?:마(?![가-힣])|마[세라십시요]|말[고아라자기]|않(?:아도|고))")
+# After a noun marker: a bare noun and an object may come first ("회의 일정을 잡지 마", "코드 리뷰 말고"), but no
+# word that ends a clause or describes the next noun ("검색하고 지우지 마", "작성한 글은 지우지 마").
+_KO_NEG_NOUN = re.compile(
+    r"(?![가-힣\s]{0,7}(?:문제|빠짐|틀림|실수|오류|상관)\s?없이)"
+    r"(?:\s{0,3}[가-힣]{1,4}(?<![를을에서고며면한된은는이가로해줘요뒤후])\s{1,3}|\s{1,3})?"
+    r"(?:[가-힣]{1,5}(?<![에서고며면한된해줘요뒤후]))?"
+    r"(?:(?<![이가])\s{0,3}[가-힣]{0,5}" + _KO_DO_NOT +
+    r"|\s{0,3}(?:하는\s?[것거]\s?)?(?:말고|빼고|제외|없이|아니라|아니고|필요\s?[가는]?\s?없|안\s?(?:해도|할))"
+    r"|할\s?필요\s?[가는]?\s?없)")
+# After a verb marker ("찾지 마", "찾아 주지 마", "찾을 필요 없어") the refusal must belong to that verb.
+_KO_VERB = re.compile(r"(?:찾|다듬|써\s{0,3}[줘주줄])$")
+_KO_NEG_VERB = re.compile(
+    r"(?:[아어]\s{1,3})?[가-힣]{0,4}" + _KO_DO_NOT +
+    r"|(?:기|는\s?[것거])\s{0,3}말고|을\s?필요\s?[가는]?\s?없")
 _DELIM_SPOOF = re.compile(r"</?\s*route-input\b", re.I)
 _DELIM_TAG = re.compile(r"</?\s*route-input\s*>", re.I)
 
@@ -294,13 +424,10 @@ def private_tool_name(name: str) -> bool:
 
 
 def _is_negated(text: str, start: int, end: int) -> bool:
-    before = text[max(0, start - 28):start]
-    if _EN_NEG_PREFIX.search(before):
+    if _EN_NEG_PREFIX.search(text, max(0, start - 40), start):
         return True
-    after = text[end:min(len(text), end + 20)]
-    if _KO_NEG_SUFFIX.search(after):
-        return True
-    return False
+    suffix = _KO_NEG_VERB if _KO_VERB.search(text, max(0, end - 6), end) else _KO_NEG_NOUN
+    return bool(suffix.match(text, end, end + 28))
 
 
 def requested(command: str, pattern: str) -> bool:
@@ -309,8 +436,38 @@ def requested(command: str, pattern: str) -> bool:
                for match in re.finditer(pattern, command, re.I))
 
 
+_LATIN = r"[^\W가-힣]"  # A Hangul syllable is a word character too, so \b does not end "bug" in "bug를".
+
+
+def _marker_regex(phrase: str) -> str:
+    """One word or phrase of SIGNALS in the notation described there."""
+    body = re.sub(r"(?<=[a-z]) (?=[a-z])", r"\\s{1,3}", phrase).replace(" ", r"\s{0,3}")
+    return ((rf"(?<!{_LATIN})" if re.match(r"\(?[a-z]", phrase) else "") + body
+            + (rf"(?!{_LATIN})" if re.search(r"[a-z][)?]*$", phrase) else ""))
+
+
+@lru_cache(maxsize=None)
+def _marker_pattern(entry) -> re.Pattern:
+    """Wrong readings come first and are skipped; the group "word" is the word itself."""
+    word, *wrong = (entry,) if isinstance(entry, str) else entry
+    return re.compile("|".join([f"(?:{_marker_regex(phrase)})" for phrase in wrong] + [f"(?P<word>{_marker_regex(word)})"]))
+
+
+def marker_words() -> dict:
+    """The marker words of every group, without their wrong readings."""
+    return {label: tuple(entry if isinstance(entry, str) else entry[0] for entry in entries)
+            for label, entries in SIGNALS.items()}
+
+
+def marker_requested(command: str, entry) -> bool:
+    """True when this entry of SIGNALS stands in a casefolded command, rightly read and not refused."""
+    return any(match["word"] and not _is_negated(command, match.start(), match.end())
+               for match in _marker_pattern(entry).finditer(command))
+
+
 def _match_signals(command: str) -> frozenset:
-    return frozenset(label for label, pattern in SIGNALS.items() if requested(command, pattern))
+    return frozenset(label for label, entries in SIGNALS.items()
+                     if any(marker_requested(command, entry) for entry in entries))
 
 
 def sanitize_excerpt_text(text: str) -> tuple[str | None, bool]:
