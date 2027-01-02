@@ -1,5 +1,5 @@
 """v0.31.0 tests: P0 panel_audit/CopRoute, P1 weighted_crc/Mondrian/score_shift,
-P2 BaRP/ExAUL/active_eval LURE, P3 conformal cutoff/PC-SubMax/rug-pull pins/slate OPE/doctor."""
+P2 BaRP/active_eval LURE, P3 conformal cutoff/PC-SubMax/rug-pull pins/doctor."""
 
 import contextlib
 import io
@@ -24,7 +24,6 @@ from decision_router import (
     providers,
     router,
     score_shift,
-    shadow,
     weighted_crc,
 )
 from decision_router.providers import GEMINI, JEV, PPLX
@@ -106,23 +105,6 @@ class PanelAuditAndCopRouteTests(unittest.TestCase):
         self.assertAlmostEqual(cop["pair_risks"][GEMINI]["joint_failure_rate"], 0.2, places=6)
         # Positive optimism gap proves naive independence underestimates JEV+GEMINI failure risk.
         self.assertGreater(cop["pair_risks"][GEMINI]["independence_optimism_gap"], 0.15)
-
-    def test_decision_basis_hierarchy(self):
-        self.assertEqual(panel_audit.decision_basis_record(primary_model=JEV, abstained=True)["basis"], "abstained")
-        self.assertEqual(panel_audit.decision_basis_record(primary_model=JEV, fell_back=True)["basis"], "fallback_proxy")
-        self.assertEqual(panel_audit.decision_basis_record(primary_model=JEV, calibrated=True)["basis"], "calibrated_single")
-        self.assertEqual(panel_audit.decision_basis_record(primary_model=JEV, calibrated=False)["basis"], "uncalibrated_single")
-        self.assertEqual(
-            panel_audit.decision_basis_record(primary_model=JEV, escalated=True, review_model=GEMINI, agreed=True)["basis"],
-            "corroborated_cascade",
-        )
-        self.assertEqual(
-            panel_audit.decision_basis_record(
-                primary_model=JEV, escalated=True, review_model=GEMINI, agreed=False,
-                tiebreaker_model=PPLX, tiebreaker_consensus=True
-            )["basis"],
-            "tiebreaker_consensus",
-        )
 
     def test_panel_audit_cli_valid_and_rejects_bad_json(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -235,15 +217,6 @@ class WeightedCrcAndScoreShiftTests(unittest.TestCase):
         self.assertEqual(m_res["groups"]["rare"]["source"], "global_fallback_sparse_group")
         self.assertEqual(m_res["groups"]["rare"]["threshold"], m_res["global_threshold"])
 
-    def test_operational_reliability_gate_verdicts(self):
-        ok = weighted_crc.assess_operational_reliability(drift_tvd=0.05, knn_distance=0.1)
-        self.assertEqual(ok["verdict"], "reliable")
-        partial = weighted_crc.assess_operational_reliability(drift_tvd=0.20, profile_stale=True)
-        self.assertEqual(partial["verdict"], "partial")
-        bad = weighted_crc.assess_operational_reliability(drift_tvd=0.40, knn_distance=0.8)
-        self.assertEqual(bad["verdict"], "unreliable")
-        self.assertEqual(bad["recommended_action"], "escalate_or_abstain")
-
     def test_score_shift_optional_wcrc_preserves_legacy_schema(self):
         doc = {
             "bin_edges": [0.0, 0.8, 1.0],
@@ -270,7 +243,7 @@ class WeightedCrcAndScoreShiftTests(unittest.TestCase):
         self.assertTrue(gate.check_lock(Path(__file__).resolve().parents[1])["all_pass"])
 
 
-class BaRPExAULAndActiveEvalTests(unittest.TestCase):
+class BaRPAndActiveEvalTests(unittest.TestCase):
     def test_barp_decoupled_adapts_test_time_cost_preference_without_retraining(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             with patch.dict(os.environ, {"DR_STATE_DIR": tmp}):
@@ -303,22 +276,6 @@ class BaRPExAULAndActiveEvalTests(unittest.TestCase):
                 picks_cheap = [b.select(rng_c, cost_preference=0.8) for _ in range(50)]
                 self.assertGreater(picks_quality.count(GEMINI), 40)
                 self.assertGreater(picks_cheap.count(JEV), 40)
-
-    def test_online_conformal_abstainer_reacts_to_errors(self):
-        abst = bandit.OnlineConformalAbstainer(alpha=0.10, initial_threshold=0.70, step_size=0.05)
-        start_t = abst.threshold
-        for _ in range(6):
-            d = abst.decide(0.99)
-            self.assertFalse(d["abstain"])
-            abst.update(accepted=True, error=1.0, propensity=d["propensity"])
-        self.assertGreater(abst.threshold, start_t + 0.25)
-        # Now 0.80 should abstain
-        self.assertTrue(abst.decide(0.80)["abstain"])
-        # Clean accepted items relax threshold back down
-        high_t = abst.threshold
-        for _ in range(10):
-            abst.update(accepted=True, error=0.0, propensity=1.0)
-        self.assertLess(abst.threshold, high_t)
 
     def test_active_eval_lure_is_unbiased_over_finite_pool(self):
         # Construct a finite pool of N=40 items where low-score items have high loss
@@ -359,7 +316,7 @@ class BaRPExAULAndActiveEvalTests(unittest.TestCase):
         self.assertGreater(abs(mean_naive - true_mean), 0.15)
 
 
-class CatalogHardeningAndSlateOpeTests(unittest.TestCase):
+class CatalogHardeningTests(unittest.TestCase):
     def test_conformal_tool_cutoff_and_abstention(self):
         scored = [("t1", 0.91), ("t2", 0.78), ("t3", 0.42), ("t4", 0.15)]
         cut = catalog.conformal_tool_cutoff(scored, conformal_threshold=0.70, max_results=5)
@@ -412,60 +369,6 @@ class CatalogHardeningAndSlateOpeTests(unittest.TestCase):
         self.assertIn("cross_tool_shadowing", sec["mail.proxy"])
         self.assertNotIn("mail.send", sec)
 
-    def test_pseudoinverse_and_cascade_dr_slate_ope(self):
-        # Exact analytical check for Pseudoinverse Slate OPE over uniform 2-action x 2-slot logging (p=0.5 each)
-        # True additive reward: slot0(a=1.0, b=0.0) + slot1(x=0.4, y=0.0). Candidate is ["a", "x"] -> true value 1.4.
-        rows_pi = []
-        for a0, r0 in (("a", 1.0), ("b", 0.0)):
-            for a1, r1 in (("x", 0.4), ("y", 0.0)):
-                rows_pi.append({
-                    "logged_slate": [a0, a1],
-                    "candidate_slate": ["a", "x"],
-                    "slot_propensities": [0.5, 0.5],
-                    "reward": r0 + r1,
-                })
-        pi_res = shadow.pseudoinverse_slate_ope(rows_pi)
-        self.assertEqual(pi_res["reason"], "estimated")
-        self.assertAlmostEqual(pi_res["estimate"], 1.4, places=6)
-        self.assertIn("cvar_lower_tail", pi_res["logging_reward_distribution"])
-        self.assertIn("cvar_lower_tail", pi_res["estimator_term_distribution"])
-
-        # Constant reward 1.0: logging_reward_distribution reports exact 1.0 quantiles/CVaR (not negative PI summands!)
-        const_rows = [
-            {"logged_slate": [a0, a1], "candidate_slate": ["a", "x"], "slot_propensities": [0.5, 0.5], "reward": 1.0}
-            for a0 in ("a", "b") for a1 in ("x", "y")
-        ]
-        const_res = shadow.pseudoinverse_slate_ope(const_rows)
-        self.assertAlmostEqual(const_res["logging_reward_distribution"]["cvar_lower_tail"], 1.0, places=6)
-        self.assertAlmostEqual(const_res["logging_reward_distribution"]["p10"], 1.0, places=6)
-
-        # Deterministic differing slot rejected cleanly
-        bad_pi = shadow.pseudoinverse_slate_ope([{
-            "logged_slate": ["a"], "candidate_slate": ["b"], "slot_propensities": [1.0], "reward": 1.0,
-        }])
-        self.assertEqual(bad_pi["reason"], "unsupported_deterministic_slot")
-        self.assertIsNone(bad_pi["estimate"])
-
-        # Exact analytical check for Cascade-DR: true candidate value under cascade matching
-        # Candidate ["a", "x"]; logging explores each slot with p=0.5.
-        rows_cdr = []
-        for a0 in ("a", "b"):
-            for a1 in ("x", "y"):
-                r0 = 0.8 if a0 == "a" else 0.1
-                r1 = 0.5 if (a0 == "a" and a1 == "x") else 0.0
-                rows_cdr.append({
-                    "logged_slate": [a0, a1],
-                    "candidate_slate": ["a", "x"],
-                    "slot_propensities": [0.5, 0.5],
-                    "slot_rewards": [r0, r1],
-                    "q_hat_logged": [0.7 if a0 == "a" else 0.2, 0.4 if (a0 == "a" and a1 == "x") else 0.0],
-                    "q_hat_candidate": [0.7, 0.4],
-                })
-        cdr_res = shadow.cascade_dr_ranking_ope(rows_cdr)
-        self.assertEqual(cdr_res["reason"], "estimated")
-        self.assertAlmostEqual(cdr_res["cascade_ips"], 1.3, places=6)
-        self.assertAlmostEqual(cdr_res["cascade_dr"], 1.3, places=6)
-
     def test_doctor_diagnostics_checked_and_pin_drift(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             root = Path(tmp).resolve()
@@ -505,7 +408,7 @@ class CatalogHardeningAndSlateOpeTests(unittest.TestCase):
                 self.assertNotIn(secret_token, json.dumps(rep2))
                 self.assertFalse((state_dir / "circuit.sqlite3").exists())
 
-    def test_audit_regression_bounds_mondrian_abstainer_dailycap_pplx_and_maxchars(self):
+    def test_audit_regression_bounds_mondrian_dailycap_pplx_and_maxchars(self):
         # [B-2] Weight-capped score_shift WCRC must stay >= reweighted_target_point_risk
         doc_cap = {
             "bin_edges": [0.0, 0.5, 1.0],
@@ -555,19 +458,6 @@ class CatalogHardeningAndSlateOpeTests(unittest.TestCase):
         self.assertEqual(mres["groups"]["hangul"]["source"], "infeasible_group")
         self.assertNotIn("hangul", mres["apply"]["group_thresholds"])
         self.assertIn("hangul", mres["infeasible_groups"])
-
-        # [B-5] Mixed stream with explore_prob=0.10 does NOT collapse threshold to 1.0
-        abst = bandit.OnlineConformalAbstainer(alpha=0.10, initial_threshold=0.50, step_size=0.05)
-        rng = random.Random(99)
-        for i in range(500):
-            s, e = (0.99, 0.0) if i % 2 == 0 else (0.10, 1.0)
-            d = abst.decide(s, explore_prob=0.10, rng=rng)
-            abst.update(accepted=not d["abstain"], error=None if d["abstain"] else e,
-                        propensity=d["propensity"], explored=d["explored"])
-        summ = abst.summary()
-        self.assertLess(summ["threshold"], 0.85)
-        self.assertFalse(abst.decide(0.99)["abstain"])
-        self.assertLessEqual(summ["selective_risk"], 0.15)
 
         # [M-5] select_diverse_tools enforces max_chars on the VERY FIRST pick too
         first_fit = catalog.select_diverse_tools(

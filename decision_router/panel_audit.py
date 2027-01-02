@@ -1,4 +1,4 @@
-"""Offline multi-model panel audit, failure-dependence routing, and decision basis provenance.
+"""Offline multi-model panel audit and failure-dependence routing.
 
 Pure Python 3.10+ standard library only; reads local JSON files and sends nothing.
 
@@ -12,8 +12,6 @@ Methodological inspirations (patterns reimplemented without copying upstream cod
   correlation failure-mode warnings.
 - Nine Judges, Two Effective Votes (Kohli, arXiv:2605.29800): effective independent vote
   count n_eff quantifying how correlated errors shrink panel reliability.
-- BioQ /overlay and /ot_stage_basis provenance conventions: structured decision-basis
-  classification separating primary/corroborated judgments from uncalibrated or fallback proxies.
 """
 
 import argparse
@@ -32,16 +30,6 @@ DEFAULT_DELTA = 0.05
 DEFAULT_PRIOR_ALPHA = 1.0
 DEFAULT_MAX_ITER = 100
 DEFAULT_TOL = 1e-7
-
-DECISION_BASIS_LEVELS = (
-    "tiebreaker_consensus",
-    "corroborated_cascade",
-    "calibrated_single",
-    "uncalibrated_single",
-    "conflict_unresolved",
-    "fallback_proxy",
-    "abstained",
-)
 
 
 def _is_finite_number(value) -> bool:
@@ -579,59 +567,6 @@ def coproute_set_risk(observations, gold, *, first_model: str, candidates: list[
         "cost_weight": float(cost_weight),
         "selection": selected,
         "pair_risks": pair_details,
-    }
-
-
-def decision_basis_record(*, primary_model: str, escalated: bool = False,
-                          review_model: str | None = None, agreed: bool | None = None,
-                          tiebreaker_model: str | None = None,
-                          tiebreaker_consensus: bool | None = None,
-                          fell_back: bool = False, calibrated: bool = False,
-                          abstained: bool = False) -> dict:
-    """Classify the evidence basis behind a routing judgment (BioQ /ot_stage_basis pattern).
-
-    Separates corroborated multi-model consensus from calibrated single-model
-    judgments, uncalibrated single-model advice, unresolved conflicts, and
-    fallback proxies so downstream consumers never conflate them.
-    """
-    corroborating = [primary_model]
-    if escalated and review_model:
-        corroborating.append(review_model)
-    if tiebreaker_model:
-        corroborating.append(tiebreaker_model)
-
-    if abstained:
-        basis = "abstained"
-        strength_tier = "none"
-    elif fell_back:
-        basis = "fallback_proxy"
-        strength_tier = "proxy"
-    elif tiebreaker_model is not None:
-        if tiebreaker_consensus:
-            basis = "tiebreaker_consensus"
-            strength_tier = "corroborated"
-        else:
-            basis = "conflict_unresolved"
-            strength_tier = "contested"
-    elif escalated:
-        if agreed:
-            basis = "corroborated_cascade"
-            strength_tier = "corroborated"
-        else:
-            basis = "conflict_unresolved"
-            strength_tier = "contested"
-    elif calibrated:
-        basis = "calibrated_single"
-        strength_tier = "single_calibrated"
-    else:
-        basis = "uncalibrated_single"
-        strength_tier = "single_raw"
-
-    return {
-        "basis": basis,
-        "strength_tier": strength_tier,
-        "corroborating_models": corroborating,
-        "independent_models_consulted": len(dict.fromkeys(corroborating)),
     }
 
 
