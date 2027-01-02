@@ -13,7 +13,7 @@
 
 ## 필요한 것
 
-- Claude Code, Codex, Antigravity 가운데 하나
+- Claude Code, Codex, Antigravity 가운데 하나. `decision-router-hook`은 Claude Code 2.1.330과 2.1.358에서 시험했습니다. 이보다 오래된 판이면 먼저 올리세요.
 - Python 3.10 이상. 따로 받을 Python 패키지는 없습니다.
 - BizRouter 키. 모델에 물을 때만 필요합니다.
 

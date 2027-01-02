@@ -28,22 +28,24 @@ A plugin for Claude Code, Codex and Antigravity CLI (`agy`) that **labels a file
 
 > `messages.csv` has customer messages. Use label-many to sort them into delivery, returns, praise and other. The texts may go to BizRouter.
 
-The assistant writes the question and one sentence per label, tries 20 rows, then runs the rest. Your columns stay as they are; `label`, `sure`, `probability`, `second_label` and `status` are added.
+The assistant writes the question and one sentence per label, tries 20 rows, then runs the rest. Your columns stay as they are; `label`, `sure`, `probability`, `second_label` and `status` are added. To look at it without a key, run `check` on the seven made-up messages in [examples/label-many](examples/label-many).
 
 ## How often it is right
 
-These texts were not looked at while the tool was made. Each was asked once on 2027-01-02 with the default model, `perplexity/pplx-decider-v1.3`.
+These texts were not looked at while the tool was made. Each was asked once on 2027-01-02 with the default model, `perplexity/pplx-decider-v1.3`. The time runs from the first question to the last answer.
 
 | Texts | Right | Sure rows | Right among the sure rows | Time | Cost |
 |---|---:|---:|---:|---:|---:|
 | Korean news headlines, 7 sections | 818 / 1,000 | 599 | 563 (94.0%) | 41 s | 8.1 won |
 | Korean film reviews, positive or negative | 910 / 1,000 | 814 | 785 (96.4%) | 35 s | 3.5 won |
+| English questions to a bank, 10 topics | 392 / 400 | 380 | 379 (99.7%) | 21 s | 3.4 won |
 | Four kinds of made-up office texts | 399 / 400 | 394 | 394 (100.0%) | 17 s | 4.4 won |
 
 - The headlines are from [KLUE-YNAT](https://github.com/KLUE-benchmark/KLUE), the reviews from [NSMC](https://github.com/e9t/nsmc); a headline counts as right when it has the section that at least two of three people chose, a review when it fits the writer's own star rating. On the 592 headlines where all three people agreed, 538 (90.9%) were right.
-- The made-up texts are clear cases, written and checked by parties that did not see the tool. Real office texts are less clear, so expect less.
+- The bank questions are all test questions of 10 topics drawn at random from the 77 of [Banking77](https://github.com/PolyAI-LDN/task-specific-datasets).
+- The made-up texts are clear cases, written by one AI and checked by another; neither had seen the tool. Real office texts are less clear, so expect less.
 
-The same 1,000 headlines given to Claude Code, with and without the plugin. Each was run twice; both values are shown.
+The same 1,000 headlines given to Claude Code, with and without the plugin, with commands running in PowerShell only. Each was run twice.
 
 | Who did it | Right | Time | Claude cost | BizRouter cost |
 |---|---:|---:|---:|---:|
@@ -54,6 +56,7 @@ The same 1,000 headlines given to Claude Code, with and without the plugin. Each
 
 - With Haiku the plugin took less than half the time and got more right.
 - **Opus alone was faster.** With the plugin it cost less than a third, and the rows worth a second look are marked.
+- Where commands went through Git Bash, which takes 8 to 20 seconds to start on this PC, Haiku was slower with the plugin too (336·521 s against 278·473 s alone).
 - On the 1,000 film reviews Claude without the plugin was more often right (Opus 937, Haiku 912, this tool 910).
 - Claude wrote its own question and label sentences, so its rows differ from the 818 above. Claude costs are API prices. [All values and conditions](docs/measurements.md#claude에-그대로-맡긴-경우와-견주기) (Korean)
 
@@ -65,9 +68,11 @@ The same 1,000 headlines given to Claude Code, with and without the plugin. Each
 
 ## What leaves the machine
 
-Only the texts to be labelled, the question and the labels go out, and only to `api.bizrouter.ai`. Other columns, row numbers, file names and the conversation stay. Rows with a password, key, card or Korean resident number are never sent. Rows with a phone number, e-mail, street address or personal link are held back, or sent with that part replaced when you use `--mask`.
+Only the texts to be labelled, the question and the labels go out, and only to `api.bizrouter.ai`. Other columns, row numbers, file names and the conversation stay. Rows with a password, key, card or Korean resident number are never sent. Rows with a phone number, e-mail, street address, bank account, passport or licence number, or a personal link are held back, or sent with that part replaced when you use `--mask`.
 
 This check finds usual forms only. It does not find names, and it can miss things. **Do not use it for files that must not leave your machine.** BizRouter [says](https://bizrouter.ai/docs/decisions) it does not store the texts or answers of these requests in its general logs; this project has not verified that.
+
+The default model was not in BizRouter's public list on 2027-01-02, but it answers. If it stops answering, the rest goes to `bizrouter/wiz`, and the report says which model answered how many. The answers are kept beside the output file in `….answers.jsonl`, without the texts, so that the same command goes on after a stop and pays for nothing twice.
 
 ## Without an assistant
 
@@ -82,13 +87,14 @@ The program is `plugins/decision-router/skills/label-many/scripts/label.py`; `--
 
 ## The automatic hook is a separate plugin
 
-Up to v0.33.0 a hook at every submission was the main feature. With its default settings the models never saw the request, and most of the advice was wrong. Since v0.34.0 it is `decision-router-hook`. It asks a model only about text you mark with `<route-input>…</route-input>`, and only when the settings allow it. Install it with `claude plugin install decision-router-hook@decision-router`; [the hook guide](docs/hook.md) (Korean) has the rest. Updating from v0.33.0 removes the hook.
+Up to v0.33.0 a hook at every submission was the main feature. With its default settings the models never saw the request, and most of the advice was wrong. Since v0.34.0 it is `decision-router-hook`. It asks a model only about text you mark with `<route-input>…</route-input>`, and only when the settings allow it. Install it with `claude plugin install decision-router-hook@decision-router`; [the hook guide](docs/hook.md) (Korean) has the rest. Updating from v0.33.0 removes the hook. For Antigravity CLI, run `agy plugin uninstall decision-router` before you update.
 
 ## Limits
 
 - One label per text. No scores, summaries or reasons.
 - Texts up to 4,000 characters, 2 to 40 labels.
 - For a few dozen texts, asking the assistant directly is simpler.
-- Measured almost only on Korean texts, on one PC. 86 of the made-up texts were English, and 85 of those were right.
+- Measured on about 2,300 Korean and 490 English texts, on one PC.
+- To remove it: `claude plugin uninstall decision-router@decision-router`, `codex plugin remove decision-router@decision-router` or `agy plugin uninstall decision-router`.
 
 [Installation](docs/installation.md) · [Measurements](docs/measurements.md) · [Release notes](docs/releases/v0.34.0.md) · [Security](SECURITY.md) · MIT [License](LICENSE)
